@@ -674,8 +674,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
             },
             onBack = {
-                flushWatchProgress()
-                args.onBack()
+                requestPlayerExit()
             },
             onPartyClick = if (!com.nuvio.app.features.livetv.isUntrackedContent(contentType ?: parentMetaType) &&
                 PartyRepository.available.collectAsStateWithLifecycle().value
@@ -938,8 +937,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         logo = if (isLiveTvPlayback) activeLogo else logo,
         title = if (isLiveTvPlayback) activeStreamTitle else title,
         onBackWithProgress = {
-            flushWatchProgress()
-            args.onBack()
+            requestPlayerExit()
         },
         openingLoadingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
             p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
@@ -1027,6 +1025,8 @@ private fun BoxScope.RenderPlaybackOverlays(
             showMovieRecommendationCard = false
         },
         curioRatingTarget = curioRatingTarget(),
+        curioExitPromptTarget = curioExitTarget(),
+        onCurioExitPromptHandled = { finishCurioExitPrompt() },
         errorMessage = errorMessage,
             onDismissError = {
                 flushWatchProgress()

@@ -335,6 +335,15 @@ class CurioLogicTest {
     }
 
     @Test
+    fun nearEndPromptTriggersOnlyCloseToTheEnd() {
+        assertFalse(isCurioPromptNearEnd(positionMs = 0L, durationMs = 600_000L))
+        assertFalse(isCurioPromptNearEnd(positionMs = 480_000L, durationMs = 600_000L))
+        assertTrue(isCurioPromptNearEnd(positionMs = 540_000L, durationMs = 600_000L))
+        assertTrue(isCurioPromptNearEnd(positionMs = 600_000L, durationMs = 600_000L))
+        assertFalse(isCurioPromptNearEnd(positionMs = 100L, durationMs = 0L))
+    }
+
+    @Test
     fun reactionsToggleAndHide() {
         val state = CurioStoredState()
         val loved = state.withReaction("movie:a", CurioReactionAction.ToggleLove)

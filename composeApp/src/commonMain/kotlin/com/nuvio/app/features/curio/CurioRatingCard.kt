@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -54,12 +55,16 @@ import org.jetbrains.compose.resources.stringResource
 internal fun CurioRatingCard(
     target: CurioRatingTarget,
     modifier: Modifier = Modifier,
+    onHandled: () -> Unit = {},
 ) {
     val revision by CurioStateRepository.revision.collectAsStateWithLifecycle()
     val state = remember(target.profileId, revision) {
         CurioStateRepository.current(target.profileId)
     }
-    if (!state.isRatingPromptDue(target.promptKey, target.reactionKey)) return
+    if (!state.isRatingPromptDue(target.promptKey, target.reactionKey)) {
+        LaunchedEffect(target.promptKey, revision) { onHandled() }
+        return
+    }
 
     val lovedMessage = stringResource(Res.string.curio_loved)
     val likedMessage = stringResource(Res.string.curio_liked)
@@ -114,7 +119,10 @@ internal fun CurioRatingCard(
                 modifier = Modifier
                     .size(24.dp)
                     .clip(CircleShape)
-                    .clickable { CurioStateRepository.markPrompted(target.profileId, target.promptKey) },
+                    .clickable {
+                        CurioStateRepository.markPrompted(target.profileId, target.promptKey)
+                        onHandled()
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -139,6 +147,7 @@ internal fun CurioRatingCard(
                     CurioReactionAction.ToggleLove,
                 )
                 NuvioToastController.show(lovedMessage)
+                onHandled()
             }
             RatingChoice(
                 text = stringResource(Res.string.curio_like),
@@ -151,6 +160,7 @@ internal fun CurioRatingCard(
                     CurioReactionAction.ToggleLike,
                 )
                 NuvioToastController.show(likedMessage)
+                onHandled()
             }
             RatingChoice(
                 text = stringResource(Res.string.curio_not_for_me),
@@ -163,6 +173,7 @@ internal fun CurioRatingCard(
                     CurioReactionAction.Hide,
                 )
                 NuvioToastController.show(dismissedMessage)
+                onHandled()
             }
         }
     }

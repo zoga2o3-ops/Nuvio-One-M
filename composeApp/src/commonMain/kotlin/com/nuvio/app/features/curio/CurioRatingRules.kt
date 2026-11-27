@@ -57,3 +57,12 @@ internal fun curioRatingAtSeasonBoundary(
             nextEpisodeSeason != activeSeasonNumber
     }
 }
+
+/** True once the viewer is far enough through a title that backing out should offer a rating. */
+internal fun isCurioPromptNearEnd(positionMs: Long, durationMs: Long): Boolean {
+    if (durationMs <= 0L) return false
+    val position = positionMs.coerceIn(0L, durationMs)
+    return position.toDouble() / durationMs >= CURIO_PROMPT_NEAR_END_FRACTION
+}
+
+private const val CURIO_PROMPT_NEAR_END_FRACTION = 0.88

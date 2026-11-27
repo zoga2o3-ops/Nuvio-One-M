@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -127,6 +128,15 @@ fun CurioScreen(
             NuvioScreenHeader(
                 title = stringResource(Res.string.curio_title),
                 onBack = onBack,
+                actions = {
+                    TextButton(onClick = { surpriseNonce++ }) {
+                        Text(
+                            text = stringResource(Res.string.curio_surprise),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.nuvio.colors.textPrimary,
+                        )
+                    }
+                },
             )
         }
 
@@ -150,11 +160,6 @@ fun CurioScreen(
                             onClick = { commit(stored.copy(mood = option.storageKey)) },
                         )
                     }
-                    Chip(
-                        label = stringResource(Res.string.curio_surprise),
-                        selected = false,
-                        onClick = { surpriseNonce++ },
-                    )
                 }
                 Text(
                     text = stringResource(Res.string.curio_reaction_hint),

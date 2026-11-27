@@ -3,12 +3,15 @@ package com.nuvio.app.features.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.p2p.P2pLoadingStatus
@@ -69,6 +72,8 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     onOpenMovieRecommendation: (MetaPreview) -> Unit = {},
     onDismissMovieRecommendations: () -> Unit = {},
     curioRatingTarget: CurioRatingTarget? = null,
+    curioExitPromptTarget: CurioRatingTarget? = null,
+    onCurioExitPromptHandled: () -> Unit = {},
     errorMessage: String?,
     onDismissError: () -> Unit,
 ) {
@@ -174,6 +179,20 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             CurioRatingCard(
                 target = target,
                 modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
+
+    curioExitPromptTarget?.let { target ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            CurioRatingCard(
+                target = target,
+                onHandled = onCurioExitPromptHandled,
             )
         }
     }

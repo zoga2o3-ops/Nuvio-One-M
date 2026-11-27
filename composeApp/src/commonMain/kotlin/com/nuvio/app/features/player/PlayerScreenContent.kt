@@ -47,6 +47,7 @@ import nuvio.composeapp.generated.resources.parental_severity_severe
 import nuvio.composeapp.generated.resources.parental_violence
 import nuvio.composeapp.generated.resources.compose_player_tba
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.glass.LocalLiquidGlassBackdrop
 import com.nuvio.app.core.ui.glass.isLiquidGlassSupported
 
@@ -84,6 +85,9 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
     runtime.args = args
     val miniPresentation = LocalPlayerMiniPresentation.current
     runtime.isMiniPresentation = miniPresentation == true
+    if (!runtime.isMiniPresentation) {
+        PlatformBackHandler(enabled = true) { runtime.requestPlayerExit() }
+    }
 
     // The engine publishes a playback snapshot every 250ms. Reading the raw snapshot from this
     // scope would recompose the whole player subtree four times per second, so the values
