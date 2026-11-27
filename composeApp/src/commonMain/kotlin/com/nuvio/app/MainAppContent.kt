@@ -1750,6 +1750,7 @@ internal fun MainAppContent(
                                 onPosterLongClick = { meta ->
                                     openPosterActions(PosterActionTarget(preview = meta))
                                 },
+                                onCurioClick = { navController.navigate(CurioRoute()) },
                                 onLibraryPosterClick = openLibraryItem,
                                 onLibraryCalendarEpisodeClick = openLibraryCalendarEpisode,
                                 onLibraryPosterLongClick = { item, section ->
@@ -2022,6 +2023,9 @@ internal fun MainAppContent(
                         navController = navController,
                         onOpenDownload = ::openDownloadedItem,
                     )
+                }
+                entry<CurioRoute> { route ->
+                    CurioDestination(route = route, navController = navController)
                 }
                 entry<AddonsSettingsRoute> { route ->
                     SettingsDestination(route, navController) { onBack ->
