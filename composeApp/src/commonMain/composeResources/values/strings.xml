@@ -36,6 +36,9 @@
     <string name="curio_loved">Loved · more like this</string>
     <string name="curio_liked">Liked · more like this</string>
     <string name="curio_reaction_removed">Removed from your taste</string>
+    <string name="curio_rate_movie_prompt">How was the movie?</string>
+    <string name="curio_rate_season_prompt">How was this season?</string>
+    <string name="curio_rate_prompt_hint">Curio uses this to pick your next watch.</string>
     <string name="live_tv_addon_channels">Add-on channels</string>
     <string name="live_tv_addon_channels_hint">Choose installed Live TV catalogs to show in the guide.</string>
     <string name="live_tv_addon_channels_none">No installed add-ons provide a Live TV catalog.</string>

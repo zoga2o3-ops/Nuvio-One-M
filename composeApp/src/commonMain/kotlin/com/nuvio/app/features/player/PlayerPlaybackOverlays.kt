@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.p2p.P2pLoadingStatus
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.curio.CurioRatingCard
+import com.nuvio.app.features.curio.CurioRatingTarget
 import com.nuvio.app.features.player.skip.MovieRecommendationCard
 import com.nuvio.app.features.player.skip.NextEpisodeCard
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
@@ -66,6 +68,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     movieRecommendationStage: Int = 0,
     onOpenMovieRecommendation: (MetaPreview) -> Unit = {},
     onDismissMovieRecommendations: () -> Unit = {},
+    curioRatingTarget: CurioRatingTarget? = null,
     errorMessage: String?,
     onDismissError: () -> Unit,
 ) {
@@ -164,6 +167,15 @@ internal fun BoxScope.PlayerPlaybackOverlays(
                 .align(Alignment.BottomEnd)
                 .padding(end = sliderEdgePadding, bottom = overlayBottomPadding),
         )
+    }
+
+    if (!playerControlsLocked) {
+        curioRatingTarget?.let { target ->
+            CurioRatingCard(
+                target = target,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
     }
 
     if (errorMessage != null) {

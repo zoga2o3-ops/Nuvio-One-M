@@ -17,6 +17,8 @@ internal data class CurioStoredState(
     val loved: List<String> = emptyList(),
     val liked: List<String> = emptyList(),
     val mood: String? = null,
+    /** Titles already asked about at the end of playback. */
+    val prompted: List<String> = emptyList(),
 ) {
     fun dismissedKeys(): Set<String> = dismissed.toSet()
 
@@ -28,6 +30,14 @@ internal data class CurioStoredState(
 
     fun mood(): CurioMood = CurioMood.fromStorageKey(mood)
 }
+
+internal fun CurioStoredState.isRatingPromptDue(
+    promptKey: String,
+    reactionKey: String = promptKey,
+): Boolean = promptKey !in prompted &&
+    reactionKey !in loved &&
+    reactionKey !in liked &&
+    reactionKey !in dismissed
 
 internal object CurioStateCodec {
     private val json = Json {
@@ -88,5 +98,32 @@ internal object CurioStateRepository {
         states[profileId] = state
         CurioStorage.save(profileId, CurioStateCodec.encode(state))
         _revision.value += 1
+    }
+
+    fun isRatingPromptDue(
+        profileId: Int,
+        promptKey: String,
+        reactionKey: String = promptKey,
+    ): Boolean = current(profileId).isRatingPromptDue(promptKey, reactionKey)
+
+    fun markPrompted(profileId: Int, promptKey: String) {
+        val state = current(profileId)
+        if (promptKey in state.prompted) return
+        save(profileId, state.copy(prompted = (state.prompted + promptKey).distinct()))
+    }
+
+    fun reactAndMarkPrompted(
+        profileId: Int,
+        reactionKey: String,
+        promptKey: String,
+        action: CurioReactionAction,
+    ) {
+        val state = current(profileId)
+        save(
+            profileId,
+            state.withReaction(reactionKey, action).copy(
+                prompted = (state.prompted + promptKey).distinct(),
+            ),
+        )
     }
 }

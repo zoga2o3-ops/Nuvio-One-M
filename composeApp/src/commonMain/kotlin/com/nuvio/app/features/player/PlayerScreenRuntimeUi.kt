@@ -1026,6 +1026,7 @@ private fun BoxScope.RenderPlaybackOverlays(
             )
             showMovieRecommendationCard = false
         },
+        curioRatingTarget = curioRatingTarget(),
         errorMessage = errorMessage,
             onDismissError = {
                 flushWatchProgress()

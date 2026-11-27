@@ -219,14 +219,119 @@ class CurioLogicTest {
             loved = listOf("movie:loved"),
             liked = listOf("series:liked"),
             mood = CurioMood.Darker.storageKey,
+            prompted = listOf("series:asked"),
         )
 
         val decoded = CurioStateCodec.decode(CurioStateCodec.encode(state))
 
         assertEquals(state, decoded)
         assertEquals(CurioMood.Darker, decoded.mood())
+        assertEquals(listOf("series:asked"), decoded.prompted)
         assertTrue(decoded.reactions().isHidden("movie:hidden"))
         assertEquals(1.5, decoded.reactions().strength("movie:loved"))
+    }
+
+    @Test
+    fun ratingPromptAppearsOnlyAtMovieOrSeasonEnd() {
+        assertTrue(
+            shouldOfferCurioRating(
+                isEnded = true,
+                isLiveTv = false,
+                isMovie = true,
+                isSeries = false,
+                activeSeasonNumber = null,
+                nextEpisodeSeason = null,
+                episodeListKnown = false,
+            ),
+        )
+        assertFalse(
+            shouldOfferCurioRating(
+                isEnded = false,
+                isLiveTv = false,
+                isMovie = true,
+                isSeries = false,
+                activeSeasonNumber = null,
+                nextEpisodeSeason = null,
+                episodeListKnown = false,
+            ),
+        )
+        assertFalse(
+            shouldOfferCurioRating(
+                isEnded = true,
+                isLiveTv = true,
+                isMovie = false,
+                isSeries = true,
+                activeSeasonNumber = 1,
+                nextEpisodeSeason = 2,
+                episodeListKnown = true,
+            ),
+        )
+        assertFalse(
+            shouldOfferCurioRating(
+                isEnded = true,
+                isLiveTv = false,
+                isMovie = false,
+                isSeries = true,
+                activeSeasonNumber = 1,
+                nextEpisodeSeason = 1,
+                episodeListKnown = true,
+            ),
+        )
+        assertTrue(
+            shouldOfferCurioRating(
+                isEnded = true,
+                isLiveTv = false,
+                isMovie = false,
+                isSeries = true,
+                activeSeasonNumber = 1,
+                nextEpisodeSeason = 2,
+                episodeListKnown = true,
+            ),
+        )
+        assertTrue(
+            shouldOfferCurioRating(
+                isEnded = true,
+                isLiveTv = false,
+                isMovie = false,
+                isSeries = true,
+                activeSeasonNumber = 3,
+                nextEpisodeSeason = null,
+                episodeListKnown = true,
+            ),
+        )
+        assertFalse(
+            shouldOfferCurioRating(
+                isEnded = true,
+                isLiveTv = false,
+                isMovie = false,
+                isSeries = true,
+                activeSeasonNumber = 3,
+                nextEpisodeSeason = null,
+                episodeListKnown = false,
+            ),
+        )
+    }
+
+    @Test
+    fun ratingPromptIsRememberedPerTitle() {
+        val state = CurioStoredState()
+
+        assertTrue(state.isRatingPromptDue("movie:a"))
+        assertFalse(state.copy(prompted = listOf("movie:a")).isRatingPromptDue("movie:a"))
+        assertFalse(state.copy(loved = listOf("movie:a")).isRatingPromptDue("movie:a"))
+        assertFalse(state.copy(liked = listOf("series:b")).isRatingPromptDue("series:b"))
+        assertFalse(state.copy(dismissed = listOf("movie:c")).isRatingPromptDue("movie:c"))
+    }
+
+    @Test
+    fun seriesPromptRecursEachSeasonButReactionsBelongToTheShow() {
+        val state = CurioStoredState(prompted = listOf("series:a:season:1"))
+
+        assertFalse(state.isRatingPromptDue("series:a:season:1", "series:a"))
+        assertTrue(state.isRatingPromptDue("series:a:season:2", "series:a"))
+        assertFalse(state.copy(loved = listOf("series:a")).isRatingPromptDue("series:a:season:2", "series:a"))
+        assertEquals("series:a:season:2", CurioRatingTarget(1, "series", "a", "Show", true, 2).promptKey)
+        assertEquals("series:a", CurioRatingTarget(1, "series", "a", "Show", true, 2).reactionKey)
     }
 
     @Test
