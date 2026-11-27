@@ -3,6 +3,19 @@ package com.nuvio.app.features.curio
 import com.nuvio.app.features.home.MetaPreview
 import kotlin.math.ln1p
 
+/** Which Curio section a catalog item belongs to. */
+enum class CurioContentType {
+    All,
+    Movies,
+    Series,
+}
+
+internal fun curioSectionType(type: String): CurioContentType? = when (type.trim().lowercase()) {
+    "movie", "film" -> CurioContentType.Movies
+    "series", "show", "tv", "tvshow", "anime" -> CurioContentType.Series
+    else -> null
+}
+
 /** The user's quick answer about what they feel like watching. */
 enum class CurioMood(val storageKey: String) {
     ForYou("for_you"),

@@ -1,5 +1,7 @@
 package com.nuvio.app.features.curio
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioShelfSection
 import com.nuvio.app.core.ui.NuvioToastController
@@ -20,7 +23,8 @@ import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.curio_dismissed
-import nuvio.composeapp.generated.resources.curio_title
+import nuvio.composeapp.generated.resources.curio_movies_title
+import nuvio.composeapp.generated.resources.curio_series_title
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -70,14 +74,61 @@ fun CurioHomeSection(
         loading = false
     }
 
-    val picks = deck?.primaryRow?.picks.orEmpty()
-    if (loading || picks.isEmpty()) return
-    val dismissedMessage = stringResource(Res.string.curio_dismissed)
+    val moviePicks = deck?.movieRows?.firstOrNull()?.picks.orEmpty()
+    val seriesPicks = deck?.seriesRows?.firstOrNull()?.picks.orEmpty()
+    if (loading || (moviePicks.isEmpty() && seriesPicks.isEmpty())) return
 
-    NuvioShelfSection(
-        title = stringResource(Res.string.curio_title),
-        entries = picks,
+    val dismissedMessage = stringResource(Res.string.curio_dismissed)
+    val onHide: (CurioPick) -> Unit = { pick ->
+        CurioStateRepository.save(
+            profileId,
+            stored.copy(
+                dismissed = (stored.dismissed + pick.item.stableCurioKey()).distinct(),
+            ),
+        )
+        NuvioToastController.show(dismissedMessage)
+    }
+
+    Column(
         modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (moviePicks.isNotEmpty()) {
+            CurioShelf(
+                title = stringResource(Res.string.curio_movies_title),
+                picks = moviePicks,
+                sectionPadding = sectionPadding,
+                onPosterClick = onPosterClick,
+                onSeeAllClick = onSeeAllClick,
+                onHide = onHide,
+            )
+        }
+        if (seriesPicks.isNotEmpty()) {
+            CurioShelf(
+                title = stringResource(Res.string.curio_series_title),
+                picks = seriesPicks,
+                sectionPadding = sectionPadding,
+                onPosterClick = onPosterClick,
+                onSeeAllClick = onSeeAllClick,
+                onHide = onHide,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CurioShelf(
+    title: String,
+    picks: List<CurioPick>,
+    sectionPadding: Dp,
+    onPosterClick: ((MetaPreview) -> Unit)?,
+    onSeeAllClick: (() -> Unit)?,
+    onHide: (CurioPick) -> Unit,
+) {
+    NuvioShelfSection(
+        title = title,
+        entries = picks,
+        modifier = Modifier.fillMaxWidth(),
         headerHorizontalPadding = sectionPadding,
         rowContentPadding = PaddingValues(horizontal = sectionPadding),
         onViewAllClick = onSeeAllClick,
@@ -86,15 +137,7 @@ fun CurioHomeSection(
         CurioPosterCard(
             pick = pick,
             onClick = onPosterClick?.let { { it(pick.item) } },
-            onLongClick = {
-                CurioStateRepository.save(
-                    profileId,
-                    stored.copy(
-                        dismissed = (stored.dismissed + pick.item.stableCurioKey()).distinct(),
-                    ),
-                )
-                NuvioToastController.show(dismissedMessage)
-            },
+            onLongClick = { onHide(pick) },
         )
     }
 }

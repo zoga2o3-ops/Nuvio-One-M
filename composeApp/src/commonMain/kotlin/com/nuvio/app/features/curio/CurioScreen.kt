@@ -32,6 +32,7 @@ import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
+import com.nuvio.app.core.ui.NuvioSectionLabel
 import com.nuvio.app.core.ui.NuvioShelfSection
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.nuvio
@@ -44,6 +45,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
 import nuvio.composeapp.generated.resources.curio_dismissed
 import nuvio.composeapp.generated.resources.curio_empty
+import nuvio.composeapp.generated.resources.curio_empty_type
 import nuvio.composeapp.generated.resources.curio_hide_hint
 import nuvio.composeapp.generated.resources.curio_like
 import nuvio.composeapp.generated.resources.curio_like_remove
@@ -85,6 +87,7 @@ fun CurioScreen(
     var deck by remember(profileId) { mutableStateOf<CurioDeck?>(null) }
     var loading by remember(profileId) { mutableStateOf(true) }
     var surpriseNonce by remember { mutableIntStateOf(0) }
+    var contentType by remember { mutableStateOf(CurioContentType.All) }
     var reactionTarget by remember { mutableStateOf<CurioPick?>(null) }
 
     LaunchedEffect(Unit) {
@@ -153,6 +156,20 @@ fun CurioScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    CurioContentType.entries.forEach { type ->
+                        Chip(
+                            label = curioTypeLabel(type),
+                            selected = contentType == type,
+                            onClick = { contentType = type },
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     CurioMood.entries.forEach { option ->
                         Chip(
                             label = curioMoodLabel(option),
@@ -190,21 +207,56 @@ fun CurioScreen(
                 )
             }
 
-            else -> items(
-                items = deck!!.rows,
-                key = { row -> "curio_row_${row.kind.name}" },
-            ) { row ->
-                NuvioShelfSection(
-                    title = curioRowTitle(row, mood),
-                    entries = row.picks,
-                    rowContentPadding = PaddingValues(horizontal = 0.dp),
-                    key = { pick -> pick.item.stableCurioKey() },
-                ) { pick ->
-                    CurioPosterCard(
-                        pick = pick,
-                        onClick = onPosterClick?.let { { it(pick.item) } },
-                        onLongClick = { reactionTarget = pick },
-                    )
+            else -> {
+                val currentDeck = deck!!
+                val showMovies = contentType != CurioContentType.Series && currentDeck.movieRows.isNotEmpty()
+                val showSeries = contentType != CurioContentType.Movies && currentDeck.seriesRows.isNotEmpty()
+                if (!showMovies && !showSeries) {
+                    item(key = "curio_empty_type") {
+                        Text(
+                            text = stringResource(Res.string.curio_empty_type),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.nuvio.colors.textMuted,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                } else {
+                    if (showMovies) {
+                        if (contentType == CurioContentType.All) {
+                            item(key = "curio_movies_label") {
+                                NuvioSectionLabel(text = curioTypeLabel(CurioContentType.Movies))
+                            }
+                        }
+                        items(
+                            items = currentDeck.movieRows,
+                            key = { row -> "movie_${row.kind.name}" },
+                        ) { row ->
+                            CurioRowShelf(
+                                row = row,
+                                mood = mood,
+                                onPosterClick = onPosterClick,
+                                onLongPress = { reactionTarget = it },
+                            )
+                        }
+                    }
+                    if (showSeries) {
+                        if (contentType == CurioContentType.All) {
+                            item(key = "curio_series_label") {
+                                NuvioSectionLabel(text = curioTypeLabel(CurioContentType.Series))
+                            }
+                        }
+                        items(
+                            items = currentDeck.seriesRows,
+                            key = { row -> "series_${row.kind.name}" },
+                        ) { row ->
+                            CurioRowShelf(
+                                row = row,
+                                mood = mood,
+                                onPosterClick = onPosterClick,
+                                onLongPress = { reactionTarget = it },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -290,6 +342,27 @@ private fun CurioReactionDialog(
                 onClick = onDismiss,
             )
         }
+    }
+}
+
+@Composable
+private fun CurioRowShelf(
+    row: CurioRow,
+    mood: CurioMood,
+    onPosterClick: ((MetaPreview) -> Unit)?,
+    onLongPress: (CurioPick) -> Unit,
+) {
+    NuvioShelfSection(
+        title = curioRowTitle(row, mood),
+        entries = row.picks,
+        rowContentPadding = PaddingValues(horizontal = 0.dp),
+        key = { pick -> pick.item.stableCurioKey() },
+    ) { pick ->
+        CurioPosterCard(
+            pick = pick,
+            onClick = onPosterClick?.let { { it(pick.item) } },
+            onLongClick = { onLongPress(pick) },
+        )
     }
 }
 

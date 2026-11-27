@@ -14,8 +14,10 @@ import kotlinx.coroutines.sync.withPermit
 
 internal data class CurioDeck(
     val seeds: List<CurioSeed>,
-    val rows: List<CurioRow>,
+    val movieRows: List<CurioRow> = emptyList(),
+    val seriesRows: List<CurioRow> = emptyList(),
 ) {
+    val rows: List<CurioRow> get() = movieRows + seriesRows
     val primaryRow: CurioRow? get() = rows.firstOrNull()
 }
 
@@ -33,7 +35,7 @@ internal object CurioEngine {
         nowYear: Int? = null,
     ): CurioDeck {
         if (sections.isEmpty() && watchedItems.isEmpty()) {
-            return CurioDeck(seeds = emptyList(), rows = emptyList())
+            return CurioDeck(seeds = emptyList())
         }
 
         val progressById = progressEntries
@@ -107,17 +109,35 @@ internal object CurioEngine {
             ) || progressById[item.id.trim().lowercase()]?.isResumable == true
         }
 
-        val rows = buildCurioRows(
-            candidates = visibleCandidates,
-            seeds = seeds,
-            dismissedKeys = dismissedKeys,
-            reactions = reactions,
-            mood = mood,
-            rotationSeed = rotationSeed,
-            nowYear = nowYear,
-        )
+        val rowsFor = { sectionCandidates: List<CurioCandidate>, sectionSeeds: List<CurioSeed> ->
+            buildCurioRows(
+                candidates = sectionCandidates,
+                seeds = sectionSeeds,
+                dismissedKeys = dismissedKeys,
+                reactions = reactions,
+                mood = mood,
+                rotationSeed = rotationSeed,
+                nowYear = nowYear,
+            )
+        }
+        val movieSeeds = seeds
+            .filter { curioSectionType(it.type) == CurioContentType.Movies }
+            .ifEmpty { seeds }
+        val seriesSeeds = seeds
+            .filter { curioSectionType(it.type) == CurioContentType.Series }
+            .ifEmpty { seeds }
 
-        return CurioDeck(seeds = seeds, rows = rows)
+        return CurioDeck(
+            seeds = seeds,
+            movieRows = rowsFor(
+                visibleCandidates.filter { curioSectionType(it.item.type) == CurioContentType.Movies },
+                movieSeeds,
+            ),
+            seriesRows = rowsFor(
+                visibleCandidates.filter { curioSectionType(it.item.type) == CurioContentType.Series },
+                seriesSeeds,
+            ),
+        )
     }
 }
 

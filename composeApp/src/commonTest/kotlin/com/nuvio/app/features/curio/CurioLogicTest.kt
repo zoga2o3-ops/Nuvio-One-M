@@ -133,6 +133,15 @@ class CurioLogicTest {
     }
 
     @Test
+    fun catalogTypesSplitIntoMoviesAndSeries() {
+        assertEquals(CurioContentType.Movies, curioSectionType("movie"))
+        assertEquals(CurioContentType.Movies, curioSectionType("film"))
+        assertEquals(CurioContentType.Series, curioSectionType("series"))
+        assertEquals(CurioContentType.Series, curioSectionType("anime"))
+        assertNull(curioSectionType("channel"))
+    }
+
+    @Test
     fun runtimeParsingHandlesCommonFormats() {
         assertEquals(130, curioRuntimeMinutes("2h 10m"))
         assertEquals(120, curioRuntimeMinutes("120 min"))

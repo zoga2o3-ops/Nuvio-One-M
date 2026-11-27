@@ -20,6 +20,9 @@ import nuvio.composeapp.generated.resources.curio_reason_new
 import nuvio.composeapp.generated.resources.curio_reason_popular
 import nuvio.composeapp.generated.resources.curio_reason_trending
 import nuvio.composeapp.generated.resources.curio_reason_watched
+import nuvio.composeapp.generated.resources.curio_type_all
+import nuvio.composeapp.generated.resources.curio_type_movies
+import nuvio.composeapp.generated.resources.curio_type_series
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -56,6 +59,15 @@ internal fun curioReasonText(pick: CurioPick): String = when (pick.reasonKind) {
     CurioReasonKind.Trending -> stringResource(Res.string.curio_reason_trending)
     CurioReasonKind.Popular -> stringResource(Res.string.curio_reason_popular)
 }
+
+@Composable
+internal fun curioTypeLabel(type: CurioContentType): String = stringResource(
+    when (type) {
+        CurioContentType.All -> Res.string.curio_type_all
+        CurioContentType.Movies -> Res.string.curio_type_movies
+        CurioContentType.Series -> Res.string.curio_type_series
+    },
+)
 
 @Composable
 internal fun curioMoodLabel(mood: CurioMood): String = stringResource(

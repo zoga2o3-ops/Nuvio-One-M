@@ -24,6 +24,12 @@
     <string name="curio_row_hidden_gems">Hidden gems</string>
     <string name="curio_row_new">New for you</string>
     <string name="curio_row_trending">Trending for you</string>
+    <string name="curio_type_all">All</string>
+    <string name="curio_type_movies">Movies</string>
+    <string name="curio_type_series">Series</string>
+    <string name="curio_movies_title">Curio · Movies</string>
+    <string name="curio_series_title">Curio · Series</string>
+    <string name="curio_empty_type">Nothing in this section yet.</string>
     <string name="curio_surprise">Surprise me</string>
     <string name="curio_empty">Nothing to pick yet. Watch something or add a catalog.</string>
     <string name="curio_reaction_hint">Long-press a poster to tell Curio what you think.</string>
