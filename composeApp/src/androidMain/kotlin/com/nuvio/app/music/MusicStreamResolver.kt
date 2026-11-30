@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MimeTypes
+import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData
@@ -164,20 +165,44 @@ object MusicStreamResolver {
             runCatching { manager.switchNextClientNow() }
             info = manager.mediaItemService.getFormatInfoObserve(videoId).blockingFirst()
         }
-        val format = info.urlFormats
-            .orEmpty()
-            .firstOrNull { !it.url.isNullOrBlank() && (it.mimeType ?: "").startsWith("audio/") }
-            ?: return null
         val headers = info.clientInfo?.userAgent?.takeIf { it.isNotBlank() }
             ?.let { mapOf("User-Agent" to it) }
             .orEmpty()
+
+        val progressive = info.urlFormats
+            .orEmpty()
+            .firstOrNull { !it.url.isNullOrBlank() && (it.mimeType ?: "").startsWith("audio/") }
+        if (progressive != null) {
+            return ResolvedMusicStream(
+                videoId = videoId,
+                url = progressive.url!!,
+                headers = headers,
+                mimeType = progressive.mimeType
+            )
+        }
+
+        // No combined stream: YouTube offers the audio as an adaptive track. It is one URL with
+        // byte ranges (the DASH profile is isoff-on-demand), so the whole file can be fetched with
+        // a plain GET — that is what export needs.
+        val adaptive = bestAdaptiveAudio(info.adaptiveFormats.orEmpty()) ?: return null
         return ResolvedMusicStream(
             videoId = videoId,
-            url = format.url!!,
+            url = adaptive.url!!,
             headers = headers,
-            mimeType = format.mimeType
+            mimeType = adaptive.mimeType
         )
     }
+
+    /** The highest-bitrate audio-only adaptive track, ignoring video and post-live streams. */
+    private fun bestAdaptiveAudio(formats: List<MediaFormat>): MediaFormat? =
+        formats
+            .filter { info ->
+                !info.url.isNullOrBlank() &&
+                    (info.mimeType ?: "").startsWith("audio/") &&
+                    info.formatType != MediaFormat.FORMAT_TYPE_SABR &&
+                    !info.isOtf
+            }
+            .maxByOrNull { it.bitrate?.toIntOrNull() ?: 0 }
 
     /**
      * Asks the addon that produced this row for its stream. The addon owns the URL and we cache
