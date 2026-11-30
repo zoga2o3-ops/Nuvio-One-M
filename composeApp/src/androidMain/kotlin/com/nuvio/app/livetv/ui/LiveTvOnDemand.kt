@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.livetv.LiveTvPlayRequest
+import com.nuvio.app.features.livetv.VodNextEpisode
 import com.nuvio.app.livetv.ondemand.OnDemandRepository
 import com.nuvio.app.livetv.ondemand.VodCategory
 import com.nuvio.app.livetv.ondemand.VodEpisode
@@ -655,6 +656,54 @@ internal fun OnDemandDetails(repo: OnDemandRepository, item: VodItem, onPlay: (L
         ))
         onDismiss()
     }
+
+    /** An episode, plus the one after it so the player can keep the run going. */
+    fun playEpisode(ep: VodEpisode, episodes: List<VodEpisode>) {
+        val art = ep.image ?: info?.cover ?: item.icon
+        val index = episodes.indexOfFirst { it.id == ep.id }
+        val next = episodes.getOrNull(index + 1)
+        val following = if (index >= 0) {
+            episodes.drop(index + 2).map { later ->
+                VodNextEpisode(
+                    url = later.url,
+                    title = "$title  S${later.season}E${later.episode}",
+                    poster = later.image ?: info?.cover ?: item.icon,
+                    season = later.season,
+                    episode = later.episode,
+                    episodeCount = episodes.size,
+                )
+            }
+        } else emptyList()
+        onPlay(
+            LiveTvPlayRequest(
+                url = ep.url,
+                title = "$title  S${ep.season}E${ep.episode}",
+                poster = art,
+                channelKey = com.nuvio.app.livetv.ondemand.VodResume.keyFor(ep.url),
+                startPositionMs = com.nuvio.app.livetv.ondemand.VodResume.positionFor(appContext, ep.url)
+                    .takeIf { it > 0 },
+                vod = true,
+                vodSeriesTitle = title,
+                vodSeriesPoster = info?.cover ?: item.icon,
+                vodSeason = ep.season,
+                vodEpisode = ep.episode,
+                vodEpisodeCount = episodes.size,
+                vodEpisodeTitle = ep.title,
+                vodNext = next?.let { following ->
+                    VodNextEpisode(
+                        url = following.url,
+                        title = "$title  S${following.season}E${following.episode}",
+                        poster = following.image ?: info?.cover ?: item.icon,
+                        season = following.season,
+                        episode = following.episode,
+                        episodeCount = episodes.size,
+                    )
+                },
+                vodFollowing = following,
+            )
+        )
+        onDismiss()
+    }
     versions?.let { list ->
         PickDialog(
             title = stringResource(Res.string.live_tv_ui_choose_a_version),
@@ -689,7 +738,7 @@ internal fun OnDemandDetails(repo: OnDemandRepository, item: VodItem, onPlay: (L
                     LazyColumn(Modifier.height(240.dp).padding(top = 6.dp)) {
                         items(episodes.filter { it.season == season }, key = { it.id }) { ep ->
                             Row(
-                                Modifier.fillMaxWidth().clickable { play(ep.url, "$title  S${ep.season}E${ep.episode}", ep.image) }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth().clickable { playEpisode(ep, episodes) }.padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text("${ep.episode}", Modifier.width(32.dp), style = MaterialTheme.typography.labelLarge)

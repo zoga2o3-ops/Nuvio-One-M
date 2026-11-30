@@ -561,9 +561,23 @@ internal fun PlayerScreenRuntime.switchToDownloadedEpisode(downloadItem: Downloa
     )
 }
 
+/**
+ * Continue a provider series: reopen the player on the next episode's own URL. The provider
+ * hands out one URL per episode, so there is no source search to run first.
+ */
+internal fun PlayerScreenRuntime.playProviderNextEpisode(next: com.nuvio.app.features.livetv.VodNextEpisode) {
+    args.onOpenProviderEpisode?.invoke(next)
+}
+
 internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
     if (nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null) return
     nextEpisodePreloadTriggered = false
+    // A provider series episode carries its own next episode; there is no add-on to search.
+    val providerNext = args.providerNextEpisode
+    if (providerNext != null && nextEpisodeInfo?.videoId == providerNext.url) {
+        playProviderNextEpisode(providerNext)
+        return
+    }
     val playbackKey = activePlaybackKey
     val nextVideoId = nextEpisodeInfo?.takeIf { it.hasAired }?.videoId ?: return
     fun isCurrentRequest(): Boolean = playbackKey == activePlaybackKey &&

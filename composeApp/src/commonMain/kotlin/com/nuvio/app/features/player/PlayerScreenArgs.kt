@@ -48,4 +48,8 @@ internal data class PlayerScreenArgs(
     val stream: com.nuvio.app.features.streams.StreamItem? = null,
     val sourceFromLinkCache: Boolean = false,
     val sourceAutoSelected: Boolean = false,
+    val isVod: Boolean = false,
+    val providerNextEpisode: com.nuvio.app.features.livetv.VodNextEpisode? = null,
+    val providerFollowingEpisodes: List<com.nuvio.app.features.livetv.VodNextEpisode> = emptyList(),
+    val onOpenProviderEpisode: ((com.nuvio.app.features.livetv.VodNextEpisode) -> Unit)? = null,
 )

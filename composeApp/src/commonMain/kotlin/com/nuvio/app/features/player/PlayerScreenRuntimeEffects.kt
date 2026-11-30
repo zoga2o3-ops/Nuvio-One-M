@@ -843,7 +843,24 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         watchedUiState.watchedKeys,
     ) {
         if (!isSeries || playerMetaVideos.isEmpty()) {
-            nextEpisodeInfo = null
+            // A provider series has no add-on metadata, but it already knows its next episode.
+            val providerNext = args.providerNextEpisode
+            nextEpisodeInfo = if (providerNext != null) {
+                NextEpisodeInfo(
+                    videoId = providerNext.url,
+                    season = providerNext.season,
+                    episode = providerNext.episode,
+                    title = providerNext.title,
+                    thumbnail = providerNext.poster,
+                    overview = null,
+                    released = null,
+                    hasAired = true,
+                    isWatched = false,
+                    unairedMessage = null,
+                )
+            } else {
+                null
+            }
             return@LaunchedEffect
         }
         val curSeason = activeSeasonNumber ?: return@LaunchedEffect

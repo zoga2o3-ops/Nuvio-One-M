@@ -1039,6 +1039,12 @@ internal fun MainAppContent(
                     parentMetaId = "livetv:" + playableRequest.channelKey,
                     parentMetaType = if (playableRequest.catchup) "livetv-catchup" else "livetv",
                     initialPositionMs = playableRequest.startPositionMs ?: 0L,
+                    providerVod = playableRequest.vod,
+                    seasonNumber = playableRequest.vodSeason,
+                    episodeNumber = playableRequest.vodEpisode,
+                    episodeTitle = playableRequest.vodEpisodeTitle,
+                    providerNextEpisode = playableRequest.vodNext,
+                    providerFollowingEpisodes = playableRequest.vodFollowing,
                 )
                 val launchId = PlayerLaunchStore.put(playerLaunch)
                 navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))

@@ -139,6 +139,47 @@ object MusicStreamResolver {
     fun clearCache() = cache.clear()
 
     /**
+     * A single progressive audio stream suitable for writing to a file, or null when the track
+     * only offers segmented formats. Export uses this: the download cache holds DASH byte ranges,
+     * which cannot be reassembled into a playable file.
+     */
+    fun resolveFileStream(videoId: String): ResolvedMusicStream? {
+        if (MusicAddonRegistry.isAddonTrack(videoId)) {
+            val stream = MusicAddonRegistry.resolveStream(videoId).getOrNull() ?: return null
+            val mimeType = stream.resolvedMimeType()
+            if (mimeType?.startsWith("audio/") != true) return null
+            return ResolvedMusicStream(
+                videoId = videoId,
+                url = stream.url,
+                mimeType = mimeType,
+                sourceName = stream.sourceName ?: MusicAddonRegistry.sourceName(videoId)
+            )
+        }
+        val context = appContext ?: return null
+        val manager = LegacyAccountScopes.engine(context, LegacyAccountScope.MUSIC)
+        runCatching { manager.resetPlaybackClient() }
+        var info = manager.mediaItemService.getFormatInfoObserve(videoId).blockingFirst()
+        var attempts = 0
+        while (!info.containsUrlFormats() && attempts++ < MAX_CLIENT_SWITCHES) {
+            runCatching { manager.switchNextClientNow() }
+            info = manager.mediaItemService.getFormatInfoObserve(videoId).blockingFirst()
+        }
+        val format = info.urlFormats
+            .orEmpty()
+            .firstOrNull { !it.url.isNullOrBlank() && (it.mimeType ?: "").startsWith("audio/") }
+            ?: return null
+        val headers = info.clientInfo?.userAgent?.takeIf { it.isNotBlank() }
+            ?.let { mapOf("User-Agent" to it) }
+            .orEmpty()
+        return ResolvedMusicStream(
+            videoId = videoId,
+            url = format.url!!,
+            headers = headers,
+            mimeType = format.mimeType
+        )
+    }
+
+    /**
      * Asks the addon that produced this row for its stream. The addon owns the URL and we cache
      * it exactly like a YouTube resolution, so repeated plays of the same row are free.
      */

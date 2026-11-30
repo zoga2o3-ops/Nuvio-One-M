@@ -56,6 +56,11 @@ data class PlayerLaunch(
     val sourceFromLinkCache: Boolean = false,
     /** The source was picked by auto source selection (or reused from the link cache). */
     val sourceAutoSelected: Boolean = false,
+    /** Provider On Demand content played through the Live TV page, not a live channel. */
+    val providerVod: Boolean = false,
+    /** The next provider episode, when one exists, so a series keeps playing. */
+    val providerNextEpisode: com.nuvio.app.features.livetv.VodNextEpisode? = null,
+    val providerFollowingEpisodes: List<com.nuvio.app.features.livetv.VodNextEpisode> = emptyList(),
 )
 
 object PlayerLaunchStore {

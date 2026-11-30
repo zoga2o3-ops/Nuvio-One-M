@@ -83,6 +83,31 @@ internal fun PlayerDestination(
         stream = launch.stream,
         sourceFromLinkCache = launch.sourceFromLinkCache,
         sourceAutoSelected = launch.sourceAutoSelected,
+        isVod = launch.providerVod,
+        providerNextEpisode = launch.providerNextEpisode,
+        providerFollowingEpisodes = launch.providerFollowingEpisodes,
+        onOpenProviderEpisode = { next ->
+            val nextLaunch = launch.copy(
+                title = next.title,
+                sourceUrl = next.url,
+                poster = next.poster,
+                background = next.poster,
+                streamTitle = next.title,
+                streamSubtitle = null,
+                videoId = next.url,
+                parentMetaId = "livetv:" + next.url,
+                seasonNumber = next.season,
+                episodeNumber = next.episode,
+                episodeTitle = null,
+                initialPositionMs = 0L,
+                initialProgressFraction = null,
+                providerVod = true,
+                providerNextEpisode = launch.providerFollowingEpisodes.firstOrNull(),
+                providerFollowingEpisodes = launch.providerFollowingEpisodes.drop(1),
+            )
+            val nextId = PlayerLaunchStore.put(nextLaunch)
+            navController.navigate(PlayerRoute(launchId = nextId, title = next.title))
+        },
         onBack = onBack,
         onOpenInExternalPlayer = { request ->
             val playerLaunch = PlayerLaunch(

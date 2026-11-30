@@ -77,8 +77,18 @@ internal class PlayerScreenRuntime(
     val initialPositionMs: Long get() = args.initialPositionMs
     val initialProgressFraction: Float? get() = args.initialProgressFraction
     var externalSubtitles by mutableStateOf(args.externalSubtitles)
-    val isSeries: Boolean get() = parentMetaType == "series"
+    val isSeries: Boolean
+        get() = parentMetaType == "series" || args.providerNextEpisode != null
     val isLiveTvPlayback: Boolean get() = contentType?.startsWith("livetv", ignoreCase = true) == true
+    /**
+     * A real channel from the guide. Provider movies and episodes also arrive with a livetv*
+     * content type, but they have a length and chapters, so they are not treated as live.
+     */
+    val isLiveChannelPlayback: Boolean
+        get() = isLiveTvPlayback &&
+            activeSeasonNumber == null &&
+            activeEpisodeNumber == null &&
+            !isVodPlayback
 
     lateinit var scope: CoroutineScope
     lateinit var hapticFeedback: HapticFeedback
@@ -245,6 +255,8 @@ internal class PlayerScreenRuntime(
     var movieRecommendationStage by mutableStateOf(0)
     var showCurioExitPrompt by mutableStateOf(false)
     val isMoviePlayback: Boolean get() = parentMetaType == "movie" && !isLiveTvPlayback
+    /** Provider On Demand content, played through the Live TV page but not a channel. */
+    var isVodPlayback by mutableStateOf(false)
     var nextEpisodeAutoPlaySearching by mutableStateOf(false)
     var nextEpisodeAutoPlaySourceName by mutableStateOf<String?>(null)
     var nextEpisodeAutoPlayCountdown by mutableStateOf<Int?>(null)

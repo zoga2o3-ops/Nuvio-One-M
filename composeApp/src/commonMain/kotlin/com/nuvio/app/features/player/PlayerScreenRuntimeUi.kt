@@ -792,7 +792,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                     openChaptersPanel()
                 }
             } else null,
-            onLiveChannelsClick = if (isLiveTvPlayback) {
+            onLiveChannelsClick = if (isLiveChannelPlayback) {
                 {
                     showLiveChannelsPanel = true
                 }

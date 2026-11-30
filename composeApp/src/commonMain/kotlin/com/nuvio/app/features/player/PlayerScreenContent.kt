@@ -83,6 +83,7 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
 
     val runtime = remember { PlayerScreenRuntime(args) }
     runtime.args = args
+    runtime.isVodPlayback = args.isVod
     val miniPresentation = LocalPlayerMiniPresentation.current
     runtime.isMiniPresentation = miniPresentation == true
     if (!runtime.isMiniPresentation) {

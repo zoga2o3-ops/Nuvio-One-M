@@ -283,6 +283,15 @@ internal fun PlayerControlsShell(
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {
+            // A live channel's marker belongs over the picture, top-left, not in the timeline.
+            if (com.nuvio.app.features.livetv.LocalLiveTvPlayerAction.current != null) {
+                LiveBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .windowInsetsPadding(playerToolbarTopInsets(metrics))
+                        .padding(start = metrics.horizontalPadding, top = 6.dp),
+                )
+            }
             if (useLegacyLayout) {
                 PlayerHeader(
                     title = title,
@@ -436,7 +445,7 @@ internal fun PlayerControlsShell(
                     }
                     val liveTv = com.nuvio.app.features.livetv.LocalLiveTvPlayerAction.current
                     if (liveTv != null) {
-                        LiveTimelineRow(nowPlaying = liveTv.nowPlaying)
+                        LiveTimelineRow(nowPlaying = liveTv.nowPlaying, showBadge = false)
                     } else {
                         Row(
                             modifier = Modifier
@@ -815,20 +824,28 @@ internal fun PlayerHeaderIconButton(
     }
 }
 
-/** What a live channel shows where a video has its seek bar: a LIVE badge and what's on now. */
+/** The red LIVE pill, drawn over the top-left of the picture rather than under the badges. */
 @Composable
-private fun LiveTimelineRow(nowPlaying: String?) {
+private fun LiveBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFFE53935))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text("LIVE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    }
+}
+
+/** What a live channel shows where a video has its seek bar: the LIVE badge and what's on now. */
+@Composable
+private fun LiveTimelineRow(nowPlaying: String?, showBadge: Boolean = true) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0xFFE53935))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-        ) {
-            Text("LIVE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        if (showBadge) {
+            LiveBadge()
         }
         if (!nowPlaying.isNullOrBlank()) {
             Text(

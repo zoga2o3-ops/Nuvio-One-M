@@ -21,6 +21,29 @@ data class LiveTvPlayRequest(
     val addonChannelId: String? = null,
     val addonName: String? = null,
     val addonLogo: String? = null,
+    /** Provider On Demand content: it has a length and chapters, unlike a live channel. */
+    val vod: Boolean = false,
+    /** The series this episode belongs to, so the player can offer the next one. */
+    val vodSeriesTitle: String? = null,
+    val vodSeriesPoster: String? = null,
+    val vodSeason: Int? = null,
+    val vodEpisode: Int? = null,
+    val vodEpisodeCount: Int = 0,
+    /** The episode's own name, separate from the composed playback title. */
+    val vodEpisodeTitle: String? = null,
+    val vodNext: VodNextEpisode? = null,
+    /** Every further episode after [vodNext], so playback can continue past two. */
+    val vodFollowing: List<VodNextEpisode> = emptyList(),
+)
+
+/** The next episode of a provider series, so the player can continue the run. */
+data class VodNextEpisode(
+    val url: String,
+    val title: String,
+    val poster: String?,
+    val season: Int,
+    val episode: Int,
+    val episodeCount: Int,
 )
 
 /**

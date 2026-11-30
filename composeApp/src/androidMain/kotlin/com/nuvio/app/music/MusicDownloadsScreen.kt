@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import com.nuvio.app.music.engine.data.model.Song
+import kotlinx.coroutines.launch
 import java.util.Locale
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -86,6 +88,9 @@ internal fun MusicDownloadsScreen(
     val closeFocus = remember { FocusRequester() }
     val firstRowFocus = remember { FocusRequester() }
     var firstRowAssigned by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val completed = downloads.completed
     val active = downloads.active
     val failed = downloads.failed
@@ -180,6 +185,11 @@ internal fun MusicDownloadsScreen(
             downloads.error?.let { message ->
                 Spacer(Modifier.height(14.dp))
                 DownloadsNotice(icon = Icons.Default.Close, text = message, error = true)
+            }
+
+            exportMessage?.let { message ->
+                Spacer(Modifier.height(14.dp))
+                DownloadsNotice(icon = Icons.Default.Storage, text = message)
             }
 
             if (downloads.starting.isNotEmpty()) {
@@ -280,7 +290,28 @@ internal fun MusicDownloadsScreen(
                                 onPrimary = {
                                     onPlay(completed.map { it.song }, index.coerceAtLeast(0))
                                 },
-                                onDelete = { MusicDownloads.remove(item.videoId) }
+                                onDelete = { MusicDownloads.remove(item.videoId) },
+                                onExport = if (item.videoId in exporting) {
+                                    null
+                                } else {
+                                    {
+                                        exporting = exporting + item.videoId
+                                        exportMessage = null
+                                        scope.launch {
+                                            val result = MusicExporter.export(context, item.song)
+                                            exporting = exporting - item.videoId
+                                            exportMessage = when (result) {
+                                                MusicExportResult.Exported ->
+                                                    "\"${item.song.title}\" saved to Music/Nuvio."
+                                                MusicExportResult.NotExportable ->
+                                                    "\"${item.song.title}\" is only available as a segmented stream, so it can't be saved as a file."
+                                                MusicExportResult.Failed ->
+                                                    "Couldn't save \"${item.song.title}\". Check your connection and try again."
+                                            }
+                                        }
+                                    }
+                                },
+                                exporting = item.videoId in exporting
                             )
                         }
                     }
@@ -298,7 +329,9 @@ private fun DownloadRow(
     focusModifier: Modifier,
     onFocused: () -> Unit,
     onPrimary: () -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
+    exporting: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
     val rowShape = RoundedCornerShape(12.dp)
@@ -379,6 +412,17 @@ private fun DownloadRow(
                 text = formatDownloadBytes(item.totalBytes.coerceAtLeast(item.bytes)),
                 color = MusicPalette.textMuted,
                 fontSize = 11.sp
+            )
+        }
+        if (onExport != null || exporting) {
+            DownloadsRowAction(
+                icon = if (exporting) Icons.Default.Refresh else Icons.Default.Storage,
+                label = if (exporting) {
+                    stringResource(Res.string.music_ui_exporting)
+                } else {
+                    stringResource(Res.string.music_ui_export)
+                },
+                onClick = onExport ?: {}
             )
         }
         if (onDelete != null) {

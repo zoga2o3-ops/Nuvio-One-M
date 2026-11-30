@@ -50,6 +50,10 @@ fun PlayerScreen(
     stream: com.nuvio.app.features.streams.StreamItem? = null,
     sourceFromLinkCache: Boolean = false,
     sourceAutoSelected: Boolean = false,
+    isVod: Boolean = false,
+    providerNextEpisode: com.nuvio.app.features.livetv.VodNextEpisode? = null,
+    providerFollowingEpisodes: List<com.nuvio.app.features.livetv.VodNextEpisode> = emptyList(),
+    onOpenProviderEpisode: ((com.nuvio.app.features.livetv.VodNextEpisode) -> Unit)? = null,
 ) {
     PlayerScreenContent(
         PlayerScreenArgs(
@@ -97,6 +101,10 @@ fun PlayerScreen(
             stream = stream,
             sourceFromLinkCache = sourceFromLinkCache,
             sourceAutoSelected = sourceAutoSelected,
+            isVod = isVod,
+            providerNextEpisode = providerNextEpisode,
+            providerFollowingEpisodes = providerFollowingEpisodes,
+            onOpenProviderEpisode = onOpenProviderEpisode,
         )
     )
 }
