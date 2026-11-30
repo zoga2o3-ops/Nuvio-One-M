@@ -558,6 +558,12 @@ kotlin {
                 implementation("com.google.code.gson:gson:2.11.0")
                 // libass - atlas-based subtitle rendering (from NuvioMedia/nuvio-libass)
                 implementation(files("libs/nuvio-libass-release.aar"))
+                // LAME MP3 encoder for the music export's MP3 option.
+                // The AAR is a 2016-era library with its own <application> flags that clash with
+                // this app's manifest, so its manifest is dropped and the merge uses ours.
+                implementation("com.github.naman14:TAndroidLame:a485052f28") {
+                    exclude(group = "com.android.support")
+                }
                 implementation(libs.ktor.client.okhttp)
                 implementation(libs.sentry.android)
                 implementation(libs.androidx.media3.exoplayer.hls)

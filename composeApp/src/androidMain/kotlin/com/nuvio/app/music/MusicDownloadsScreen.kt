@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.nuvio.app.livetv.ui.PickDialog
 import com.nuvio.app.music.engine.data.model.Song
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -294,15 +295,15 @@ internal fun MusicDownloadsScreen(
                                 onExport = if (item.videoId in exporting) {
                                     null
                                 } else {
-                                    {
+                                    { format ->
                                         exporting = exporting + item.videoId
                                         exportMessage = null
                                         scope.launch {
-                                            val result = MusicExporter.export(context, item.song)
+                                            val result = MusicExporter.export(context, item.song, format)
                                             exporting = exporting - item.videoId
                                             exportMessage = when (result) {
                                                 MusicExportResult.Exported ->
-                                                    "\"${item.song.title}\" saved to Music/Nuvio."
+                                                    "\"${item.song.title}\" saved to Music/Nuvio as ${format.extension.uppercase()}."
                                                 MusicExportResult.NotExportable ->
                                                     "\"${item.song.title}\" is only available as a segmented stream, so it can't be saved as a file."
                                                 MusicExportResult.Failed ->
@@ -330,10 +331,11 @@ private fun DownloadRow(
     onFocused: () -> Unit,
     onPrimary: () -> Unit,
     onDelete: (() -> Unit)? = null,
-    onExport: (() -> Unit)? = null,
+    onExport: ((MusicExportFormat) -> Unit)? = null,
     exporting: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
+    var formatMenuOpen by remember { mutableStateOf(false) }
     val rowShape = RoundedCornerShape(12.dp)
 
     Row(
@@ -422,7 +424,7 @@ private fun DownloadRow(
                 } else {
                     stringResource(Res.string.music_ui_export)
                 },
-                onClick = onExport ?: {}
+                onClick = { if (!exporting) formatMenuOpen = true }
             )
         }
         if (onDelete != null) {
@@ -432,6 +434,19 @@ private fun DownloadRow(
                 onClick = onDelete
             )
         }
+    }
+
+    if (formatMenuOpen && onExport != null) {
+        PickDialog(
+            title = item.song.title,
+            options = MusicExportFormat.entries.map { it.extension.uppercase() to it.label },
+            onPick = { picked ->
+                formatMenuOpen = false
+                MusicExportFormat.entries.firstOrNull { it.extension.equals(picked, ignoreCase = true) }
+                    ?.let(onExport)
+            },
+            onDismiss = { formatMenuOpen = false },
+        )
     }
 }
 

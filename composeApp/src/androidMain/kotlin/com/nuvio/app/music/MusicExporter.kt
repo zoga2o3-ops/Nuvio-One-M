@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
 /** Result of an export attempt, so the UI can show something specific. */
@@ -19,6 +20,15 @@ enum class MusicExportResult {
     /** The track only offers DASH/HLS, so there is no single file to save. */
     NotExportable,
     Failed,
+}
+
+/** File format for an export. */
+enum class MusicExportFormat(val label: String, val extension: String) {
+    /** Straight copy of the stream: no re-encode, best quality, fastest. */
+    M4a("M4A (original quality)", "m4a"),
+
+    /** Re-encoded to MP3 for players that don't accept AAC/Opus. */
+    Mp3("MP3 (compatible)", "mp3"),
 }
 
 /**
@@ -43,17 +53,48 @@ internal object MusicExporter {
 
     private val unsafeNameCharacters = Regex("""[\\/:*?"<>|\u0000-\u001F]""")
 
-    suspend fun export(context: Context, song: Song): MusicExportResult = withContext(Dispatchers.IO) {
+    suspend fun export(
+        context: Context,
+        song: Song,
+        format: MusicExportFormat = MusicExportFormat.M4a,
+    ): MusicExportResult = withContext(Dispatchers.IO) {
         val stream = runCatching { MusicStreamResolver.resolveFileStream(song.videoId) }.getOrNull()
             ?: return@withContext MusicExportResult.NotExportable
-        runCatching { download(context, song, stream) }
-            .fold(
-                onSuccess = { MusicExportResult.Exported },
-                onFailure = { MusicExportResult.Failed }
-            )
+        runCatching {
+            when (format) {
+                MusicExportFormat.M4a -> download(context, song, stream)
+                MusicExportFormat.Mp3 -> exportMp3(context, song, stream)
+            }
+        }.fold(
+            onSuccess = { MusicExportResult.Exported },
+            onFailure = { MusicExportResult.Failed }
+        )
     }
 
-    private fun download(context: Context, song: Song, stream: ResolvedMusicStream) {
+    /**
+     * Re-encode to MP3: the source is AAC or Opus, so it is decoded to PCM with MediaCodec and
+     * encoded with LAME. This is lossy-to-lossy and slower than the copy, which is why M4A stays
+     * the default.
+     */
+    private fun exportMp3(context: Context, song: Song, stream: ResolvedMusicStream) {
+        val temp = File.createTempFile("nuvio-export-", ".m4a", context.cacheDir)
+        try {
+            downloadToFile(song, stream, temp)
+            Mp3Encoder.encode(
+                input = temp,
+                bitrateKbps = MP3_BITRATE_KBPS,
+                title = song.title,
+                artist = song.artist,
+                album = song.albumName,
+            ) { mp3 ->
+                store(context, fileName(song, "mp3"), "audio/mpeg", mp3)
+            }
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun downloadToFile(song: Song, stream: ResolvedMusicStream, target: File) {
         val request = Request.Builder()
             .url(stream.url)
             .apply { stream.headers.forEach { (name, value) -> header(name, value) } }
@@ -61,15 +102,46 @@ internal object MusicExporter {
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Export request failed: ${response.code}")
             val body = response.body ?: error("Export returned no data")
-            val mimeType = stream.mimeType?.takeIf { it.startsWith("audio/") } ?: "audio/mp4"
-            val fileName = fileName(song, mimeType)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                storeViaMediaStore(context, fileName, mimeType, body.byteStream())
-            } else {
-                storeAsPlainFile(context, fileName, body.byteStream())
-            }
+            target.outputStream().use { output -> body.byteStream().copyTo(output) }
         }
     }
+
+    private fun download(context: Context, song: Song, stream: ResolvedMusicStream) {
+        val mimeType = stream.mimeType?.takeIf { it.startsWith("audio/") } ?: "audio/mp4"
+        val name = fileName(song, extensionFor(mimeType))
+        val request = Request.Builder()
+            .url(stream.url)
+            .apply { stream.headers.forEach { (name2, value) -> header(name2, value) } }
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("Export request failed: ${response.code}")
+            val body = response.body ?: error("Export returned no data")
+            store(context, name, mimeType, body.byteStream())
+        }
+    }
+
+    private fun store(context: Context, fileName: String, mimeType: String, source: InputStream) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            storeViaMediaStore(context, fileName, mimeType, source)
+        } else {
+            storeAsPlainFile(context, fileName, source)
+        }
+    }
+
+    internal fun extensionFor(mimeType: String): String = when {
+        mimeType.contains("webm", ignoreCase = true) -> "webm"
+        mimeType.contains("mpeg", ignoreCase = true) -> "mp3"
+        else -> "m4a"
+    }
+
+    internal fun fileName(song: Song, extension: String): String {
+        val artist = song.artist.trim()
+        val title = song.title.trim().ifBlank { song.videoId }
+        val base = if (artist.isBlank()) title else "$artist - $title"
+        return "${base.replace(unsafeNameCharacters, "_").trim()}.$extension"
+    }
+
+    private const val MP3_BITRATE_KBPS = 256
 
     private fun storeViaMediaStore(
         context: Context,
@@ -107,17 +179,5 @@ internal object MusicExporter {
             ?: context.filesDir
         val dir = File(root, FOLDER).apply { mkdirs() }
         File(dir, fileName).outputStream().use { output -> source.copyTo(output) }
-    }
-
-    internal fun fileName(song: Song, mimeType: String): String {
-        val extension = when {
-            mimeType.contains("webm", ignoreCase = true) -> "webm"
-            mimeType.contains("mpeg", ignoreCase = true) -> "mp3"
-            else -> "m4a"
-        }
-        val artist = song.artist.trim()
-        val title = song.title.trim().ifBlank { song.videoId }
-        val base = if (artist.isBlank()) title else "$artist - $title"
-        return "${base.replace(unsafeNameCharacters, "_").trim()}.$extension"
     }
 }
