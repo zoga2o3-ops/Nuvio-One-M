@@ -2,6 +2,8 @@ package com.nuvio.app.livetv.data
 
 import android.content.Context
 import android.util.Log
+import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.livetv.model.AddonChannelSource
 import com.nuvio.app.livetv.model.EpgAssignment
 import com.nuvio.app.livetv.model.EpgChannelEntry
 import com.nuvio.app.livetv.model.EpgProgram
@@ -107,6 +109,11 @@ class LiveTvRepository(
         scope.launch {
             // Saved channels and guide first: reading them only uses the device's storage.
             loadFromCache()
+            // The same add-on catalog saved twice (an old random id and the shared one): keep one.
+            runCatching {
+                val n = prefs.collapseAddonDuplicates()
+                if (n > 0) LIVE_REPORT.add("Took out $n duplicate add-on list(s)")
+            }.onFailure { Log.w(TAG, "Duplicate add-on list clean-up failed", it) }
             // A playlist running out within a week: say so (once per app start).
             runCatching {
                 val names = prefs.currentPlaylists().associate { it.id to it.name }
@@ -271,7 +278,9 @@ class LiveTvRepository(
     }
 
     suspend fun setPlaylistEnabled(id: String, enabled: Boolean) {
-        prefs.updatePlaylists { list -> list.map { if (it.id == id) it.copy(enabled = enabled) else it } }
+        // When it changed travels with it: the most recent on/off change wins across devices.
+        val now = System.currentTimeMillis()
+        prefs.updatePlaylists { list -> list.map { if (it.id == id) it.copy(enabled = enabled, enabledAt = now) else it } }
         if (!enabled) dropPlaylistNow(id)
         // Rebuild from the cached files first (turning a playlist on or off downloads nothing,
         // so the refresh alone wouldn't rebuild the channel list), then fetch anything missing.
@@ -572,6 +581,8 @@ class LiveTvRepository(
         }
 
         for (pl in playlists) {
+            // Add-on lists have no file: their channels are read from the add-on (see loadAddonChannels).
+            if (pl.isAddon) continue
             outOfTheWay()
             val file = playlistFile(pl.id)
             val stale = !file.exists() ||
@@ -723,23 +734,116 @@ class LiveTvRepository(
         _status.value = LiveTvStatus(loading = false, loadedOnce = true)
     }
 
+    /**
+     * Reads the channels of the add-on lists that are switched on. Each list is a playlist (its
+     * enabled flag is the switch, as on the TV app); its count and error go back onto that playlist.
+     */
     private suspend fun loadAddonChannels(force: Boolean) {
-        val sources = prefs.currentAddonChannelSources()
+        migrateAddonChannelRows()
+        val lists = prefs.currentPlaylists().filter { it.isAddon }
+        val sources = lists.map { pl ->
+            AddonChannelSource(
+                id = pl.id,
+                // The list's address (the add-on's address, as the TV saves it). The loader matches it to
+                // the installed add-on once they have loaded.
+                manifestUrl = pl.url,
+                addonName = pl.name.substringBefore(" · "),
+                catalogId = pl.addonCatalog,
+                catalogName = pl.name.substringAfter(" · ", pl.name),
+                enabled = pl.enabled,
+            )
+        }
         val imported = AddonChannelRepository.load(sources, force)
         _channels.value = _channels.value.filter { it.addon == null } + imported.channels
-        if (imported.counts.isNotEmpty() || imported.errors.isNotEmpty()) {
-            prefs.updateAddonChannelSources { current ->
-                current.map { source ->
-                    source.copy(
-                        channelCount = imported.counts[source.id] ?: if (source.enabled) source.channelCount else 0,
-                        lastError = imported.errors[source.id],
-                        lastUpdatedMs = if (source.id in imported.counts && source.id !in imported.errors) System.currentTimeMillis() else source.lastUpdatedMs,
+        if (lists.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            prefs.updatePlaylists { current ->
+                current.map { pl ->
+                    if (!pl.isAddon) pl else pl.copy(
+                        channelCount = imported.counts[pl.id] ?: 0,
+                        lastError = imported.errors[pl.id],
+                        lastUpdatedMs = if (pl.id in imported.counts && pl.id !in imported.errors) now else pl.lastUpdatedMs,
                     )
                 }
             }
         }
-        Log.i(TAG, "Add-on catalogs selected=${sources.count { it.enabled }}, imported=${imported.channels.size}, errors=${imported.errors.size}")
+        Log.i(TAG, "Add-on lists on=${sources.count { it.enabled }}, imported=${imported.channels.size}, errors=${imported.errors.size}")
         LIVE_REPORT.add("Add-on Live TV catalogs: ${imported.channels.size} channels")
+    }
+
+    /**
+     * Add-on lists saved the earlier way (one row per catalog, beside the playlists) become playlists,
+     * once. Only switched-on rows are kept; the rows are cleared after. Waits until the add-ons are loaded,
+     * so each list gets its catalog type.
+     */
+    private suspend fun migrateAddonChannelRows() {
+        val rows = prefs.currentAddonChannelSources()
+        if (rows.isEmpty()) return
+        // This runs before AddonChannelRepository.load, so the add-ons are started here, and the add-on list
+        // is read only once they have loaded (or failed, or 45 seconds passed), so each list gets its
+        // catalog's own type. There are rows, so an empty add-on list means it has not arrived yet.
+        AddonRepository.initialize()
+        AddonChannelRepository.awaitAddonsSettled(expectAddons = rows.any { it.enabled })
+        val installed = AddonRepository.uiState.value.addons
+        if (installed.isEmpty() || installed.any { it.manifest == null && it.isRefreshing }) return
+        val existing = prefs.currentPlaylists()
+        var unresolved = false
+        val added = rows.filter { it.enabled }.mapNotNull { row ->
+            // A catalog whose add-on or catalog isn't known yet stays as a row, and is tried again later.
+            val catalog = installed.firstOrNull { sameAddonAddress(it.manifestUrl, row.manifestUrl) }
+                ?.manifest?.catalogs?.firstOrNull { it.id == row.catalogId }
+            if (catalog == null) {
+                unresolved = true
+                return@mapNotNull null
+            }
+            val type = liveCatalogType(catalog.type)
+            val base = addonBaseOf(row.manifestUrl)
+            // The same check as addAddonList: same address, catalog and type.
+            if (existing.any { it.isAddon && sameAddonAddress(it.url, base) && liveCatalogType(it.addonType) == type && it.addonCatalog == row.catalogId }) return@mapNotNull null
+            PlaylistSource(
+                id = addonListId(base, row.catalogId, type),
+                name = listOf(row.addonName, row.catalogName).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Add-on channels" },
+                url = base,
+                sourceType = PlaylistSource.ADDON_TYPE,
+                addonType = type,
+                addonCatalog = row.catalogId,
+                importVod = false,
+            )
+        }
+        if (added.isNotEmpty()) prefs.updatePlaylists { it + added }
+        // Rows are cleared only once every one of them has become a list.
+        if (unresolved) return
+        prefs.updateAddonChannelSources { emptyList() }
+    }
+
+    /**
+     * An add-on's Live TV catalog added as a list (a playlist). The same catalog added again is left as
+     * it is. Returns the list's id.
+     */
+    suspend fun addAddonList(name: String, addonUrl: String, type: String, catalogId: String): String {
+        val base = addonBaseOf(addonUrl)
+        val liveType = liveCatalogType(type)
+        prefs.currentPlaylists().firstOrNull {
+            it.isAddon && sameAddonAddress(it.url, base) && liveCatalogType(it.addonType) == liveType && it.addonCatalog == catalogId
+        }?.let { return it.id }
+        val id = addonListId(base, catalogId, liveType)
+        prefs.updatePlaylists {
+            it + PlaylistSource(
+                id = id, name = name.ifBlank { "Add-on channels" }, url = base,
+                sourceType = PlaylistSource.ADDON_TYPE, addonType = liveType, addonCatalog = catalogId,
+                importVod = false,
+            )
+        }
+        refreshAddonChannels(force = true)
+        return id
+    }
+
+    /** An add-on list switched on or off: its channels are added to or taken out of the guide. */
+    suspend fun setAddonListEnabled(id: String, enabled: Boolean) {
+        // When it changed travels with it: the most recent on/off change wins across devices.
+        val now = System.currentTimeMillis()
+        prefs.updatePlaylists { list -> list.map { if (it.id == id) it.copy(enabled = enabled, enabledAt = now) else it } }
+        refreshAddonChannels(force = true)
     }
 
     /** Which parts of a saved copy's fingerprint differ (for the start-up report). */

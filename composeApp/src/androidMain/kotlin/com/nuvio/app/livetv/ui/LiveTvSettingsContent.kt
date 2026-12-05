@@ -42,6 +42,7 @@ import com.nuvio.app.livetv.LiveTv
 import com.nuvio.app.livetv.model.ChannelSort
 import com.nuvio.app.livetv.model.LiveTvGroupTags
 import com.nuvio.app.livetv.model.LiveTvSettings
+import com.nuvio.app.livetv.data.addonCatalogPlaylist
 import com.nuvio.app.livetv.record.SmbClient
 import com.nuvio.app.livetv.record.SmbConfig
 import com.nuvio.app.livetv.record.SmbSettings
@@ -64,7 +65,6 @@ fun LiveTvSettingsContent() {
     // The same sources the Live TV page uses, so playlists and guides can be managed here too.
     val sources: LiveTvViewModel = viewModel { LiveTvViewModel(context) }
     val playlists by sources.playlists.collectAsStateWithLifecycle()
-    val addonChannelSources by sources.addonChannelSources.collectAsStateWithLifecycle()
     val installedAddons by sources.installedAddons.collectAsStateWithLifecycle()
     val epgs by sources.epgSources.collectAsStateWithLifecycle()
     val playlistAccounts by sources.accounts.collectAsStateWithLifecycle()
@@ -504,7 +504,7 @@ fun LiveTvSettingsContent() {
     if (showAddonChannels) {
         AddonChannelsDialog(
             addons = installedAddons.addons.filter { it.enabled && it.manifest != null },
-            selected = addonChannelSources,
+            playlists = playlists,
             onToggle = sources::setAddonCatalogEnabled,
             onRefresh = sources::refreshAddonChannels,
             onDismiss = { showAddonChannels = false },
@@ -608,6 +608,7 @@ private fun SmbConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val appContext = LocalContext.current.applicationContext
     var host by remember(initial) { mutableStateOf(initial?.host.orEmpty()) }
     var port by remember(initial) { mutableStateOf((initial?.port ?: 445).toString()) }
     var share by remember(initial) { mutableStateOf(initial?.share.orEmpty()) }
@@ -617,6 +618,9 @@ private fun SmbConfigDialog(
     var password by remember(initial) { mutableStateOf(initial?.password.orEmpty()) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
+    var finding by remember { mutableStateOf(false) }
+    var findResult by remember { mutableStateOf<String?>(null) }
+    var foundComputers by remember { mutableStateOf<List<String>>(emptyList()) }
 
     fun current(): SmbConfig? {
         val hostValue = host.trim()
@@ -661,6 +665,57 @@ private fun SmbConfigDialog(
                         text = result,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // Find on network: fills the address in, so it never has to be typed.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = {
+                            finding = true
+                            findResult = null
+                            foundComputers = emptyList()
+                            scope.launch {
+                                com.nuvio.app.livetv.record.NetworkFolderFinder.search(appContext)
+                                    .collect { state ->
+                                        foundComputers = state.found.map { it.host }
+                                        findResult = when {
+                                            state.noNetwork -> "This phone isn't on Wi-Fi or Ethernet"
+                                            state.found.isNotEmpty() ->
+                                                "${state.found.size} found so far"
+                                            state.searching -> "Looking for computers on your network…"
+                                            state.vpnInTheWay ->
+                                                "A VPN is carrying the app's connections; only devices that announce themselves were found"
+                                            else -> "No computers found. Type the address instead."
+                                        }
+                                        if (!state.searching) finding = false
+                                    }
+                            }
+                        },
+                        enabled = !finding && !testing,
+                    ) {
+                        Text(
+                            if (finding) "Looking…"
+                            else stringResource(Res.string.live_tv_ui_find_on_network)
+                        )
+                    }
+                    findResult?.let { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+                foundComputers.forEach { address ->
+                    Text(
+                        text = address,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { host = address }
+                            .padding(vertical = 4.dp),
                     )
                 }
             }
@@ -1160,14 +1215,14 @@ private fun GroupTagsDialog(
 @Composable
 private fun AddonChannelsDialog(
     addons: List<com.nuvio.app.features.addons.ManagedAddon>,
-    selected: List<com.nuvio.app.livetv.model.AddonChannelSource>,
+    playlists: List<com.nuvio.app.livetv.model.PlaylistSource>,
     onToggle: (com.nuvio.app.features.addons.ManagedAddon, com.nuvio.app.features.addons.AddonCatalog, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val options = addons.flatMap { addon ->
         addon.manifest?.catalogs.orEmpty()
-            .filter { it.type.equals("tv", ignoreCase = true) }
+            .filter { com.nuvio.app.livetv.data.isLiveCatalogType(it.type) }
             .map { addon to it }
     }
     AlertDialog(
@@ -1178,8 +1233,9 @@ private fun AddonChannelsDialog(
                 Text(stringResource(Res.string.live_tv_addon_channels_none))
             } else {
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    items(options, key = { (addon, catalog) -> "${addon.manifestUrl}#${catalog.id}" }) { (addon, catalog) ->
-                        val source = selected.firstOrNull { it.manifestUrl == addon.manifestUrl && it.catalogId == catalog.id }
+                    items(options, key = { (addon, catalog) -> "${addon.manifestUrl}#${catalog.type}#${catalog.id}" }) { (addon, catalog) ->
+                        // The list's playlist is the switch: on when it exists and is enabled.
+                        val source = addonCatalogPlaylist(playlists, addon, catalog)
                         val checked = source?.enabled == true
                         Row(
                             Modifier.fillMaxWidth().clickable { onToggle(addon, catalog, !checked) }.padding(vertical = 8.dp),

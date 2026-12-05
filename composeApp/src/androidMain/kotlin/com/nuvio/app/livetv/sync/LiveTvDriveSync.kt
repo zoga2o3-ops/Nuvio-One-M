@@ -464,14 +464,16 @@ class LiveTvDriveSync(
     /**
      * Combines two setups setting by setting: whatever this TV changed since the last sync
      * ([base]) is kept, everything else comes from the other TV. Without a base, [localWinsWithoutBase]
-     * decides.
+     * decides. Afterwards the add-on list on/off rule is applied (see [applyTvAddonMap]);
+     * duplicate add-on lists taken out are noted in [report].
      */
     internal fun merge(
         base: JSONObject?,
         local: JSONObject,
         remote: JSONObject,
         localWinsWithoutBase: Boolean,
-        removedHere: Set<String>
+        removedHere: Set<String>,
+        report: com.nuvio.app.livetv.data.AddonMergeReport? = null
     ): JSONObject {
         if (base == null) {
             // Nothing synced on this TV yet (or since an older version): one side's settings win,
@@ -499,6 +501,7 @@ class LiveTvDriveSync(
                     runCatching { unionCustomGroups(a, b) }.getOrNull()?.let { out.put(CUSTOM_GROUPS_KEY, it) }
                 }
             }
+            applyTvAddonMap(out, local, remote, report)
             return out
         }
         val out = JSONObject(remote.toString())
@@ -543,7 +546,42 @@ class LiveTvDriveSync(
                 }
             }
         }
+        applyTvAddonMap(out, local, remote, report)
         return out
+    }
+
+    /**
+     * Add-on lists' on/off: the most recent change wins, whichever device made it. Duplicate add-on
+     * lists are taken out (see AddonListDuplicates), each add-on list still in the playlists in [out]
+     * takes the newest entry of the on/off maps ("addon_enabled_by_tv", from [local], [remote] and
+     * [out]) unless its own "enabledAt" is strictly newer (see TvAddonEnabled.mapWins), and the map is written back from the result.
+     * Like every device, this phone writes the map after its merge whenever there are add-on lists
+     * (or a map came in). Lists already gone from [out] (removed on a device) are never added back.
+     */
+    private fun applyTvAddonMap(
+        out: JSONObject,
+        local: JSONObject,
+        remote: JSONObject,
+        report: com.nuvio.app.livetv.data.AddonMergeReport?
+    ) {
+        val rules = com.nuvio.app.livetv.data.TvAddonEnabled
+        val mapKey = com.nuvio.app.livetv.data.TvAddonEnabled.KEY
+        val hadMap = remote.has(mapKey) || local.has(mapKey) || out.has(mapKey)
+        val k = "playlists"
+        val entry = out.optJSONObject(k) ?: return
+        val raw = entry.optString("v")
+        val localRaw = local.optJSONObject(k)?.optString("v")
+        // This phone's own lists, the other device's own lists (its saved copy can hold a newer change than its
+        // map), and every map seen in this merge: the newest entry per list.
+        val remoteRaw = remote.optJSONObject(k)?.optString("v")
+        val marks = rules.newest(rules.fromPlaylists(localRaw), rules.fromPlaylists(remoteRaw), rules.read(local), rules.read(remote), rules.read(out))
+        val fixed = runCatching {
+            val collapsed = com.nuvio.app.livetv.data.AddonListDuplicates.collapseMerged(raw, localRaw, marks, report)
+            rules.reconcile(collapsed, marks)
+        }.getOrNull() ?: return
+        if (fixed.first != raw) out.put(k, JSONObject(entry.toString()).put("v", fixed.first))
+        val hasAddonLists = rules.fromPlaylists(fixed.first).isNotEmpty()
+        if (hadMap || hasAddonLists) out.put(mapKey, rules.entry(fixed.second))
     }
 
     /**
@@ -605,7 +643,12 @@ class LiveTvDriveSync(
      * or removed on either TV are added or removed, and within a source each setting changed on
      * this TV since the last sync is kept, everything else comes from the other TV.
      */
-    private fun mergeSources(baseRaw: String?, localRaw: String, remoteRaw: String, removedHere: Set<String>): String {
+    private fun mergeSources(
+        baseRaw: String?,
+        localRaw: String,
+        remoteRaw: String,
+        removedHere: Set<String>
+    ): String {
         fun read(raw: String?) = readSources(raw)
         val base = read(baseRaw)
         val local = read(localRaw)

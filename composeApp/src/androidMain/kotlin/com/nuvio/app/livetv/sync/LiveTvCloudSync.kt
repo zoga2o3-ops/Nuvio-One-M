@@ -6,6 +6,7 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.livetv.data.AddonMergeReport
 import com.nuvio.app.livetv.data.LiveTvPreferences
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CoroutineScope
@@ -399,9 +400,13 @@ class LiveTvCloudSync(
             when {
                 remote is Remote.Failed -> return failText(remote.code)
                 remote is Remote.Found && usable(remote.data) -> {
-                    val merged = drive.merge(readBase(uid), local, remote.data, false, removedHere)
+                    // Add-on lists' on/off: the most recent change wins ("addon_enabled_by_tv" map
+                    // plus each list's enabledAt). Duplicate add-on lists are taken out and noted as removed.
+                    val report = AddonMergeReport()
+                    val merged = drive.merge(readBase(uid), local, remote.data, false, removedHere, report)
                     val changedHere = merged.toString() != local.toString()
                     if (changedHere) apply(merged)
+                    keepReport(report)
                     val news = if (changedHere) UPDATED_TEXT else null
                     if (merged.toString() == remote.data.toString()) {
                         saved(uid, remote.data)
@@ -426,6 +431,13 @@ class LiveTvCloudSync(
             }
         }
         return "Couldn't finish syncing. Will try again."
+    }
+
+    /** Keeps what a merge found: duplicate add-on lists noted as removed. */
+    private suspend fun keepReport(report: AddonMergeReport) {
+        runCatching {
+            prefs.noteRemovedPlaylists(report.removed)
+        }
     }
 
     private fun usable(data: JSONObject): Boolean = prefs.syncHasSources(data)
@@ -488,16 +500,21 @@ class LiveTvCloudSync(
         val reply = call("GET", "/v1/setup")
         val data = reply.json?.optJSONObject("data")
         return when {
-            reply.code == 200 && data != null -> Remote.Found(reply.json?.optInt("revision") ?: 0, data)
+            reply.code == 200 && data != null ->
+                Remote.Found(reply.json?.optInt("revision") ?: 0, data)
             reply.code == 404 -> Remote.None
             else -> Remote.Failed(reply.code)
         }
     }
 
+    /** This device's name, sent with each save. */
+    private val deviceName: String
+        get() = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Phone"
+
     private suspend fun put(baseRevision: Int, data: JSONObject): Put {
         val body = JSONObject()
             .put("baseRevision", baseRevision)
-            .put("device", Build.MODEL ?: "Phone")
+            .put("device", deviceName)
             .put("deviceId", deviceId)
             .put("data", data)
         val reply = call("PUT", "/v1/setup", body)

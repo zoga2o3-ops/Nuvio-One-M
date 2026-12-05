@@ -594,6 +594,21 @@ class LiveTvPreferences(
         deviceStore.edit { it[Keys.removedSources] = (it[Keys.removedSources] ?: emptySet()) - ids }
     }
 
+    /** Notes duplicate playlists a sync took out, so the removal reaches the other devices. */
+    suspend fun noteRemovedPlaylists(ids: Set<String>) = noteRemovedSources(ids)
+
+    /**
+     * Takes duplicate add-on lists (same add-on, type and catalog) out of the playlists, noting them
+     * as removed so sync passes that on. Returns how many were taken out.
+     */
+    suspend fun collapseAddonDuplicates(): Int {
+        val before = currentPlaylists()
+        if (AddonListDuplicates.collapse(before).size == before.size) return 0
+        var removed = 0
+        updatePlaylists { list -> AddonListDuplicates.collapse(list).also { removed = list.size - it.size } }
+        return removed
+    }
+
     // ---------- calendar (synced with the rest of Live TV's settings) ----------
 
     /** Shows whose bell is rung: a JSON list (see CalendarFollow). */
@@ -1457,6 +1472,7 @@ class LiveTvPreferences(
                     name = o.optString("name"),
                     url = o.optString("url"),
                     enabled = o.optBoolean("enabled", true),
+                    enabledAt = o.optLong("enabledAt", 0L),
                     userAgent = o.optString("userAgent"),
                     useEmbeddedEpg = o.optBoolean("useEmbeddedEpg", true),
                     xtreamServer = o.optString("xtreamServer"),
@@ -1473,7 +1489,10 @@ class LiveTvPreferences(
                     catchupNoHlsSince = o.optLong("catchupNoHlsSince", 0L),
                     logoSource = o.optString("logoSource").ifBlank { "playlist" },
                     stalkerPortal = o.optString("stalkerPortal"),
-                    stalkerMac = o.optString("stalkerMac")
+                    stalkerMac = o.optString("stalkerMac"),
+                    sourceType = o.optString("sourceType"),
+                    addonType = o.optString("addonType"),
+                    addonCatalog = o.optString("addonCatalog")
                 )
             }
         }.getOrDefault(emptyList())
@@ -1485,7 +1504,7 @@ class LiveTvPreferences(
             arr.put(
                 JSONObject()
                     .put("id", s.id).put("name", s.name).put("url", s.url)
-                    .put("enabled", s.enabled).put("userAgent", s.userAgent)
+                    .put("enabled", s.enabled).put("enabledAt", s.enabledAt).put("userAgent", s.userAgent)
                     .put("useEmbeddedEpg", s.useEmbeddedEpg)
                     .put("xtreamServer", s.xtreamServer).put("xtreamUsername", s.xtreamUsername)
                     .put("xtreamPassword", s.xtreamPassword)
@@ -1498,6 +1517,7 @@ class LiveTvPreferences(
                     .put("catchupNoHlsSince", s.catchupNoHlsSince)
                     .put("logoSource", s.logoSource)
                     .put("stalkerPortal", s.stalkerPortal).put("stalkerMac", s.stalkerMac)
+                    .put("sourceType", s.sourceType).put("addonType", s.addonType).put("addonCatalog", s.addonCatalog)
             )
         }
         return arr.toString()
@@ -1588,7 +1608,7 @@ class LiveTvPreferences(
     private companion object {
         const val EPG_SEP = "\u0001"
         /** Per-TV keys that Google Drive sync never copies. */
-        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled")
+        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled", "addon_channels")
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
         /** Also matches each profile's own copy ("recent_p2"). */
         val SYNC_EXCLUDED = object : AbstractSet<String>() {
