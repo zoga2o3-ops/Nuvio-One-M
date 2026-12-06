@@ -19,6 +19,8 @@ data class LiveTvPlayRequest(
     val addonManifestUrl: String? = null,
     val addonId: String? = null,
     val addonChannelId: String? = null,
+    /** The type the add-on lists the channel's catalog under ("tv", "sport"…): its stream is asked for under it. */
+    val addonChannelType: String? = null,
     val addonName: String? = null,
     val addonLogo: String? = null,
     /** Provider On Demand content: it has a length and chapters, unlike a live channel. */

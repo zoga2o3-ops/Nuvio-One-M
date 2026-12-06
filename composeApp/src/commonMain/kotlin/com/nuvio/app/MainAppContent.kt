@@ -1005,7 +1005,7 @@ internal fun MainAppContent(
                         val url = com.nuvio.app.features.addons.buildAddonResourceUrl(
                             manifestUrl = request.addonManifestUrl,
                             resource = "stream",
-                            type = "tv",
+                            type = request.addonChannelType ?: "tv",
                             id = request.addonChannelId,
                         )
                         val payload = com.nuvio.app.features.addons.fetchAddonResponseText(url, forceRefresh = true)

@@ -35,6 +35,7 @@ fun liveTvRequest(channel: LiveChannel, programs: List<EpgProgram>?, now: Long):
         addonManifestUrl = channel.addon?.manifestUrl,
         addonId = channel.addon?.let { com.nuvio.app.features.addons.AddonRepository.uiState.value.addons.firstOrNull { addon -> addon.manifestUrl == it.manifestUrl }?.manifest?.id },
         addonChannelId = channel.addon?.channelId,
+        addonChannelType = channel.addon?.channelType,
         addonName = channel.addon?.addonName,
         addonLogo = channel.addon?.addonLogo,
     )
