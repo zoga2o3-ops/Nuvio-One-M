@@ -222,6 +222,15 @@ internal fun PlaybackInterfaceSettings(
                     isTablet = isTablet,
                     onCheckedChange = PlayerSettingsRepository::setChapterTitleEnabled,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_playback_player_clock_24h),
+                    description = stringResource(Res.string.settings_playback_player_clock_24h_description),
+                    checked = settings.playerClock24Hour,
+                    enabled = !settings.externalPlayerEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = PlayerSettingsRepository::setPlayerClock24Hour,
+                )
             }
         }
     }

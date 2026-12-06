@@ -73,6 +73,7 @@ data class PlayerSettingsUiState(
     val androidLibmpvYuv420pEnabled: Boolean = false,
     val androidExoChaptersEnabled: Boolean = false,
     val chapterTitleEnabled: Boolean = true,
+    val playerClock24Hour: Boolean = false,
     val rememberAudioDelayPerDevice: Boolean = true,
     val persistAudioAmplification: Boolean = false,
     val audioAmplificationDb: Int = 0,
@@ -205,6 +206,7 @@ object PlayerSettingsRepository {
     private var androidLibmpvYuv420pEnabled = false
     private var androidExoChaptersEnabled = false
     private var chapterTitleEnabled = true
+    private var playerClock24Hour = false
     private var rememberAudioDelayPerDevice = true
     private var persistAudioAmplification = false
     private var audioAmplificationDb = 0
@@ -324,6 +326,7 @@ object PlayerSettingsRepository {
         androidLibmpvYuv420pEnabled = false
         androidExoChaptersEnabled = false
         chapterTitleEnabled = true
+        playerClock24Hour = false
         rememberAudioDelayPerDevice = true
         persistAudioAmplification = false
         audioAmplificationDb = 0
@@ -477,6 +480,7 @@ object PlayerSettingsRepository {
         androidLibmpvYuv420pEnabled = PlayerSettingsStorage.loadAndroidLibmpvYuv420pEnabled() ?: false
         androidExoChaptersEnabled = PlayerSettingsStorage.loadAndroidExoChaptersEnabled() ?: false
         chapterTitleEnabled = PlayerSettingsStorage.loadChapterTitleEnabled() ?: true
+        playerClock24Hour = PlayerSettingsStorage.loadPlayerClock24Hour() ?: false
         rememberAudioDelayPerDevice = PlayerSettingsStorage.loadRememberAudioDelayPerDevice() ?: true
         persistAudioAmplification = PlayerSettingsStorage.loadPersistAudioAmplification() ?: false
         audioAmplificationDb = (PlayerSettingsStorage.loadAudioAmplificationDb() ?: 0)
@@ -940,6 +944,14 @@ object PlayerSettingsRepository {
         chapterTitleEnabled = enabled
         publish()
         PlayerSettingsStorage.saveChapterTitleEnabled(enabled)
+    }
+
+    fun setPlayerClock24Hour(enabled: Boolean) {
+        ensureLoaded()
+        if (playerClock24Hour == enabled) return
+        playerClock24Hour = enabled
+        publish()
+        PlayerSettingsStorage.savePlayerClock24Hour(enabled)
     }
 
     fun setRememberAudioDelayPerDevice(enabled: Boolean) {
@@ -1571,6 +1583,7 @@ object PlayerSettingsRepository {
             androidLibmpvYuv420pEnabled = androidLibmpvYuv420pEnabled,
             androidExoChaptersEnabled = androidExoChaptersEnabled,
             chapterTitleEnabled = chapterTitleEnabled,
+            playerClock24Hour = playerClock24Hour,
             rememberAudioDelayPerDevice = rememberAudioDelayPerDevice,
             persistAudioAmplification = persistAudioAmplification,
             audioAmplificationDb = audioAmplificationDb,

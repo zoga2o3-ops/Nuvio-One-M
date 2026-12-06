@@ -108,6 +108,8 @@ internal expect object PlayerSettingsStorage {
     fun loadAndroidLibmpvYuv420pEnabled(): Boolean?
     fun loadAndroidExoChaptersEnabled(): Boolean?
     fun loadChapterTitleEnabled(): Boolean?
+    fun loadPlayerClock24Hour(): Boolean?
+    fun savePlayerClock24Hour(enabled: Boolean)
     fun saveAndroidLibmpvYuv420pEnabled(enabled: Boolean)
     fun saveAndroidExoChaptersEnabled(enabled: Boolean)
     fun saveChapterTitleEnabled(enabled: Boolean)

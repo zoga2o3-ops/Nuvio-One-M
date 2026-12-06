@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvioTypeScale
+import androidx.compose.runtime.collectAsState
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -42,8 +43,12 @@ internal fun PlayerEndTimeLabel(
     val speed = playbackSpeed.takeIf { it > 0f } ?: 1f
     val nowMs = pausedTick.let { Clock.System.now().toEpochMilliseconds() }
     val endAtMs = nowMs + (remainingMs / speed).toLong()
+    val settings by PlayerSettingsRepository.uiState.collectAsState()
     Text(
-        text = stringResource(Res.string.compose_player_ends_at, formatPlayerClockTime(endAtMs)),
+        text = stringResource(
+            Res.string.compose_player_ends_at,
+            formatPlayerClockTime(endAtMs, use24Hour = settings.playerClock24Hour),
+        ),
         style = MaterialTheme.nuvioTypeScale.labelSm.copy(
             fontSize = metrics.metadataSize,
             fontWeight = FontWeight.Medium,
@@ -54,7 +59,14 @@ internal fun PlayerEndTimeLabel(
     )
 }
 
-private fun formatPlayerClockTime(epochMillis: Long): String {
+private fun formatPlayerClockTime(epochMillis: Long, use24Hour: Boolean): String {
     val dateTime = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
-    return "${dateTime.hour.toString().padStart(2, '0')}:${dateTime.minute.toString().padStart(2, '0')}"
+    val minute = dateTime.minute.toString().padStart(2, '0')
+    if (use24Hour) {
+        return "${dateTime.hour.toString().padStart(2, '0')}:$minute"
+    }
+    val hour12 = dateTime.hour % 12
+    val displayHour = if (hour12 == 0) 12 else hour12
+    val suffix = if (dateTime.hour < 12) "AM" else "PM"
+    return "$displayHour:$minute $suffix"
 }
