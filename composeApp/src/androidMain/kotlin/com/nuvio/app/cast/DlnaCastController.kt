@@ -185,7 +185,9 @@ internal object DlnaCastController {
 
     fun select(renderer: Renderer) {
         val previous = active
-        if (previous != null && previous !== renderer) io.execute { action(previous, "Stop", mapOf("Speed" to "1")) }
+        if (previous != null && previous !== renderer) {
+            io.execute { action(previous, "Stop", mapOf("InstanceID" to "0")) }
+        }
         active = renderer
         lastLive = false
         CastHost.lastPositionMs = 0L
@@ -200,6 +202,7 @@ internal object DlnaCastController {
         io.execute {
             val metadata = didlMetadata(request, mediaUrl, contentType)
             val setResult = action(renderer, "SetAVTransportURI", mapOf(
+                "InstanceID" to "0",
                 "CurrentURI" to mediaUrl,
                 "CurrentURIMetaData" to metadata,
             ))
@@ -207,7 +210,7 @@ internal object DlnaCastController {
                 publishMessage("The TV refused this stream (${setResult.exceptionOrNull()?.message ?: "UPnP error"}).")
                 return@execute
             }
-            val play = action(renderer, "Play", mapOf("Speed" to "1"))
+            val play = action(renderer, "Play", mapOf("InstanceID" to "0", "Speed" to "1"))
             publishMessage(if (play.isFailure) "The TV loaded the stream but couldn't start playback." else null)
             if (play.isSuccess) CastHost.ui.value = CastHost.ui.value?.copy(playing = true, message = null)
         }
@@ -218,7 +221,11 @@ internal object DlnaCastController {
         val renderer = active ?: return
         io.execute {
             val playing = CastHost.ui.value?.playing == true
-            val result = action(renderer, if (playing) "Pause" else "Play", if (playing) emptyMap() else mapOf("Speed" to "1"))
+            val result = action(
+                renderer,
+                if (playing) "Pause" else "Play",
+                if (playing) mapOf("InstanceID" to "0") else mapOf("InstanceID" to "0", "Speed" to "1"),
+            )
             if (result.isSuccess) CastHost.ui.value = CastHost.ui.value?.copy(playing = !playing)
         }
     }
@@ -227,7 +234,11 @@ internal object DlnaCastController {
         val renderer = active ?: return
         if (lastLive) return
         io.execute {
-            action(renderer, "Seek", mapOf("Unit" to "REL_TIME", "Target" to formatTime(positionMs.coerceAtLeast(0L))))
+            action(
+                renderer,
+                "Seek",
+                mapOf("InstanceID" to "0", "Unit" to "REL_TIME", "Target" to formatTime(positionMs.coerceAtLeast(0L))),
+            )
                 .onFailure { Log.w(TAG, "DLNA seek failed: ${it.message}") }
         }
     }
@@ -237,7 +248,7 @@ internal object DlnaCastController {
         val current = CastHost.ui.value
         if (current != null) CastHost.lastPositionMs = current.positionMs
         active = null
-        io.execute { action(renderer, "Stop", mapOf("Speed" to "1")) }
+        io.execute { action(renderer, "Stop", mapOf("InstanceID" to "0")) }
         CastHost.ui.value = null
         CastRelay.stop()
     }
