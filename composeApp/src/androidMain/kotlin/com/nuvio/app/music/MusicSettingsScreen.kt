@@ -112,6 +112,9 @@ internal fun MusicSettingsScreen(onClose: () -> Unit) {
     val downloadQuality by MusicSettings.downloadQuality.collectAsState()
     val wifiOnlyDownloads by MusicSettings.wifiOnlyDownloads.collectAsState()
     val bitPerfectUsb by MusicSettings.bitPerfectUsb.collectAsState()
+    val exportFolder by MusicSettings.exportFolder.collectAsState()
+    val filterExplicit by MusicSettings.filterExplicit.collectAsState()
+    val filterExplicitLyrics by MusicSettings.filterExplicitLyrics.collectAsState()
     val playback by MusicPlayer.state.collectAsState()
     val homeRows by MusicHomeRows.config.collectAsState()
     val firstFocus = remember { FocusRequester() }
@@ -296,6 +299,50 @@ internal fun MusicSettingsScreen(onClose: () -> Unit) {
                         selectedIndex = if (wifiOnlyDownloads) 1 else 0,
                         onSelect = { MusicSettings.setWifiOnlyDownloads(it == 1) }
                     )
+                }
+                item(key = "export-folder") {
+                    SettingsSelector(
+                        title = stringResource(Res.string.music_settings_export_folder),
+                        detail = stringResource(
+                            Res.string.music_settings_export_folder_detail,
+                            exportFolder.label,
+                        ),
+                        options = MusicExportFolder.entries.map { it.label },
+                        selectedIndex = MusicExportFolder.entries.indexOf(exportFolder),
+                        onSelect = { MusicSettings.setExportFolder(MusicExportFolder.entries[it]) }
+                    )
+                }
+                item(key = "filter-explicit") {
+                    SettingsSelector(
+                        title = stringResource(Res.string.music_settings_filter_explicit),
+                        detail = stringResource(
+                            if (filterExplicit) Res.string.music_settings_filter_explicit_on_detail
+                            else Res.string.music_settings_filter_explicit_off_detail
+                        ),
+                        options = listOf(
+                            stringResource(Res.string.compose_action_off),
+                            stringResource(Res.string.compose_action_on),
+                        ),
+                        selectedIndex = if (filterExplicit) 1 else 0,
+                        onSelect = { MusicSettings.setFilterExplicit(it == 1) }
+                    )
+                }
+                if (filterExplicit) {
+                    item(key = "filter-explicit-lyrics") {
+                        SettingsSelector(
+                            title = stringResource(Res.string.music_settings_filter_explicit_lyrics),
+                            detail = stringResource(
+                                if (filterExplicitLyrics) Res.string.music_settings_filter_explicit_lyrics_on_detail
+                                else Res.string.music_settings_filter_explicit_lyrics_off_detail
+                            ),
+                            options = listOf(
+                                stringResource(Res.string.compose_action_off),
+                                stringResource(Res.string.compose_action_on),
+                            ),
+                            selectedIndex = if (filterExplicitLyrics) 1 else 0,
+                            onSelect = { MusicSettings.setFilterExplicitLyrics(it == 1) }
+                        )
+                    }
                 }
 
                 item(key = "home-rows-label") { SettingsSection(stringResource(Res.string.music_settings_section_home_rows)) }

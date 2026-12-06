@@ -580,6 +580,7 @@ kotlin {
                 implementation("com.google.guava:guava:33.3.1-android")
                 implementation("androidx.media3:media3-database:1.8.0")
                 implementation("androidx.media3:media3-effect:1.8.0")
+                implementation(libs.androidx.media3.transformer)
                 implementation(libs.androidx.documentfile)
                 implementation(libs.androidx.biometric)
                 implementation(libs.androidx.browser)

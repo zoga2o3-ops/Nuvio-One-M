@@ -19,6 +19,13 @@ data class ResolvedMusicStream(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val mimeType: String? = null,
+    /** The container also holds video, so export must keep only the audio track. */
+    val carriesVideo: Boolean = false,
+    /**
+     * Cache span key of the completed download. Set when the stream is the one the download
+     * actually stored, so export reads it off disk instead of asking the network again.
+     */
+    val cacheKey: String? = null,
     /** The addon that served this stream, when it came from one; null for YouTube. */
     val sourceName: String? = null,
     val lookedUpAt: Long = SystemClock.elapsedRealtime()
@@ -169,22 +176,38 @@ object MusicStreamResolver {
             ?.let { mapOf("User-Agent" to it) }
             .orEmpty()
 
+        MusicExporter.ExportAttempt.note(
+            "formats: url=${info.urlFormats?.size ?: 0} " +
+                "adaptive=${info.adaptiveFormats?.size ?: 0} " +
+                "dash=${info.dashManifestUrl != null} hls=${info.hlsManifestUrl != null} " +
+                "unplayable=${info.isUnplayable} client=${info.clientInfo?.clientName}"
+        )
+
         val progressive = info.urlFormats
             .orEmpty()
-            .firstOrNull { !it.url.isNullOrBlank() && (it.mimeType ?: "").startsWith("audio/") }
+            .firstOrNull { !it.url.isNullOrBlank() }
         if (progressive != null) {
+            MusicExporter.ExportAttempt.note("chose urlFormat ${progressive.mimeType} (may carry video)")
             return ResolvedMusicStream(
                 videoId = videoId,
                 url = progressive.url!!,
                 headers = headers,
-                mimeType = progressive.mimeType
+                mimeType = progressive.mimeType,
+                carriesVideo = progressive.mimeType?.startsWith("video/") == true,
             )
         }
 
         // No combined stream: YouTube offers the audio as an adaptive track. It is one URL with
         // byte ranges (the DASH profile is isoff-on-demand), so the whole file can be fetched with
         // a plain GET — that is what export needs.
-        val adaptive = bestAdaptiveAudio(info.adaptiveFormats.orEmpty()) ?: return null
+        val adaptive = bestAdaptiveAudio(info.adaptiveFormats.orEmpty())
+        MusicExporter.ExportAttempt.note(
+            "adaptive pick: ${adaptive?.mimeType} bitrate=${adaptive?.bitrate} otf=${adaptive?.isOtf} " +
+                "candidates=" + info.adaptiveFormats.orEmpty()
+                    .joinToString { "${it.mimeType}/${it.bitrate}/otf=${it.isOtf}/url=${!it.url.isNullOrBlank()}" }
+                    .take(600)
+        )
+        if (adaptive == null) return null
         return ResolvedMusicStream(
             videoId = videoId,
             url = adaptive.url!!,

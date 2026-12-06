@@ -44,6 +44,17 @@ enum class MusicEqualizerPreset(
     ROCK("Rock", Res.string.music_equalizer_rock)
 }
 
+/** Where exported tracks are written, relative to shared storage. */
+enum class MusicExportFolder(
+    val folder: String,
+    val label: String,
+) {
+    DOWNLOADS_NUVIO_ONE("Download/Nuvio One", "Downloads/Nuvio One"),
+    DOWNLOADS("Download", "Downloads"),
+    MUSIC("Music", "Music"),
+    MUSIC_NUVIO_ONE("Music/Nuvio One", "Music/Nuvio One"),
+}
+
 /**
  * The Music section's playback preferences. These are deliberately separate from Nuvio's
  * video-player settings: the music player has its own queue, speed and audio effects.
@@ -60,6 +71,10 @@ object MusicSettings {
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_PREFER_ADDON_SOURCES = "prefer_addon_sources"
     private const val KEY_BIT_PERFECT_USB = "bit_perfect_usb"
+    private const val KEY_EXPORT_FOLDER = "export_folder"
+    private const val KEY_FILTER_EXPLICIT = "filter_explicit"
+    private const val KEY_FILTER_EXPLICIT_LYRICS = "filter_explicit_lyrics"
+    private const val KEY_EXPORTED = "exported_tracks"
 
     private var prefs: SharedPreferences? = null
 
@@ -95,6 +110,28 @@ object MusicSettings {
     private val _bitPerfectUsb = MutableStateFlow(false)
     val bitPerfectUsb: StateFlow<Boolean> = _bitPerfectUsb.asStateFlow()
 
+    /** Folder exported tracks are written to. */
+    private val _exportFolder = MutableStateFlow(MusicExportFolder.DOWNLOADS_NUVIO_ONE)
+    val exportFolder: StateFlow<MusicExportFolder> = _exportFolder.asStateFlow()
+
+    /** One "videoId|extension" entry per track that was exported as a file, e.g. "abc|m4a". */
+    private val _exportedTracks = MutableStateFlow<Set<String>>(emptySet())
+    val exportedTracks: StateFlow<Set<String>> = _exportedTracks.asStateFlow()
+
+    /**
+     * Keep explicitly-labelled songs out of queues and shuffle. On for a house with children:
+     * the safe default is to hide a track whose catalogue entry we cannot read either way.
+     */
+    private val _filterExplicit = MutableStateFlow(false)
+    val filterExplicit: StateFlow<Boolean> = _filterExplicit.asStateFlow()
+
+    /**
+     * Hide the words of explicit songs too. The lyric providers say nothing about content, so
+     * this goes by the song's catalogue flag — a best guess, not a reading of the text.
+     */
+    private val _filterExplicitLyrics = MutableStateFlow(false)
+    val filterExplicitLyrics: StateFlow<Boolean> = _filterExplicitLyrics.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
@@ -117,6 +154,20 @@ object MusicSettings {
         _wifiOnlyDownloads.value = store.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         _preferAddonSources.value = store.getBoolean(KEY_PREFER_ADDON_SOURCES, true)
         _bitPerfectUsb.value = store.getBoolean(KEY_BIT_PERFECT_USB, false)
+        _exportFolder.value = runCatching {
+            MusicExportFolder.valueOf(store.getString(KEY_EXPORT_FOLDER, null).orEmpty())
+        }.getOrDefault(MusicExportFolder.DOWNLOADS_NUVIO_ONE)
+        _filterExplicit.value = store.getBoolean(KEY_FILTER_EXPLICIT, false)
+        _filterExplicitLyrics.value = store.getBoolean(KEY_FILTER_EXPLICIT_LYRICS, false)
+        _exportedTracks.value = store.getStringSet(KEY_EXPORTED, emptySet()).orEmpty().toSet()
+    }
+
+    /** Remembers that [videoId] was exported as [extension], so its row can say so. */
+    fun markExported(videoId: String, extension: String) {
+        val entry = "$videoId|$extension"
+        if (entry in _exportedTracks.value) return
+        _exportedTracks.value = _exportedTracks.value + entry
+        edit { putStringSet(KEY_EXPORTED, _exportedTracks.value) }
     }
 
     fun setAudioQuality(value: MusicAudioQuality) {
@@ -169,6 +220,21 @@ object MusicSettings {
     fun setBitPerfectUsb(value: Boolean) {
         _bitPerfectUsb.value = value
         edit { putBoolean(KEY_BIT_PERFECT_USB, value) }
+    }
+
+    fun setExportFolder(value: MusicExportFolder) {
+        _exportFolder.value = value
+        edit { putString(KEY_EXPORT_FOLDER, value.name) }
+    }
+
+    fun setFilterExplicit(value: Boolean) {
+        _filterExplicit.value = value
+        edit { putBoolean(KEY_FILTER_EXPLICIT, value) }
+    }
+
+    fun setFilterExplicitLyrics(value: Boolean) {
+        _filterExplicitLyrics.value = value
+        edit { putBoolean(KEY_FILTER_EXPLICIT_LYRICS, value) }
     }
 
     private inline fun edit(block: SharedPreferences.Editor.() -> Unit) {

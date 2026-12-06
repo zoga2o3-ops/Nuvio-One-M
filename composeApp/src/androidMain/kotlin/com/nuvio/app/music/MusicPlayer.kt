@@ -251,12 +251,30 @@ object MusicPlayer {
     /** Plays [songs] from [startIndex]. The list becomes the up-next queue. */
     fun playQueue(songs: List<Song>, startIndex: Int = 0) {
         if (player == null) appContext?.let { init(it) }
-        val playable = songs.filter { it.videoId.isNotBlank() }
-        if (playable.isEmpty()) return
+        val playable = filterExplicit(songs.filter { it.videoId.isNotBlank() })
+        if (playable.isEmpty()) {
+            // Filtering is the difference between a list and an empty one: say so rather than
+            // leave a Play button that appears to do nothing.
+            _state.update {
+                it.copy(
+                    error = if (songs.isNotEmpty()) {
+                        "Nothing to play: every song here is marked explicit."
+                    } else {
+                        it.error
+                    }
+                )
+            }
+            return
+        }
+        // The caller asked for songs[s] by position; after filtering the same track is somewhere
+        // else in the list, so find it again rather than starting on the wrong one.
+        val wanted = songs.getOrNull(startIndex)?.videoId
         resumeVideoId = null
         resumePositionMs = 0L
         originalQueue = playable
-        val safeStart = startIndex.coerceIn(0, playable.lastIndex)
+        val safeStart = playable.indexOfFirst { it.videoId == wanted }
+            .takeIf { it >= 0 }
+            ?: startIndex.coerceIn(0, playable.lastIndex)
         val shuffled = _state.value.shuffle
         val queue = if (shuffled) {
             val picked = playable[safeStart]
@@ -273,6 +291,15 @@ object MusicPlayer {
         }
         playCurrent()
     }
+
+    /**
+     * Drops explicitly-labelled songs when the listener asked to keep them out.
+     *
+     * [Song.isExplicit] is null when the catalogue did not say, and an unknown track is treated as
+     * explicit: for a household relying on this, playing something unvetted is the worse mistake.
+     */
+    internal fun filterExplicit(songs: List<Song>): List<Song> =
+        if (!MusicSettings.filterExplicit.value) songs else songs.filter { it.isExplicit == false }
 
     fun toggle() {
         if (player == null) appContext?.let { init(it) }
@@ -481,13 +508,13 @@ object MusicPlayer {
         }
         if (enabled == current.shuffle) return
         if (enabled) {
-            val source = originalQueue.ifEmpty { current.queue }
+            val source = filterExplicit(originalQueue.ifEmpty { current.queue })
             val rest = source.filterNot { it.videoId == song.videoId }.shuffled()
             _state.update {
                 it.copy(shuffle = true, queue = listOf(song) + rest, index = 0)
             }
         } else {
-            val restored = originalQueue.ifEmpty { current.queue }
+            val restored = filterExplicit(originalQueue.ifEmpty { current.queue })
             val at = restored.indexOfFirst { it.videoId == song.videoId }.coerceAtLeast(0)
             _state.update {
                 it.copy(shuffle = false, queue = restored, index = at)
@@ -1005,22 +1032,26 @@ object MusicPlayer {
     private fun restoreQueue(app: Context) {
         if (_state.value.queue.isNotEmpty()) return
         val restored = MusicQueueStore.restore(app) ?: return
-        val index = restored.index.coerceIn(0, restored.songs.lastIndex)
-        val song = restored.songs[index]
+        // A queue saved before the filter was turned on would otherwise come back with the very
+        // songs it is meant to keep out, so it is filtered on the way in like any other.
+        val songs = filterExplicit(restored.songs)
+        if (songs.isEmpty()) return
+        val index = restored.index.coerceIn(0, songs.lastIndex)
+        val song = songs[index]
         val duration = song.durationMillis().takeIf { it > 0L } ?: restored.durationMs
         val savedPosition = restored.positionMs.coerceAtLeast(0L)
         // Treat a track that was effectively finished as starting from the top.
         val resumeAt = if (duration > 0L && savedPosition >= duration - 3_000L) 0L else savedPosition
         _state.value = State(
             song = song,
-            queue = restored.songs,
+            queue = songs,
             index = index,
             positionMs = resumeAt,
             durationMs = duration,
             repeatMode = restored.repeatMode,
             shuffle = restored.shuffle
         )
-        originalQueue = restored.songs
+        originalQueue = songs
         resumeVideoId = song.videoId
         resumePositionMs = resumeAt
     }

@@ -30,6 +30,15 @@ class MusicLyricsViewModel : ViewModel() {
             _state.value = State.Idle
             return
         }
+        // The lyric providers carry no explicit flag of their own, so the song's catalogue flag
+        // is what decides. An unknown flag counts as explicit here for the same reason it does in
+        // the queue: showing a child's song's words because a badge was missing is the worse miss.
+        if (MusicSettings.filterExplicitLyrics.value && song.isExplicit != false) {
+            loadJob?.cancel()
+            loadedVideoId = song.videoId
+            _state.value = State.Unavailable(HIDDEN)
+            return
+        }
         if (song.videoId == loadedVideoId && _state.value is State.Ready) return
         loadedVideoId = song.videoId
         loadJob?.cancel()
@@ -42,5 +51,10 @@ class MusicLyricsViewModel : ViewModel() {
                 State.Unavailable("No lyrics found for this track.")
             }
         }
+    }
+
+    companion object {
+        /** Shown instead of words that the filter is keeping back. */
+        const val HIDDEN = "Lyrics are hidden for explicit songs."
     }
 }

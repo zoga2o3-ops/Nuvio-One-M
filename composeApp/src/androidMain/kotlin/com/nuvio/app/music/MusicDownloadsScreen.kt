@@ -3,11 +3,18 @@ package com.nuvio.app.music
 import android.os.Environment
 import android.os.StatFs
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +69,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
@@ -90,6 +99,10 @@ internal fun MusicDownloadsScreen(
     val firstRowFocus = remember { FocusRequester() }
     var firstRowAssigned by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val exportedTracks by MusicSettings.exportedTracks.collectAsState()
+    var exportProgress by remember { mutableStateOf(0f) }
+    var exportPhase by remember { mutableStateOf<String?>(null) }
+    var exportIndeterminate by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val completed = downloads.completed
@@ -297,22 +310,40 @@ internal fun MusicDownloadsScreen(
                                 } else {
                                     { format ->
                                         exporting = exporting + item.videoId
+                                        exportProgress = 0f
+                                        exportPhase = null
+                                        exportIndeterminate = true
                                         exportMessage = null
-                                        scope.launch {
-                                            val result = MusicExporter.export(context, item.song, format)
+                                        MusicExporter.exportInBackground(
+                                            context = context,
+                                            song = item.song,
+                                            format = format,
+                                            onUpdate = { update ->
+                                                exportPhase = update.phase
+                                                exportIndeterminate = update.fraction == null
+                                                update.fraction?.let { exportProgress = it }
+                                            },
+                                        ) { result ->
                                             exporting = exporting - item.videoId
                                             exportMessage = when (result) {
                                                 MusicExportResult.Exported ->
-                                                    "\"${item.song.title}\" saved to Music/Nuvio as ${format.extension.uppercase()}."
+                                                    "\"${item.song.title}\" exported to " +
+                                                        "${MusicExporter.ExportAttempt.lastSavedLocation}"
                                                 MusicExportResult.NotExportable ->
-                                                    "\"${item.song.title}\" is only available as a segmented stream, so it can't be saved as a file."
+                                                    "\"${item.song.title}\": ${MusicExporter.ExportAttempt.lastReason ?: "no single-file audio format"}"
                                                 MusicExportResult.Failed ->
-                                                    "Couldn't save \"${item.song.title}\". Check your connection and try again."
+                                                    "\"${item.song.title}\" failed. ${MusicExporter.ExportAttempt.lastReason.orEmpty()}"
                                             }
                                         }
                                     }
                                 },
-                                exporting = item.videoId in exporting
+                                exporting = item.videoId in exporting,
+                                exportProgress = exportProgress,
+                                exportPhase = exportPhase,
+                                exportIndeterminate = exportIndeterminate,
+                                savedAs = exportedTracks
+                                    .filter { it.startsWith("${item.videoId}|") }
+                                    .map { it.substringAfter('|') },
                             )
                         }
                     }
@@ -332,9 +363,21 @@ private fun DownloadRow(
     onPrimary: () -> Unit,
     onDelete: (() -> Unit)? = null,
     onExport: ((MusicExportFormat) -> Unit)? = null,
-    exporting: Boolean = false
+    exporting: Boolean = false,
+    exportProgress: Float = 0f,
+    exportPhase: String? = null,
+    exportIndeterminate: Boolean = false,
+    savedAs: List<String> = emptyList(),
 ) {
     var focused by remember { mutableStateOf(false) }
+    val savedLabel = if (savedAs.isEmpty()) {
+        null
+    } else {
+        stringResource(
+            Res.string.music_ui_saved_as,
+            savedAs.joinToString(" · ") { it.uppercase(Locale.ROOT) },
+        )
+    }
     var formatMenuOpen by remember { mutableStateOf(false) }
     val rowShape = RoundedCornerShape(12.dp)
 
@@ -388,6 +431,10 @@ private fun DownloadRow(
                         append(" · ")
                     }
                     append(item.statusLabel())
+                    if (savedLabel != null) {
+                        append(" · ")
+                        append(savedLabel)
+                    }
                 },
                 color = when (item.status) {
                     MusicDownloadStatus.FAILED -> MusicPalette.error
@@ -406,6 +453,24 @@ private fun DownloadRow(
                 DownloadProgressBar(
                     progress = item.progress,
                     indeterminate = item.status == MusicDownloadStatus.QUEUED
+                )
+            }
+            if (exporting) {
+                Spacer(Modifier.height(6.dp))
+                if (exportIndeterminate) {
+                    DownloadIndeterminateBar()
+                } else {
+                    DownloadProgressBar(progress = exportProgress, indeterminate = false)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = buildString {
+                        append(exportPhase ?: stringResource(Res.string.music_ui_exporting))
+                        if (!exportIndeterminate) append(" ${(exportProgress * 100).toInt()}%")
+                    },
+                    color = MusicPalette.accent,
+                    fontSize = 11.sp,
+                    maxLines = 1,
                 )
             }
         }
@@ -446,6 +511,37 @@ private fun DownloadRow(
                     ?.let(onExport)
             },
             onDismiss = { formatMenuOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun DownloadIndeterminateBar() {
+    val transition = rememberInfiniteTransition(label = "export")
+    val shift by transition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "exportShift",
+    )
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MusicPalette.surfaceRaised)
+    ) {
+        val barWidth = maxWidth * 0.35f
+        val travel = (maxWidth - barWidth).coerceAtLeast(0.dp)
+        Box(
+            Modifier
+                .width(barWidth)
+                .height(4.dp)
+                .offset { IntOffset((shift * travel.toPx()).toInt(), 0) }
+                .background(MusicPalette.accent)
         )
     }
 }

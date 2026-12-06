@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadHelper
 import androidx.media3.exoplayer.offline.DownloadManager
+import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
 import com.nuvio.app.music.engine.data.model.Song
@@ -329,6 +330,24 @@ object MusicDownloads {
     fun isDownloaded(videoId: String): Boolean =
         manager?.downloadIndex?.getDownload(videoId)?.state == Download.STATE_COMPLETED
 
+    /**
+     * A data source that answers from the download cache first and only reaches the network for
+     * bytes the cache never stored. Export uses it so a completed download exports from what is
+     * already on disk, without depending on a stream URL still being valid.
+     */
+    internal fun cacheBackedDataSource(): DataSource? {
+        val store = cache ?: return null
+        return CacheDataSource.Factory()
+            .setCache(store)
+            .setUpstreamDataSourceFactory(downloadUpstreamFactory())
+            .setCacheWriteDataSinkFactory(null)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .createDataSource()
+    }
+
+    /** The headers the download used, so a cache miss still presents the same client. */
+    internal fun exportHeaders(): Map<String, String> = emptyMap()
+
     private fun updateRequirements() {
         val m = manager ?: return
         m.setRequirements(
@@ -401,6 +420,48 @@ object MusicDownloads {
     private fun downloadUpstreamFactory(): DataSource.Factory =
         OkHttpDataSource.Factory(PlayerPlaybackNetworking.createHttpClient())
             .setUserAgent(DEFAULT_USER_AGENT)
+
+    /**
+     * The network stack export uses. It is the same client and user agent the download itself
+     * went through: googlevideo ties a stream URL to the client that asked for it, so fetching
+     * with anything else answers 403.
+     */
+    internal fun exportDataSource(): DataSource = downloadUpstreamFactory().createDataSource()
+
+    /**
+     * The request of a completed download, if there is one. It carries the URL the download used
+     * and its cache key, which is the only way to read those bytes back: every stream lookup
+     * returns a freshly signed URL, so the cache never matches a URL resolved at export time.
+     */
+    /** Bytes the download stored for [videoId]; 0 when it is unknown. */
+    internal fun downloadedBytes(videoId: String): Long =
+        manager?.downloadIndex?.getDownload(videoId)?.bytesDownloaded ?: 0L
+
+    internal fun completedRequest(videoId: String): DownloadRequest? {
+        val context = appContext ?: return null
+        init(context)
+        val download = manager?.downloadIndex?.getDownload(videoId) ?: return null
+        return download.request.takeIf { download.state == Download.STATE_COMPLETED }
+    }
+
+    /**
+     * A data source factory over the download cache. Export reads the track through this: the
+     * bytes were stored by the download, so nothing has to be fetched again (a re-resolved URL is
+     * answered with 403 even though the download itself succeeded).
+     */
+    internal fun exportCacheFactory(
+        listener: CacheDataSource.EventListener? = null,
+    ): DataSource.Factory? {
+        val store = cache ?: return null
+        val factory = CacheDataSource.Factory()
+            .setCache(store)
+            .setUpstreamDataSourceFactory(downloadUpstreamFactory())
+        return if (listener != null) factory.setEventListener(listener) else factory
+    }
+
+    /** How many bytes the cache holds under [key]; 0 means the key does not match the download. */
+    internal fun cachedBytes(key: String): Long =
+        runCatching { cache?.getCachedBytes(key, 0, Long.MAX_VALUE) ?: 0L }.getOrDefault(0L)
 
     /** Fills Coil's disk cache with the covers the offline downloads screens ask for. */
     private fun prefetchArtwork(song: Song) {
