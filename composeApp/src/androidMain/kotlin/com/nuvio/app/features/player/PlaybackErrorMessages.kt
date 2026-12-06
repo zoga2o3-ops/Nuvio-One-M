@@ -47,6 +47,27 @@ internal suspend fun mpvNonHttpExplanationText(fileError: String?, logLine: Stri
     return raw.trim().removeSuffix("[]").trim()
 }
 
+/**
+ * The error screen text for a libmpv failure, put together like NuvioTV's `handleMpvPlaybackError`: the HTTP status
+ * or the plain-language reason for the failure, then the technical lines from mpv.
+ */
+internal suspend fun mpvPlaybackErrorText(
+    fileError: String?,
+    logLine: String?,
+    codecContext: String?,
+    fallback: String,
+): String {
+    val httpCode = mpvHttpStatusCode(logLine)
+    return mpvErrorMessage(
+        fileError = fileError,
+        logLine = logLine,
+        codecContext = codecContext,
+        fallback = fallback,
+        httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
+        statusExplanation = if (httpCode == null) mpvNonHttpExplanationText(fileError, logLine) else "",
+    )
+}
+
 internal fun PlaybackException.findInvalidResponseCodeException(): HttpDataSource.InvalidResponseCodeException? =
     findCause<HttpDataSource.InvalidResponseCodeException>()
 

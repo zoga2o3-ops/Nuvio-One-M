@@ -1603,6 +1603,8 @@ private fun LibmpvPlayerSurface(
     val latestPlayWhenReady = rememberUpdatedState(playWhenReady)
     val coroutineScope = rememberCoroutineScope()
     val playbackDiagnostics = remember { PlaybackDiagnostics() }
+    val mpvErrorLog = remember { MpvErrorLog() }
+    val mpvStartupWatch = remember { MpvStartupWatch() }
     val sanitizedSourceHeaders = remember(sourceHeaders) {
         sanitizePlaybackHeaders(sourceHeaders)
     }
@@ -1750,6 +1752,7 @@ private fun LibmpvPlayerSurface(
                     MPV.mpvEvent.MPV_EVENT_FILE_LOADED,
                     MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
                         if (eventId == MPV.mpvEvent.MPV_EVENT_FILE_LOADED) view.attachStartupSubtitles()
+                        if (eventId == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART) mpvStartupWatch.disarm()
                         coroutineScope.launch(Dispatchers.Main.immediate) {
                             InAppLogger.info(
                                 "MPV/Android",
@@ -1770,6 +1773,9 @@ private fun LibmpvPlayerSurface(
                         }
                     }
                     MPV.mpvEvent.MPV_EVENT_END_FILE -> {
+                        val endFile = data.asMap().orEmpty()
+                        val endReason = endFile["reason"]?.asString()?.trim().orEmpty()
+                        val endFileError = endFile["file_error"]?.asString()?.trim()?.takeIf { it.isNotEmpty() }
                         coroutineScope.launch(Dispatchers.Main.immediate) {
                             val snapshot = view.snapshot()
                             Log.w(
@@ -1780,10 +1786,14 @@ private fun LibmpvPlayerSurface(
                                     "durationMs=${snapshot.durationMs} eof=${snapshot.isEnded} " +
                                     "data=${diagnosticPlayerMessage(data.toJson())}",
                             )
-                            InAppLogger.info("MPV/Android", "event=end-file")
+                            InAppLogger.info("MPV/Android", "event=end-file reason=$endReason")
                             latestOnSnapshot.value(snapshot)
                             nowPlayingController?.syncPlayback(snapshot)
                             view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
+                            if (endReason.equals("error", ignoreCase = true)) {
+                                mpvStartupWatch.disarm()
+                                latestOnError.value(mpvFailureMessage(view, mpvErrorLog, endFileError))
+                            }
                         }
                     }
                 }
@@ -1791,6 +1801,7 @@ private fun LibmpvPlayerSurface(
         }
         val logObserver = object : MPV.LogObserver {
             override fun logMessage(prefix: String, level: Int, text: String) {
+                mpvErrorLog.onLog(prefix, level, text)
                 if (prefix == "af" || prefix == "lavfi" || prefix.startsWith("af/") || text.contains("acompressor")) {
                     InAppLogger.warn("Player/NightMode", "mpv $prefix: ${text.trim()}")
                 }
@@ -1843,6 +1854,8 @@ private fun LibmpvPlayerSurface(
         val snapshot = PlayerPlaybackSnapshot()
         latestOnSnapshot.value(snapshot)
         nowPlayingController?.syncPlayback(snapshot)
+        mpvErrorLog.clear()
+        mpvStartupWatch.arm(SystemClock.elapsedRealtime())
         view.loadSource(
             sourceUrl = sourceUrl,
             sourceAudioUrl = sourceAudioUrl,
@@ -1890,6 +1903,11 @@ private fun LibmpvPlayerSurface(
             latestOnSnapshot.value(snapshot)
             nowPlayingController?.syncPlayback(snapshot)
             view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
+            if (snapshot.isPlaying) mpvStartupWatch.disarm()
+            if (mpvStartupWatch.timedOut(SystemClock.elapsedRealtime(), snapshot.bufferedPositionMs, held = view.pauseRequested)) {
+                mpvStartupWatch.disarm()
+                latestOnError.value(mpvFailureMessage(view, mpvErrorLog, fileError = null))
+            }
             delay(250L)
         }
     }
@@ -1932,6 +1950,22 @@ private fun LibmpvPlayerSurface(
     }
 }
 
+/** The error screen text for a libmpv load that failed or never started, with the mpv log and the format it picked. */
+private suspend fun mpvFailureMessage(view: NuvioLibmpvView, errorLog: MpvErrorLog, fileError: String?): String {
+    val logLine = errorLog.logLine()
+    val codecContext = if (mpvHttpStatusCode(logLine) == null) {
+        view.codecContextForError(logLine.orEmpty())
+    } else {
+        null
+    }
+    return mpvPlaybackErrorText(
+        fileError = fileError,
+        logLine = logLine,
+        codecContext = codecContext,
+        fallback = getString(Res.string.player_unable_to_play_stream),
+    )
+}
+
 private tailrec fun Context.findActivity(): Activity? =
     when (this) {
         is Activity -> this
@@ -1958,6 +1992,10 @@ private class NuvioLibmpvView(
     private var currentExternalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle> = emptyList()
     @Volatile
     private var latestSnapshot = PlayerPlaybackSnapshot()
+    /** True while playback is paused on purpose (by the user or the lifecycle), so the startup watch holds off. */
+    @Volatile
+    var pauseRequested = false
+        private set
     @Volatile
     private var libmpvVolumeLevel = 1f
     @Volatile
@@ -1999,6 +2037,12 @@ private class NuvioLibmpvView(
         )
         setVo(videoOutput.mpvValue)
         mpv.setOptionString("profile", "fast")
+        // Live TV and direct stream links need no yt-dlp. libmpv's built-in yt-dlp hook starts a subprocess for an
+        // unplayable link, and on Android that subprocess failing aborted the whole app (fdsan) instead of showing an error.
+        mpv.setOptionString("ytdl", "no").logIfMpvError("ytdl")
+        // Give up on a stream that stops answering after 15 seconds, so libmpv reports an error (and the app shows
+        // its error message) instead of spinning on a bad channel forever.
+        mpv.setOptionString("network-timeout", "15").logIfMpvError("network-timeout")
         mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "auto" else "no")
         if (yuv420pEnabled) {
             mpv.setOptionString("vf", "format=yuv420p")
@@ -2703,7 +2747,16 @@ private class NuvioLibmpvView(
     }
 
     private fun setPausedNow(paused: Boolean) {
+        pauseRequested = paused
         runCatching { mpv.setPropertyBoolean("pause", paused) }
+    }
+
+    /** The codec and format mpv picked for the failed load, read on the mpv thread. */
+    suspend fun codecContextForError(existingLog: String): String? {
+        if (released.get()) return null
+        return withContext(mpvDispatcher) {
+            if (released.get()) null else runCatching { mpvCodecContextLine(mpv, existingLog) }.getOrNull()
+        }
     }
 
     private fun executeMpv(block: () -> Unit) {
