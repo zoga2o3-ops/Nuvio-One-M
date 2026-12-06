@@ -3962,8 +3962,8 @@
     <string name="music_ui_waiting_for_sign_in_approval">உள்நுழைவு ஒப்புதலுக்காகக் காத்திருக்கிறது</string>
     <string name="music_ui_not_signed_in">உள்நுழையவில்லை</string>
     <string name="music_ui_waiting">காத்திருக்கிறதா?</string>
-    <string name="music_ui_downloaded_offline">பதிவிறக்கம் செய்யப்பட்டதா? ஆஃப்லைனில் விளையாடுகிறது</string>
-    <string name="music_ui_download_failed_retry">பதிவிறக்கம் தோல்வியடைந்ததா? மீண்டும் முயற்சிக்க தேர்வு செய்யவும்</string>
+    <string name="music_ui_downloaded_offline">பதிவிறக்கம் செய்யப்பட்டதா· ஆஃப்லைனில் விளையாடுகிறது</string>
+    <string name="music_ui_download_failed_retry">பதிவிறக்கம் தோல்வியடைந்ததா· மீண்டும் முயற்சிக்க தேர்வு செய்யவும்</string>
     <string name="music_ui_your_history">உங்கள் வரலாறு</string>
     <string name="music_ui_liked_songs_header">பிடித்த பாடல்கள்</string>
     <string name="music_ui_save_offline_hint">ஆஃப்லைனில் கேட்க ஆல்பங்கள் மற்றும் பிளேலிஸ்ட்களைச் சேமிக்கவும்</string>

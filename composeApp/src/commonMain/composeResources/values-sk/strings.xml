@@ -3977,8 +3977,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Čaká sa na schválenie prihlásenia</string>
 <string name="music_ui_not_signed_in">Neprihlásený</string>
 <string name="music_ui_waiting">čakanie?</string>
-<string name="music_ui_downloaded_offline">Stiahnuté? hrá offline</string>
-<string name="music_ui_download_failed_retry">Sťahovanie zlyhalo? vyberte to skúsiť znova</string>
+<string name="music_ui_downloaded_offline">Stiahnuté· hrá offline</string>
+<string name="music_ui_download_failed_retry">Sťahovanie zlyhalo· vyberte to skúsiť znova</string>
 <string name="music_ui_your_history">VAŠA HISTÓRIA</string>
 <string name="music_ui_liked_songs_header">PÁČI SA SKLADBY</string>
 <string name="music_ui_save_offline_hint">Uložte si albumy a zoznamy skladieb na počúvanie offline</string>

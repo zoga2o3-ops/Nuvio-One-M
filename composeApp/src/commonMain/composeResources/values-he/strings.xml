@@ -3995,8 +3995,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">ממתין לאישור כניסה</string>
 <string name="music_ui_not_signed_in">לא מחובר</string>
 <string name="music_ui_waiting">הַמתָנָה?</string>
-<string name="music_ui_downloaded_offline">הורד? משחק במצב לא מקוון</string>
-<string name="music_ui_download_failed_retry">ההורדה נכשלה? בחר לנסות שוב</string>
+<string name="music_ui_downloaded_offline">הורד· משחק במצב לא מקוון</string>
+<string name="music_ui_download_failed_retry">ההורדה נכשלה· בחר לנסות שוב</string>
 <string name="music_ui_your_history">ההיסטוריה שלך</string>
 <string name="music_ui_liked_songs_header">שירי לייק</string>
 <string name="music_ui_save_offline_hint">שמור אלבומים ורשימות השמעה להאזנה לא מקוונת</string>

@@ -4001,8 +4001,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Oczekiwanie na zatwierdzenie logowania</string>
 <string name="music_ui_not_signed_in">Nie zalogowany</string>
 <string name="music_ui_waiting">Czekanie?</string>
-<string name="music_ui_downloaded_offline">Pobrano? gra offline</string>
-<string name="music_ui_download_failed_retry">Pobieranie nie powiodło się? spróbuj ponownie</string>
+<string name="music_ui_downloaded_offline">Pobrano· gra offline</string>
+<string name="music_ui_download_failed_retry">Pobieranie nie powiodło się· spróbuj ponownie</string>
 <string name="music_ui_your_history">TWOJA HISTORIA</string>
 <string name="music_ui_liked_songs_header">LUBIONE PIOSENKI</string>
 <string name="music_ui_save_offline_hint">Zapisuj albumy i playlisty do słuchania offline</string>

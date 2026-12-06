@@ -3961,8 +3961,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Ожидание подтверждения входа в систему</string>
 <string name="music_ui_not_signed_in">Не авторизован</string>
 <string name="music_ui_waiting">Ожидающий?</string>
-<string name="music_ui_downloaded_offline">Скачал? играет офлайн</string>
-<string name="music_ui_download_failed_retry">Загрузка не удалась? выберите повторную попытку</string>
+<string name="music_ui_downloaded_offline">Скачал· играет офлайн</string>
+<string name="music_ui_download_failed_retry">Загрузка не удалась· выберите повторную попытку</string>
 <string name="music_ui_your_history">ВАША ИСТОРИЯ</string>
 <string name="music_ui_liked_songs_header">ЛЮБИМЫЕ ПЕСНИ</string>
 <string name="music_ui_save_offline_hint">Сохраняйте альбомы и плейлисты для прослушивания в автономном режиме.</string>

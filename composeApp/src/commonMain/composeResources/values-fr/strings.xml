@@ -4062,8 +4062,8 @@
     <string name="music_ui_waiting_for_sign_in_approval">En attente de l'approbation de la connexion</string>
     <string name="music_ui_not_signed_in">Non connecté</string>
     <string name="music_ui_waiting">En attendant?</string>
-    <string name="music_ui_downloaded_offline">Téléchargé ? joue hors ligne</string>
-    <string name="music_ui_download_failed_retry">Le téléchargement a échoué ? choisir de réessayer</string>
+    <string name="music_ui_downloaded_offline">Téléchargé · joue hors ligne</string>
+    <string name="music_ui_download_failed_retry">Le téléchargement a échoué · choisir de réessayer</string>
     <string name="music_ui_your_history">VOTRE HISTOIRE</string>
     <string name="music_ui_liked_songs_header">CHANSONS AIMÉES</string>
     <string name="music_ui_save_offline_hint">Enregistrez des albums et des listes de lecture pour une écoute hors ligne</string>

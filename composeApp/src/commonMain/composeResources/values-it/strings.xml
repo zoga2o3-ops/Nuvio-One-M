@@ -3993,8 +3993,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">In attesa dell'approvazione dell'accesso</string>
 <string name="music_ui_not_signed_in">Non ho effettuato l'accesso</string>
 <string name="music_ui_waiting">In attesa?</string>
-<string name="music_ui_downloaded_offline">Scaricato? gioca offline</string>
-<string name="music_ui_download_failed_retry">Download fallito? scegli di riprovare</string>
+<string name="music_ui_downloaded_offline">Scaricato· gioca offline</string>
+<string name="music_ui_download_failed_retry">Download fallito· scegli di riprovare</string>
 <string name="music_ui_your_history">LA TUA STORIA</string>
 <string name="music_ui_liked_songs_header">CANZONI PIACIUTE</string>
 <string name="music_ui_save_offline_hint">Salva album e playlist per l'ascolto offline</string>

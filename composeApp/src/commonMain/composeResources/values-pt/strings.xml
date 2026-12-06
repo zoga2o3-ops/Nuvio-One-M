@@ -3972,8 +3972,8 @@
     <string name="music_ui_waiting_for_sign_in_approval">Aguarda aprovação de login</string>
     <string name="music_ui_not_signed_in">Não conectado</string>
     <string name="music_ui_waiting">Espera?</string>
-    <string name="music_ui_downloaded_offline">Baixado? joga off-line</string>
-    <string name="music_ui_download_failed_retry">Falha no download? escolha tentar novamente</string>
+    <string name="music_ui_downloaded_offline">Baixado· joga off-line</string>
+    <string name="music_ui_download_failed_retry">Falha no download· escolha tentar novamente</string>
     <string name="music_ui_your_history">A SUA HISTÓRIA</string>
     <string name="music_ui_liked_songs_header">MÚSICAS GOSTADAS</string>
     <string name="music_ui_save_offline_hint">Guarde álbuns e playlists para ouvir offline</string>

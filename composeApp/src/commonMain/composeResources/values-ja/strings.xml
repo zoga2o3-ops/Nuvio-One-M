@@ -3985,8 +3985,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">サインインの承認を待っています</string>
 <string name="music_ui_not_signed_in">サインインしていません</string>
 <string name="music_ui_waiting">待っている？</string>
-<string name="music_ui_downloaded_offline">ダウンロードしましたか?オフラインでプレイする</string>
-<string name="music_ui_download_failed_retry">ダウンロードに失敗しましたか?再試行を選択する</string>
+<string name="music_ui_downloaded_offline">ダウンロード済み · オフライン再生</string>
+<string name="music_ui_download_failed_retry">ダウンロードに失敗しました · 再試行</string>
 <string name="music_ui_your_history">あなたの歴史</string>
 <string name="music_ui_liked_songs_header">好きな曲</string>
 <string name="music_ui_save_offline_hint">アルバムとプレイリストを保存してオフラインで聴くことができます</string>

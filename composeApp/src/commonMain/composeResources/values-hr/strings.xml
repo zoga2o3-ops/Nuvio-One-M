@@ -3973,8 +3973,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Čeka se odobrenje prijave</string>
 <string name="music_ui_not_signed_in">Nije prijavljen</string>
 <string name="music_ui_waiting">Čekanje?</string>
-<string name="music_ui_downloaded_offline">Preuzeto? igra izvan mreže</string>
-<string name="music_ui_download_failed_retry">Preuzimanje nije uspjelo? odaberite ponovni pokušaj</string>
+<string name="music_ui_downloaded_offline">Preuzeto· igra izvan mreže</string>
+<string name="music_ui_download_failed_retry">Preuzimanje nije uspjelo· odaberite ponovni pokušaj</string>
 <string name="music_ui_your_history">VAŠA POVIJEST</string>
 <string name="music_ui_liked_songs_header">PJESME KOJE SE SVIĐAJU</string>
 <string name="music_ui_save_offline_hint">Spremite albume i popise za reprodukciju za izvanmrežno slušanje</string>

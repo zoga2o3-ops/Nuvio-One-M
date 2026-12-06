@@ -3986,8 +3986,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Wachten op goedkeuring van inloggen</string>
 <string name="music_ui_not_signed_in">Niet aangemeld</string>
 <string name="music_ui_waiting">Wachten?</string>
-<string name="music_ui_downloaded_offline">Gedownload? speelt offline af</string>
-<string name="music_ui_download_failed_retry">Downloaden mislukt? kies ervoor om het opnieuw te proberen</string>
+<string name="music_ui_downloaded_offline">Gedownload· speelt offline af</string>
+<string name="music_ui_download_failed_retry">Downloaden mislukt· kies ervoor om het opnieuw te proberen</string>
 <string name="music_ui_your_history">UW GESCHIEDENIS</string>
 <string name="music_ui_liked_songs_header">LIEFDE LIEDJES</string>
 <string name="music_ui_save_offline_hint">Bewaar albums en afspeellijsten voor offline luisteren</string>

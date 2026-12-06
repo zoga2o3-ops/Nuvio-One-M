@@ -4012,8 +4012,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Đang chờ phê duyệt đăng nhập</string>
 <string name="music_ui_not_signed_in">Chưa đăng nhập</string>
 <string name="music_ui_waiting">Chờ?</string>
-<string name="music_ui_downloaded_offline">Đã tải xuống? chơi ngoại tuyến</string>
-<string name="music_ui_download_failed_retry">Tải xuống không thành công? chọn thử lại</string>
+<string name="music_ui_downloaded_offline">Đã tải xuống· chơi ngoại tuyến</string>
+<string name="music_ui_download_failed_retry">Tải xuống không thành công· chọn thử lại</string>
 <string name="music_ui_your_history">LỊCH SỬ CỦA BẠN</string>
 <string name="music_ui_liked_songs_header">BÀI HÁT THÍCH</string>
 <string name="music_ui_save_offline_hint">Lưu album và danh sách phát để nghe ngoại tuyến</string>

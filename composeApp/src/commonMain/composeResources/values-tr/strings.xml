@@ -3960,8 +3960,8 @@ Bu özelliği tamamen kendi sorumluluğunuzda kullanırsınız. P2P istediğiniz
 <string name="music_ui_waiting_for_sign_in_approval">Oturum açma onayı bekleniyor</string>
 <string name="music_ui_not_signed_in">Oturum açılmadı</string>
 <string name="music_ui_waiting">Beklemek?</string>
-<string name="music_ui_downloaded_offline">İndirildi mi? çevrimdışı oynuyor</string>
-<string name="music_ui_download_failed_retry">İndirme başarısız mı oldu? yeniden denemeyi seç</string>
+<string name="music_ui_downloaded_offline">İndirildi mi· çevrimdışı oynuyor</string>
+<string name="music_ui_download_failed_retry">İndirme başarısız mı oldu· yeniden denemeyi seç</string>
 <string name="music_ui_your_history">TARİHİNİZ</string>
 <string name="music_ui_liked_songs_header">BEĞENİLEN ŞARKILAR</string>
 <string name="music_ui_save_offline_hint">Çevrimdışı dinlemek için albümleri ve çalma listelerini kaydedin</string>

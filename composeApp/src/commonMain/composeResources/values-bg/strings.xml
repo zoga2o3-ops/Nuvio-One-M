@@ -4063,8 +4063,8 @@
     <string name="music_ui_waiting_for_sign_in_approval">Изчаква се одобрение за влизане</string>
     <string name="music_ui_not_signed_in">Не сте влезли</string>
     <string name="music_ui_waiting">Чакане?</string>
-    <string name="music_ui_downloaded_offline">Изтеглено? играе офлайн</string>
-    <string name="music_ui_download_failed_retry">Неуспешно изтегляне? изберете да опитате отново</string>
+    <string name="music_ui_downloaded_offline">Изтеглено· играе офлайн</string>
+    <string name="music_ui_download_failed_retry">Неуспешно изтегляне· изберете да опитате отново</string>
     <string name="music_ui_your_history">ВАШАТА ИСТОРИЯ</string>
     <string name="music_ui_liked_songs_header">ХАРЕСАНИ ПЕСНИ</string>
     <string name="music_ui_save_offline_hint">Запазвайте албуми и плейлисти за офлайн слушане</string>

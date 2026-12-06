@@ -3986,8 +3986,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">সাইন-ইন অনুমোদনের জন্য অপেক্ষা করা হচ্ছে</string>
 <string name="music_ui_not_signed_in">সাইন ইন করা হয়নি</string>
 <string name="music_ui_waiting">অপেক্ষা?</string>
-<string name="music_ui_downloaded_offline">ডাউনলোড করেছেন? অফলাইনে খেলে</string>
-<string name="music_ui_download_failed_retry">ডাউনলোড ব্যর্থ হয়েছে? পুনরায় চেষ্টা করতে বেছে নিন</string>
+<string name="music_ui_downloaded_offline">ডাউনলোড করেছেন· অফলাইনে খেলে</string>
+<string name="music_ui_download_failed_retry">ডাউনলোড ব্যর্থ হয়েছে· পুনরায় চেষ্টা করতে বেছে নিন</string>
 <string name="music_ui_your_history">আপনার ইতিহাস</string>
 <string name="music_ui_liked_songs_header">গান পছন্দ হয়েছে</string>
 <string name="music_ui_save_offline_hint">অফলাইনে শোনার জন্য অ্যালবাম এবং প্লেলিস্টগুলি সংরক্ষণ করুন৷</string>

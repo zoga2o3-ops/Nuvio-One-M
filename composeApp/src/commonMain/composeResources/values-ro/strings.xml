@@ -3954,8 +3954,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Se așteaptă aprobarea conectării</string>
 <string name="music_ui_not_signed_in">Neconectat</string>
 <string name="music_ui_waiting">Aşteptare?</string>
-<string name="music_ui_downloaded_offline">Descărcat? joacă offline</string>
-<string name="music_ui_download_failed_retry">Descărcarea a eșuat? alege să reîncerci</string>
+<string name="music_ui_downloaded_offline">Descărcat· joacă offline</string>
+<string name="music_ui_download_failed_retry">Descărcarea a eșuat· alege să reîncerci</string>
 <string name="music_ui_your_history">ISTORIA TA</string>
 <string name="music_ui_liked_songs_header">CÂNTELE PLĂCATE</string>
 <string name="music_ui_save_offline_hint">Salvați albume și liste de redare pentru a le asculta offline</string>

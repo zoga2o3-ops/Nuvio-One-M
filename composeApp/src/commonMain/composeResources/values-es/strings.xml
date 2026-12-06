@@ -3998,8 +3998,8 @@
     <string name="music_ui_waiting_for_sign_in_approval">Esperando aprobación de inicio de sesión</string>
     <string name="music_ui_not_signed_in">No iniciado sesión</string>
     <string name="music_ui_waiting">¿Espera?</string>
-    <string name="music_ui_downloaded_offline">¿Descargado? juega sin conexión</string>
-    <string name="music_ui_download_failed_retry">¿La descarga falló? elige volver a intentarlo</string>
+    <string name="music_ui_downloaded_offline">¿Descargado· juega sin conexión</string>
+    <string name="music_ui_download_failed_retry">¿La descarga falló· elige volver a intentarlo</string>
     <string name="music_ui_your_history">TU HISTORIA</string>
     <string name="music_ui_liked_songs_header">CANCIONES QUE ME GUSTAN</string>
     <string name="music_ui_save_offline_hint">Guarde álbumes y listas de reproducción para escucharlos sin conexión</string>

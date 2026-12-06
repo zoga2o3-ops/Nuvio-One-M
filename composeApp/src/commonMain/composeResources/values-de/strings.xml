@@ -3960,8 +3960,8 @@
     <string name="music_ui_waiting_for_sign_in_approval">Warten auf die Anmeldegenehmigung</string>
     <string name="music_ui_not_signed_in">Nicht angemeldet</string>
     <string name="music_ui_waiting">Warten?</string>
-    <string name="music_ui_downloaded_offline">Heruntergeladen? spielt offline</string>
-    <string name="music_ui_download_failed_retry">Download fehlgeschlagen? Wählen Sie einen erneuten Versuch</string>
+    <string name="music_ui_downloaded_offline">Heruntergeladen· spielt offline</string>
+    <string name="music_ui_download_failed_retry">Download fehlgeschlagen· Wählen Sie einen erneuten Versuch</string>
     <string name="music_ui_your_history">DEINE GESCHICHTE</string>
     <string name="music_ui_liked_songs_header">LIEDER, DIE IHNEN GEFALLEN</string>
     <string name="music_ui_save_offline_hint">Speichern Sie Alben und Wiedergabelisten zum Offline-Hören</string>

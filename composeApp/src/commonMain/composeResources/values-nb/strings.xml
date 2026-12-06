@@ -3953,8 +3953,8 @@ Du bruker denne funksjonen helt på eget ansvar. P2P kan deaktiveres når som he
 <string name="music_ui_waiting_for_sign_in_approval">Venter på påloggingsgodkjenning</string>
 <string name="music_ui_not_signed_in">Ikke pålogget</string>
 <string name="music_ui_waiting">Venter du?</string>
-<string name="music_ui_downloaded_offline">Lastet ned? spiller offline</string>
-<string name="music_ui_download_failed_retry">Nedlasting mislyktes? velger å prøve på nytt</string>
+<string name="music_ui_downloaded_offline">Lastet ned· spiller offline</string>
+<string name="music_ui_download_failed_retry">Nedlasting mislyktes· velger å prøve på nytt</string>
 <string name="music_ui_your_history">DIN HISTORIE</string>
 <string name="music_ui_liked_songs_header">LIKTE SANGER</string>
 <string name="music_ui_save_offline_hint">Lagre album og spillelister for offline lytting</string>

@@ -3967,8 +3967,8 @@
     <string name="music_ui_waiting_for_sign_in_approval">Menunggu persetujuan masuk</string>
     <string name="music_ui_not_signed_in">Tidak masuk</string>
     <string name="music_ui_waiting">Menunggu?</string>
-    <string name="music_ui_downloaded_offline">Diunduh? diputar offline</string>
-    <string name="music_ui_download_failed_retry">Pengunduhan gagal? memilih untuk mencoba lagi</string>
+    <string name="music_ui_downloaded_offline">Diunduh· diputar offline</string>
+    <string name="music_ui_download_failed_retry">Pengunduhan gagal· memilih untuk mencoba lagi</string>
     <string name="music_ui_your_history">SEJARAH ANDA</string>
     <string name="music_ui_liked_songs_header">LAGU YANG DI SUKA</string>
     <string name="music_ui_save_offline_hint">Simpan album dan daftar putar untuk didengarkan secara offline</string>

@@ -4008,8 +4008,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Aguardando aprovação de login</string>
 <string name="music_ui_not_signed_in">Não conectado</string>
 <string name="music_ui_waiting">Esperando?</string>
-<string name="music_ui_downloaded_offline">Baixado? joga off-line</string>
-<string name="music_ui_download_failed_retry">Falha no download? escolha tentar novamente</string>
+<string name="music_ui_downloaded_offline">Baixado· joga off-line</string>
+<string name="music_ui_download_failed_retry">Falha no download· escolha tentar novamente</string>
 <string name="music_ui_your_history">SUA HISTÓRIA</string>
 <string name="music_ui_liked_songs_header">MÚSICAS GOSTADAS</string>
 <string name="music_ui_save_offline_hint">Salve álbuns e playlists para ouvir off-line</string>

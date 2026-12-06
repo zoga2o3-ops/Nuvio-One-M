@@ -3976,8 +3976,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Várakozás a bejelentkezés jóváhagyására</string>
 <string name="music_ui_not_signed_in">Nincs bejelentkezve</string>
 <string name="music_ui_waiting">Várakozás?</string>
-<string name="music_ui_downloaded_offline">Letöltve? offline lejátszás</string>
-<string name="music_ui_download_failed_retry">Nem sikerült a letöltés? válassza az újrapróbálást</string>
+<string name="music_ui_downloaded_offline">Letöltve· offline lejátszás</string>
+<string name="music_ui_download_failed_retry">Nem sikerült a letöltés· válassza az újrapróbálást</string>
 <string name="music_ui_your_history">A TE TÖRTÉNETED</string>
 <string name="music_ui_liked_songs_header">SZERETETT DALOK</string>
 <string name="music_ui_save_offline_hint">Albumok és lejátszási listák mentése offline hallgatáshoz</string>

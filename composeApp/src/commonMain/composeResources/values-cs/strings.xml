@@ -3952,8 +3952,8 @@
 <string name="music_ui_waiting_for_sign_in_approval">Čekání na schválení přihlášení</string>
 <string name="music_ui_not_signed_in">Nejste přihlášeni</string>
 <string name="music_ui_waiting">Čekání?</string>
-<string name="music_ui_downloaded_offline">Staženo? hraje offline</string>
-<string name="music_ui_download_failed_retry">Stahování se nezdařilo? zvolit opakování</string>
+<string name="music_ui_downloaded_offline">Staženo· hraje offline</string>
+<string name="music_ui_download_failed_retry">Stahování se nezdařilo· zvolit opakování</string>
 <string name="music_ui_your_history">VAŠE HISTORIE</string>
 <string name="music_ui_liked_songs_header">OBLÍBENÉ SKLADBY</string>
 <string name="music_ui_save_offline_hint">Ukládejte alba a seznamy skladeb pro offline poslech</string>
