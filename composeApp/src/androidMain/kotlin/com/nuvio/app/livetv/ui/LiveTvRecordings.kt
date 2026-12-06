@@ -70,7 +70,6 @@ fun RecordingsList(
     onCancelSchedule: (RecordingSchedule) -> Unit,
     shareReady: Boolean = false,
     combining: LiveTvRecorder.CombineProgress? = null,
-    onCombine: (LiveTvRecording, Boolean) -> Unit = { _, _ -> },
     series: List<com.nuvio.app.livetv.record.SeriesRule> = emptyList(),
     onRemoveSeries: (com.nuvio.app.livetv.record.SeriesRule) -> Unit = {},
     onKeepLast: (com.nuvio.app.livetv.record.SeriesRule, Int) -> Unit = { _, _ -> },
@@ -78,7 +77,6 @@ fun RecordingsList(
     watchedOf: (LiveTvRecording) -> Boolean = { false },
 ) {
     var confirmDelete by remember { mutableStateOf<LiveTvRecording?>(null) }
-    var combineFor by remember { mutableStateOf<LiveTvRecording?>(null) }
     val now = System.currentTimeMillis()
     val active = recordings.filter { it.isRecording }
     val saved = recordings.filter { !it.isRecording }
@@ -187,7 +185,6 @@ fun RecordingsList(
                     r, detail,
                     primary = if (r.status == RecordingStatus.FAILED) null else stringResource(Res.string.action_play) to { onPlay(r) },
                     secondary = stringResource(Res.string.action_delete) to { confirmDelete = r },
-                    combine = if (r.status == RecordingStatus.FAILED) null else ({ combineFor = r }),
                     watched = watchedOf(r),
                 )
             }
@@ -200,24 +197,6 @@ fun RecordingsList(
             text = { Text(stringResource(Res.string.live_tv_ui_recording_will_be_removed, r.title)) },
             confirmButton = { TextButton(onClick = { onDelete(r); confirmDelete = null }) { Text(stringResource(Res.string.action_delete)) } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
-    }
-    combineFor?.let { r ->
-        AlertDialog(
-            onDismissRequest = { combineFor = null },
-            title = { Text(stringResource(Res.string.live_tv_ui_combine_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(r.title, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.65f))
-                    if (shareReady) TextButton(onClick = { combineFor = null; onCombine(r, true) }) {
-                        Text(stringResource(Res.string.live_tv_ui_combine_share))
-                    }
-                    if (!r.smb) TextButton(onClick = { combineFor = null; onCombine(r, false) }) {
-                        Text(stringResource(Res.string.live_tv_ui_combine_device))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { combineFor = null }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
 }
@@ -233,7 +212,6 @@ private fun RecordingCard(
     detail: String,
     primary: Pair<String, () -> Unit>?,
     secondary: Pair<String, () -> Unit>,
-    combine: (() -> Unit)? = null,
     watched: Boolean = false,
 ) {
     Row(
@@ -254,7 +232,6 @@ private fun RecordingCard(
             Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.6f))
         }
         if (primary != null) TextButton(onClick = primary.second) { Text(primary.first) }
-        if (combine != null) TextButton(onClick = combine) { Text(stringResource(Res.string.live_tv_ui_combine)) }
         TextButton(onClick = secondary.second) { Text(secondary.first) }
     }
 }

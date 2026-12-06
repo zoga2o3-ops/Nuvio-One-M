@@ -44,6 +44,12 @@ data class LiveTvRecording(
      * recordings predate this field.
      */
     val smbDir: String? = null,
+    /**
+     * The one file the recording's pieces were joined into when it finished, as a name inside
+     * [dir]. The pieces and playlists it replaced are gone, so this is the recording's media:
+     * what the player opens and what has to be kept.
+     */
+    val joinedFile: String? = null
 ) {
     val isRecording: Boolean get() = status == RecordingStatus.RECORDING
 
@@ -60,6 +66,7 @@ data class LiveTvRecording(
         put("fromCatchup", fromCatchup)
         put("smb", smb)
         put("smbDir", smbDir ?: "")
+        put("joinedFile", joinedFile ?: "")
     }
 
     companion object {
@@ -86,6 +93,7 @@ data class LiveTvRecording(
                 fromCatchup = o.optBoolean("fromCatchup", false),
                 smb = o.optBoolean("smb", false),
                 smbDir = o.optString("smbDir").ifBlank { null },
+                joinedFile = o.optString("joinedFile").ifBlank { null },
             )
         }.getOrNull()
     }

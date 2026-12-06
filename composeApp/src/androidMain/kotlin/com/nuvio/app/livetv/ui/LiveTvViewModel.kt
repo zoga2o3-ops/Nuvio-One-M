@@ -13,7 +13,7 @@ import com.nuvio.app.livetv.model.LiveTvSettings
 import com.nuvio.app.livetv.model.LiveUserState
 import com.nuvio.app.livetv.player.PictureShape
 import com.nuvio.app.livetv.model.PlaylistSource
-import com.nuvio.app.livetv.model.AddonChannelSource
+import com.nuvio.app.livetv.data.addonCatalogPlaylist
 import com.nuvio.app.features.addons.AddonRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +41,6 @@ class LiveTvViewModel(context: Context) : ViewModel() {
     val guideGeneration = repository.guideGeneration
     val user: StateFlow<LiveUserState> = prefs.userState.stateIn(viewModelScope, SharingStarted.Eagerly, LiveUserState())
     val playlists: StateFlow<List<PlaylistSource>> = prefs.playlists.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val addonChannelSources: StateFlow<List<AddonChannelSource>> = prefs.addonChannelSources.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val installedAddons = AddonRepository.uiState
 
     val epgSources: StateFlow<List<EpgSource>> = prefs.epgSources.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -54,30 +53,24 @@ class LiveTvViewModel(context: Context) : ViewModel() {
         viewModelScope.launch { prefs.recordWatched(key) }
     }
 
+    /**
+     * Turns one add-on's Live TV catalog on or off. Its list is a playlist, and that playlist's enabled
+     * flag is the switch (the same as the TV app), so nothing else is stored.
+     */
     fun setAddonCatalogEnabled(addon: com.nuvio.app.features.addons.ManagedAddon, catalog: com.nuvio.app.features.addons.AddonCatalog, enabled: Boolean) {
-        val manifest = addon.manifest ?: return
-        val sourceId = "${addon.manifestUrl}#${catalog.id}"
+        if (addon.manifest == null) return
         viewModelScope.launch {
-            prefs.updateAddonChannelSources { current ->
-                val existing = current.firstOrNull { it.id == sourceId }
-                val source = (existing ?: AddonChannelSource(
-                    id = sourceId,
-                    manifestUrl = addon.manifestUrl,
-                    addonName = addon.displayTitle,
-                    addonLogo = manifest.logoUrl,
+            val existing = addonCatalogPlaylist(prefs.currentPlaylists(), addon, catalog)
+            if (existing != null) {
+                repository.setAddonListEnabled(existing.id, enabled)
+            } else if (enabled) {
+                repository.addAddonList(
+                    name = "${addon.displayTitle} · ${catalog.name}",
+                    addonUrl = addon.manifestUrl,
+                    type = com.nuvio.app.livetv.data.liveCatalogType(catalog.type),
                     catalogId = catalog.id,
-                    catalogName = catalog.name,
-                )).copy(
-                    addonName = addon.displayTitle,
-                    addonLogo = manifest.logoUrl,
-                    catalogName = catalog.name,
-                    enabled = enabled,
-                    channelCount = if (enabled) existing?.channelCount ?: 0 else 0,
-                    lastError = null,
                 )
-                if (existing == null) current + source else current.map { if (it.id == sourceId) source else it }
             }
-            repository.refreshAddonChannels(force = true)
         }
     }
 

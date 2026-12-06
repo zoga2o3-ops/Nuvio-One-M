@@ -133,6 +133,11 @@ internal object SmbClient {
             val props = Properties().apply {
                 setProperty("jcifs.smb.client.enableSMB2", "true")
                 setProperty("jcifs.smb.client.disableSMB1", "true")
+                // Skip the SMB1 negotiate probe and the NetBIOS domain lookup: SMB2/3 servers
+                // (NAS boxes, routers) answer the plain SMB2 negotiate, and the probe only
+                // adds a timeout on servers that don't speak SMB1.
+                setProperty("jcifs.smb.client.useSMB2Negotiation", "true")
+                setProperty("jcifs.smb.client.dfs.disabled", "true")
                 // Most NAS shares leave signing optional; servers that require it still get it.
                 // Raw NTLM is what these servers expect (SPNEGO signing can fail on some of them).
                 setProperty("jcifs.smb.client.signingPreferred", "false")
@@ -161,16 +166,47 @@ internal object SmbClient {
     fun recordingDir(config: SmbConfig, id: String): SmbFile =
         SmbFile(config.baseUrl + SmbConfig.encode(id) + "/", context(config))
 
+    /**
+     * Checks the share can be written to, which is what recording needs. The probe file goes in
+     * the recording folder (creating it if needed), so the answer matches what recording does:
+     *
+     *  - the share root often cannot be listed or its free space read on NAS boxes, and failing
+     *    there said "couldn't connect" for a share that records fine;
+     *  - a read-only share passes a connection but fails the write, so the write is the test.
+     *
+     * Free space is reported when the server offers it, and never fails the test.
+     */
     fun test(config: SmbConfig): Result<Long> = runCatching {
-        val dir = file(config, "")
-        dir.mkdirs()
-        val probe = file(config, ".nuvio-write-test-${System.nanoTime()}.tmp")
-        try {
-            probe.openOutputStream().use { it.write("Nuvio SMB test".toByteArray()) }
-        } finally {
-            runCatching { probe.delete() }
+        val folder = config.folder.trim('/')
+        val target = file(config, ".nuvio-write-test-${System.nanoTime()}.tmp")
+        target.parent?.takeIf { it.isNotBlank() }?.let { parent ->
+            runCatching { SmbFile(parent, context(config)).mkdirs() }
         }
-        runCatching { dir.getDiskFreeSpace() }.getOrDefault(0L)
+        try {
+            target.openOutputStream().use { it.write("Nuvio SMB test".toByteArray()) }
+            // Random access reads work on servers whose streamed reads are unreliable, which is
+            // why the rest of this file reads that way too.
+            val written = target.openRandomAccess("r").use { raf ->
+                val bytes = ByteArray(raf.length().toInt())
+                raf.read(bytes)
+                bytes
+            }
+            if (written.isEmpty()) error("the share accepted the file but stored nothing")
+        } finally {
+            runCatching { target.delete() }
+            // The folder the probe went into is the one recordings use. Leave it only if it has
+            // something in it, so a test doesn't litter the share with an empty folder. Never the
+            // share root: only a folder this test could have created is removed.
+            if (folder.isNotEmpty()) {
+                runCatching {
+                    val dir = file(config, folder)
+                    val contents = dir.list()
+                    if (contents != null && contents.isEmpty()) dir.delete()
+                }
+            }
+        }
+        // Free space is a nicety: a share that records fine often cannot report it.
+        runCatching { file(config, folder).getDiskFreeSpace() }.getOrDefault(0L)
     }
 
     fun upload(config: SmbConfig, local: File, relative: String) {
@@ -350,6 +386,9 @@ internal class SmbMirror(
         for (file in files) {
             val relative = file.relativeTo(localDir).invariantSeparatorsPath
             if (relative.isBlank() || relative.contains("..")) continue
+            // The join deletes a piece as soon as it has been folded into the one file, so a file
+            // listed a moment ago may be gone. That is not a failure: it is already on the share.
+            if (!file.isFile) continue
             val stamp = file.length() to file.lastModified()
             val same = uploaded[relative] == stamp
             if (!same || final) {
@@ -360,6 +399,7 @@ internal class SmbMirror(
                     lastProblem = null
                     onUploaded(uploadedBytes)
                 } catch (failure: Exception) {
+                    if (!file.isFile) continue
                     ok = false
                     lastProblem = failure.message ?: failure.javaClass.simpleName
                     onProblem(lastProblem.orEmpty())
@@ -367,12 +407,46 @@ internal class SmbMirror(
                 }
             }
         }
-        if (ok && final) {
+        if (final) {
             // Metadata and playlists stay local: the server needs them and they are tiny.
             files.filter { !it.name.equals("info.json", true) && !it.name.endsWith(".m3u8", true) }
                 .forEach { runCatching { it.delete() } }
+            // The join replaced some pieces with one file and the mirror only ever uploads, so
+            // the pieces it folded in are still on the share. Done whatever went wrong above:
+            // the share should not keep segments next to the file that replaced them.
+            pruneRemote()
         }
         return ok
+    }
+
+    /**
+     * Removes the pieces a join folded into one file from the recording's folder on the share.
+     *
+     * The local `join.idx` says exactly which pieces went in, so that is what is read: by now
+     * they are deleted locally, and the index knows which ones. The share's copy is only a
+     * fallback, because it is uploaded as the recording goes and may not be the last version.
+     */
+    private fun pruneRemote() {
+        runCatching {
+            val folder = remoteDir.trimEnd('/')
+            val text = runCatching { File(localDir, JoinIndex.NAME).readText() }.getOrNull()
+                ?: SmbClient.readText(config, "$folder/${JoinIndex.NAME}")
+                ?: return@runCatching
+            val folded = text.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("P\t") }
+                .mapNotNull { it.split('\t').getOrNull(1) }
+                .filter { it.isNotBlank() && !it.contains('/') && !it.contains("..") }
+                .toSet()
+            if (folded.isEmpty()) return@runCatching
+            for (name in folded) {
+                val part = SmbClient.file(config, "$folder/$name")
+                val exists = runCatching { part.exists() && !part.isDirectory }.getOrDefault(false)
+                if (!exists) continue
+                runCatching { part.delete() }
+                    .onFailure { onProblem("couldn't remove the replaced piece \"$name\": ${it.message}") }
+            }
+        }.onFailure { onProblem("couldn't tidy the share: ${it.message}") }
     }
 }
 

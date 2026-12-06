@@ -34,10 +34,11 @@ object LiveTvRecordingServer {
         dir: File,
         smb: SmbConfig? = null,
         remoteDir: String? = null,
+        fileName: String = "index.m3u8",
     ): String {
         sources[id] = Source(dir, smb, remoteDir)
         val port = ensure()
-        return "http://127.0.0.1:$port/$id/index.m3u8"
+        return "http://127.0.0.1:$port/$id/$fileName"
     }
 
     @Synchronized
@@ -119,15 +120,22 @@ object LiveTvRecordingServer {
             }
         }
 
+        // A recording joined into one file: its playlist still names pieces, so a piece is read
+        // as a slice of the joined file rather than a file of its own.
+        val joined = if (!remote) {
+            runCatching { RecordingPieces.find(source.dir, relative) }.getOrNull()
+        } else {
+            null
+        }
         val length = when {
+            joined != null -> joined.length
             local.isFile -> local.length()
             remote -> SmbClient.length(source.smb!!, remoteRelative!!)
             else -> -1L
         }
         if (length < 0) { notFound(sock); return@use }
-
         val start = if (rangeStart >= 0) rangeStart.coerceAtMost(length) else 0L
-        val end = if (rangeEnd >= 0) rangeEnd.coerceAtMost(length - 1) else length - 1
+        val end = if (rangeEnd >= 0) (rangeEnd + 1).coerceAtMost(length) - 1 else length - 1
         val count = (end - start + 1).coerceAtLeast(0)
         val head = StringBuilder()
         head.append(if (rangeStart >= 0) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
@@ -139,7 +147,12 @@ object LiveTvRecordingServer {
         out.write(head.toString().toByteArray())
         if (method.equals("HEAD", ignoreCase = true)) return@use
 
-        if (local.isFile) {
+        if (joined != null) {
+            RandomAccessFile(joined.file, "r").use { raf ->
+                raf.seek(joined.offset + start)
+                copyTo({ buffer, offset, length -> raf.read(buffer, offset, length) }, out, count)
+            }
+        } else if (local.isFile) {
             RandomAccessFile(local, "r").use { raf ->
                 raf.seek(start)
                 copyTo({ buffer, offset, length -> raf.read(buffer, offset, length) }, out, count)

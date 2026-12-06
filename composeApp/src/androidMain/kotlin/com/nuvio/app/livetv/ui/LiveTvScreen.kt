@@ -107,8 +107,8 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
     val allChannels by vm.channels.collectAsStateWithLifecycle()
     val user by vm.user.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val addonChannelSources by vm.addonChannelSources.collectAsStateWithLifecycle()
-    val hasChannelSources = playlists.isNotEmpty() || addonChannelSources.any { it.enabled }
+    // Add-on lists are playlists too; one that is switched off doesn't count as a source.
+    val hasChannelSources = playlists.any { !it.isAddon || it.enabled }
     val epgs by vm.epgSources.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val programs by vm.programs.collectAsStateWithLifecycle()
@@ -226,11 +226,14 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
     // ready, keeping the previous result while a new one is worked out.
     val index by produceState(
         initialValue = ChannelIndex(),
-        allChannels, user, unlocked, isLockedGroup,
+        allChannels, user, unlocked, isLockedGroup, sourceFilter,
     ) {
         value = withContext(Dispatchers.Default) {
+            // With one playlist picked, only its categories and channels are listed (the chips would otherwise
+            // offer the other playlist's categories, and picking one left the screen blank).
             val visible = allChannels.filter {
-                it.sourceId !in user.hiddenPlaylists &&
+                (sourceFilter == null || it.sourceId == sourceFilter) &&
+                    it.sourceId !in user.hiddenPlaylists &&
                     it.key !in user.hiddenChannels && it.groupId !in user.hiddenGroups && !user.hidesByGroupTag(it, user.keptChannelKeys) &&
                     (!isLockedGroup(it.groupId, it.group) || it.groupId in unlocked)
             }
@@ -247,7 +250,10 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
             }
             // Locked groups with no visible channels still need a chip, so they can be opened.
             val lockedChips = allChannels
-                .filter { isLockedGroup(it.groupId, it.group) && it.groupId !in unlocked && it.groupId !in user.hiddenGroups }
+                .filter {
+                    (sourceFilter == null || it.sourceId == sourceFilter) &&
+                        isLockedGroup(it.groupId, it.group) && it.groupId !in unlocked && it.groupId !in user.hiddenGroups
+                }
                 .groupBy { it.groupId }
                 .map { (id, list) -> LiveGroup(id, user.groupNames[id] ?: list.first().group, list.size) }
             ChannelIndex(
@@ -508,7 +514,6 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
                             onCancelSchedule = { vm.cancelSchedule(it.id) },
                             shareReady = vm.smbConfigured(),
                             combining = combining,
-                            onCombine = { r, toShare -> vm.combineRecording(r.id, toShare) },
                             series = seriesRules,
                             onRemoveSeries = { vm.removeSeries(it.id) },
                             onKeepLast = { r, n -> vm.setKeepLast(r.id, n) },
