@@ -26,6 +26,10 @@ internal sealed interface AppDeepLink {
     data class Party(
         val code: String,
     ) : AppDeepLink
+
+    data class YouTube(
+        val videoId: String,
+    ) : AppDeepLink
 }
 
 internal object AppDeepLinkRepository {
@@ -80,7 +84,11 @@ internal fun parseAppDeepLink(url: String): AppDeepLink? {
     val host = parsedUrl.host.lowercase()
     val pathSegments = parsedUrl.pathSegments.map(String::trim).filter(String::isNotBlank)
     if (scheme == "https") {
-        return if (host == "nuvio.tv" && pathSegments.firstOrNull() == "party") partyDeepLink(pathSegments.getOrNull(1)) else null
+        return when {
+            host == "nuvio.tv" && pathSegments.firstOrNull() == "party" -> partyDeepLink(pathSegments.getOrNull(1))
+            host in youTubeHosts -> youTubeDeepLink(host, pathSegments, parsedUrl)
+            else -> null
+        }
     }
     if (scheme != "nuvio") return null
 
@@ -118,6 +126,23 @@ internal fun parseAppDeepLink(url: String): AppDeepLink? {
 
 private fun partyDeepLink(code: String?): AppDeepLink.Party? =
     code?.let(::normalizePartyCode)?.takeIf { it.length == PARTY_CODE_LENGTH }?.let(AppDeepLink::Party)
+
+private val youTubeHosts = setOf("youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com")
+private val youTubeVideoIdPattern = Regex("[A-Za-z0-9_-]{11}")
+
+/** Watch, short, embed and live links for OneTube. Playlists and other pages return null and are not claimed. */
+private fun youTubeDeepLink(host: String, pathSegments: List<String>, parsedUrl: Url): AppDeepLink.YouTube? {
+    val videoId = if (host == "youtu.be") {
+        pathSegments.firstOrNull()
+    } else {
+        when (pathSegments.firstOrNull()) {
+            "watch", null -> firstParameter(parsedUrl, "v")
+            "shorts", "embed", "live" -> pathSegments.getOrNull(1)
+            else -> null
+        }
+    }
+    return videoId?.takeIf { youTubeVideoIdPattern.matches(it) }?.let(AppDeepLink::YouTube)
+}
 
 private fun parseMetaFromParameters(parsedUrl: Url): AppDeepLink.Meta? {
     val type = firstParameter(parsedUrl, "type", "mediaType", "media_type")

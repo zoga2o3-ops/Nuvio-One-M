@@ -71,6 +71,16 @@ class AppUrlBridgeTest {
     }
 
     @Test
+    fun `parses youtube links into a video id`() {
+        assertEquals(AppDeepLink.YouTube("dQw4w9WgXcQ"), parseAppDeepLink("https://youtu.be/dQw4w9WgXcQ?si=abc"))
+        assertEquals(AppDeepLink.YouTube("dQw4w9WgXcQ"), parseAppDeepLink("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10s"))
+        assertEquals(AppDeepLink.YouTube("dQw4w9WgXcQ"), parseAppDeepLink("https://m.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertNull(parseAppDeepLink("https://www.youtube.com/playlist?list=PL123"))
+        assertNull(parseAppDeepLink("https://www.youtube.com/watch?v=short"))
+        assertNull(parseAppDeepLink("https://studio.youtube.com/watch?v=dQw4w9WgXcQ"))
+    }
+
+    @Test
     fun `does not treat non-host stremio link as addon install`() {
         assertNull(parseAppDeepLink("stremio://detail/series/tt0944947"))
     }

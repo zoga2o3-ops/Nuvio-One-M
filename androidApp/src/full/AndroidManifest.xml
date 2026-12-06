@@ -3,4 +3,21 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- YouTube links open in OneTube. Full build only: the Play Store build has no OneTube continue handler. -->
+    <application>
+        <activity android:name="com.nuvio.app.LinkActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" android:host="youtu.be" />
+                <data android:scheme="https" android:host="youtube.com" />
+                <data android:scheme="https" android:host="www.youtube.com" />
+                <data android:scheme="https" android:host="m.youtube.com" />
+            </intent-filter>
+        </activity>
+    </application>
+
 </manifest>

@@ -937,6 +937,27 @@ internal fun MainAppContent(
                         AppDeepLinkRepository.markConsumed(deepLink)
                     }
 
+                    is AppDeepLink.YouTube -> {
+                        appGateController?.appReady?.first { it }
+                        // Only the full build has the OneTube player; elsewhere the link is dropped.
+                        val openContinuation = com.nuvio.app.features.youtube.YouTubeHost.openContinuation
+                        if (openContinuation == null) {
+                            InAppLogger.warn("App/DeepLink", "youtube link ignored, OneTube not available in this build")
+                        } else {
+                            InAppLogger.info("App/DeepLink", "youtube videoId=${deepLink.videoId}")
+                            openContinuation(
+                                com.nuvio.app.features.youtube.YouTubeContinueWatchingItem(
+                                    videoId = deepLink.videoId,
+                                    title = "",
+                                    poster = null,
+                                    positionMs = 0L,
+                                    durationMs = 0L,
+                                ),
+                            )
+                        }
+                        AppDeepLinkRepository.markConsumed(deepLink)
+                    }
+
                     null -> Unit
                 }
             }
