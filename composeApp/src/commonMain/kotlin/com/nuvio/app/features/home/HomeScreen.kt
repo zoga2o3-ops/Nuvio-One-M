@@ -117,6 +117,9 @@ import kotlinx.coroutines.CancellationException
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+/** Curio rows on the home screen are hidden on mobile until the feature is ready. Set to true to show them again. */
+private const val CURIO_HOME_ROWS_VISIBLE = false
+
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
@@ -1211,17 +1214,19 @@ fun HomeScreen(
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                         )
 
-                        item(key = "home_curio", contentType = "catalog") {
-                            CurioHomeSection(
-                                sections = homeUiState.sections,
-                                watchedItems = watchedUiState.items,
-                                watchedKeys = watchedUiState.watchedKeys,
-                                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
-                                sectionPadding = homeSectionPadding,
-                                onPosterClick = onPosterClick,
-                                progressEntries = watchProgressUiState.entries,
-                                onSeeAllClick = onCurioClick,
-                            )
+                        if (CURIO_HOME_ROWS_VISIBLE) {
+                            item(key = "home_curio", contentType = "catalog") {
+                                CurioHomeSection(
+                                    sections = homeUiState.sections,
+                                    watchedItems = watchedUiState.items,
+                                    watchedKeys = watchedUiState.watchedKeys,
+                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                    sectionPadding = homeSectionPadding,
+                                    onPosterClick = onPosterClick,
+                                    progressEntries = watchProgressUiState.entries,
+                                    onSeeAllClick = onCurioClick,
+                                )
+                            }
                         }
 
                         keyedEnabledHomeItems.forEach { keyedSettingsItem ->
