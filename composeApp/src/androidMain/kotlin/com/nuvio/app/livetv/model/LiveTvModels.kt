@@ -39,11 +39,26 @@ data class PlaylistSource(
     val logoSource: String = "playlist",
     /** Stalker (Ministra) portal: its address and the MAC address it knows this device by. */
     val stalkerPortal: String = "",
-    val stalkerMac: String = ""
+    val stalkerMac: String = "",
+    /**
+     * Add-on channel lists: [sourceType] "addon", the list's type and catalog id in the add-on (whose
+     * address is [url]). The same fields the TV app writes, so a list synced from the TV reads the same.
+     */
+    val sourceType: String = "",
+    val addonType: String = "",
+    val addonCatalog: String = "",
+    /**
+     * When [enabled] last changed (epoch ms; 0 = never, or saved before this existed). Synced: for
+     * add-on lists the most recent on/off change wins across devices (see TvAddonEnabled).
+     */
+    val enabledAt: Long = 0L
 ) {
     val isXtream: Boolean get() = xtreamServer.isNotBlank()
 
     val isStalker: Boolean get() = stalkerPortal.isNotBlank()
+
+    /** A channel list from an installed add-on. Its channels come from the add-on, not from a download. */
+    val isAddon: Boolean get() = sourceType == ADDON_TYPE && !isStalker
 
     /** Whether this source's live channels (and their guide) are loaded. */
     val liveEnabled: Boolean get() = enabled && (!isXtream || importLive)
@@ -67,6 +82,9 @@ data class PlaylistSource(
     private fun enc(s: String) = java.net.URLEncoder.encode(s.trim(), "UTF-8")
 
     companion object {
+        /** [sourceType] of an add-on channel list. */
+        const val ADDON_TYPE = "addon"
+
         /**
          * A typed or pasted link made safe: dashes that only look like "-" (the longer dashes a
          * phone keyboard or a chat app swaps in, the non-breaking hyphen) become a real hyphen,

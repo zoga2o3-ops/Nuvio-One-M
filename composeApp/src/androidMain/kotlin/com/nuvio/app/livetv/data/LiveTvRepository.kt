@@ -1798,7 +1798,9 @@ class LiveTvRepository(
     private suspend fun buildChannels() = withContext(Dispatchers.IO) {
         loadGroupOrder()
         val playlists = prefs.currentPlaylists().filter { it.liveEnabled }
-        val multi = playlists.size > 1
+        // Category ids get the playlist's id only when more than one IPTV playlist is on. Add-on lists don't count:
+        // their categories have their own fixed names, and the other apps use the same rule.
+        val multi = playlists.count { !it.isAddon } > 1
         val out = ArrayList<LiveChannel>()
         val usedKeys = HashSet<String>()
         var counter = 1
@@ -2424,7 +2426,8 @@ class LiveTvRepository(
     private suspend fun loadGroupOrder() {
         PlaylistGroupOrder.ranks = runCatching {
             val playlists = prefs.currentPlaylists().filter { it.liveEnabled }
-            val multi = playlists.size > 1
+            // The same rule as buildChannels: add-on lists don't count.
+            val multi = playlists.count { !it.isAddon } > 1
             val ranks = HashMap<String, Int>()
             for (pl in playlists) {
                 val f = groupOrderFile(pl.id)

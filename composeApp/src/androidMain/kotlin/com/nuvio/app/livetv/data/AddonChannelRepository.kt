@@ -190,7 +190,8 @@ internal object AddonChannelRepository {
                 val id = item.optString("id").trim().takeIf(String::isNotBlank) ?: continue
                 val name = item.optString("name").trim().takeIf(String::isNotBlank) ?: continue
                 if (!seen.add(id)) continue
-                val sourceId = addonSourceId(addon.manifestUrl)
+                // The add-on list's playlist id, as M3U channels carry their playlist's id: the playlist picker filters on it.
+                val sourceId = source.id
                 val baseKey = "$sourceId|${catalog.id}|$id"
                 var channelKey = baseKey
                 var suffix = 2
