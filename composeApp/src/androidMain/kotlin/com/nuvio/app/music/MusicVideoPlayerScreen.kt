@@ -150,13 +150,14 @@ internal fun MusicVideoPlayerScreen(
     val playFocus = remember { FocusRequester() }
     val controlsBottomClearance = maxOf(LocalNuvioBottomNavigationOverlayPadding.current, 56.dp) + 12.dp
 
-    LaunchedEffect(video.videoId, minimized, isPlaying) {
+    LaunchedEffect(video.videoId, minimized, isPlaying, loading) {
         MusicVideoHost.publish(
             MusicVideoHost.State(
                 active = true,
                 minimized = minimized,
                 video = video,
                 isPlaying = isPlaying,
+                isLoading = loading,
                 positionMs = positionMs,
                 durationMs = durationMs,
             )
@@ -205,6 +206,9 @@ internal fun MusicVideoPlayerScreen(
     }
 
     LaunchedEffect(video.videoId) {
+        // A video has its own ExoPlayer, separate from MusicPlayer's audio-only player. Keep the
+        // existing media-playback foreground service alive while this player is in the background.
+        MusicPlaybackService.start(context)
         // A new queue item replaces the video player; release the old one before starting.
         player?.release()
         player = null
@@ -254,6 +258,7 @@ internal fun MusicVideoPlayerScreen(
 
                     override fun onPlaybackStateChanged(state: Int) {
                         ended = state == Player.STATE_ENDED
+                        if (state == Player.STATE_BUFFERING) loading = true
                         if (state == Player.STATE_READY) {
                             durationMs = duration.coerceAtLeast(0L)
                             loading = false

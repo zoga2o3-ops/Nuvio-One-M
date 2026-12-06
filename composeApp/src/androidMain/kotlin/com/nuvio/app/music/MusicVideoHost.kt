@@ -16,6 +16,7 @@ internal object MusicVideoHost {
         val minimized: Boolean = false,
         val video: Song? = null,
         val isPlaying: Boolean = false,
+        val isLoading: Boolean = false,
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
     )

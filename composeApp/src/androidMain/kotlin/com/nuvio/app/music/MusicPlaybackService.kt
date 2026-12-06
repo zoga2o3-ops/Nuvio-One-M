@@ -20,8 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -67,11 +67,11 @@ class MusicPlaybackService : Service() {
         // Satisfy the foreground start immediately; the notification is refined as tracks change.
         startForeground(NOTIFICATION_ID, buildNotification())
         notificationJob = scope.launch {
-            MusicPlayer.state
-                .map { Triple(it.song?.videoId, it.isPlaying, it.error) }
+            combine(MusicPlayer.state, MusicVideoHost.state) { music, video ->
+                Triple(music.song?.videoId, music.isPlaying, video)
+            }
                 .distinctUntilChanged()
                 .collect {
-                    if (MusicPlayer.state.value.song == null) return@collect
                     startForeground(NOTIFICATION_ID, buildNotification())
                 }
         }
@@ -82,10 +82,11 @@ class MusicPlaybackService : Service() {
         // the service is already running. Do it before anything else.
         startForeground(NOTIFICATION_ID, buildNotification())
         when (intent?.action) {
-            ACTION_TOGGLE -> MusicPlayer.toggle()
-            ACTION_NEXT -> MusicPlayer.next()
-            ACTION_PREVIOUS -> MusicPlayer.previous()
+            ACTION_TOGGLE -> if (MusicVideoHost.state.value.active) MusicVideoHost.togglePlay() else MusicPlayer.toggle()
+            ACTION_NEXT -> if (MusicVideoHost.state.value.active) MusicVideoHost.next() else MusicPlayer.next()
+            ACTION_PREVIOUS -> if (MusicVideoHost.state.value.active) MusicVideoHost.previous() else MusicPlayer.previous()
             ACTION_STOP -> {
+                if (MusicVideoHost.state.value.active) MusicVideoHost.close()
                 MusicPlayer.stop()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -96,7 +97,8 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!MusicPlayer.isPlayingNow) {
+        val video = MusicVideoHost.state.value
+        if (!MusicPlayer.isPlayingNow && (!video.active || (!video.isPlaying && !video.isLoading))) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -132,24 +134,27 @@ class MusicPlaybackService : Service() {
 
     private fun buildNotification(): Notification {
         val state = MusicPlayer.state.value
+        val video = MusicVideoHost.state.value.takeIf { it.active }
+        val isPlaying = video?.isPlaying ?: state.isPlaying
+        val isLoading = video?.isLoading ?: state.isBuffering
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_music_notification)
-            .setContentTitle(state.song?.title ?: "Nuvio Music")
-            .setContentText(state.song?.artist ?: "Ready to play")
+            .setContentTitle(video?.video?.title ?: state.song?.title ?: "Nuvio Music")
+            .setContentText(video?.video?.artist ?: state.song?.artist ?: "Ready to play")
             .setContentIntent(openAppIntent())
             .setDeleteIntent(serviceIntent(ACTION_STOP, 4))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
-            .setOngoing(state.isPlaying)
+            .setOngoing(isPlaying || isLoading)
             .addAction(
                 android.R.drawable.ic_media_previous,
                 "Previous",
                 serviceIntent(ACTION_PREVIOUS, 1)
             )
             .addAction(
-                if (state.isPlaying) android.R.drawable.ic_media_pause
+                if (isPlaying) android.R.drawable.ic_media_pause
                 else android.R.drawable.ic_media_play,
-                if (state.isPlaying) "Pause" else "Play",
+                if (isPlaying) "Pause" else "Play",
                 serviceIntent(ACTION_TOGGLE, 2)
             )
             .addAction(
@@ -158,7 +163,7 @@ class MusicPlaybackService : Service() {
                 serviceIntent(ACTION_NEXT, 3)
             )
 
-        MusicPlayer.mediaSession?.let { session ->
+        if (video == null) MusicPlayer.mediaSession?.let { session ->
             builder.setStyle(
                 MediaStyleNotificationHelper.MediaStyle(session)
                     .setShowActionsInCompactView(0, 1, 2)
