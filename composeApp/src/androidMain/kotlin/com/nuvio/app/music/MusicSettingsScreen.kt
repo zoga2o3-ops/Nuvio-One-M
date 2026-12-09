@@ -1,6 +1,8 @@
 package com.nuvio.app.music
 
 import androidx.activity.compose.BackHandler
+import com.nuvio.app.features.settings.DownloadLocationPicker
+import com.nuvio.app.features.settings.formatUriForDisplay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,7 +114,14 @@ internal fun MusicSettingsScreen(onClose: () -> Unit) {
     val downloadQuality by MusicSettings.downloadQuality.collectAsState()
     val wifiOnlyDownloads by MusicSettings.wifiOnlyDownloads.collectAsState()
     val bitPerfectUsb by MusicSettings.bitPerfectUsb.collectAsState()
-    val exportFolder by MusicSettings.exportFolder.collectAsState()
+    val exportTreeUri by MusicSettings.exportTreeUri.collectAsState()
+    var showFolderPicker by remember { mutableStateOf(false) }
+    if (showFolderPicker) {
+        DownloadLocationPicker(
+            onLocationSelected = { MusicSettings.setExportTreeUri(it) },
+            onDismiss = { showFolderPicker = false },
+        )
+    }
     val filterExplicit by MusicSettings.filterExplicit.collectAsState()
     val filterExplicitLyrics by MusicSettings.filterExplicitLyrics.collectAsState()
     val playback by MusicPlayer.state.collectAsState()
@@ -301,15 +310,16 @@ internal fun MusicSettingsScreen(onClose: () -> Unit) {
                     )
                 }
                 item(key = "export-folder") {
+                    // Any folder the user picks (the system folder picker). Nothing is preset: downloads wait for a folder.
+                    val folderLabel = exportTreeUri?.let { formatUriForDisplay(it) }
                     SettingsSelector(
                         title = stringResource(Res.string.music_settings_export_folder),
-                        detail = stringResource(
-                            Res.string.music_settings_export_folder_detail,
-                            exportFolder.label,
-                        ),
-                        options = MusicExportFolder.entries.map { it.label },
-                        selectedIndex = MusicExportFolder.entries.indexOf(exportFolder),
-                        onSelect = { MusicSettings.setExportFolder(MusicExportFolder.entries[it]) }
+                        detail = folderLabel?.let {
+                            stringResource(Res.string.music_settings_export_folder_detail, it)
+                        } ?: stringResource(Res.string.music_settings_export_folder_none),
+                        options = listOf(folderLabel ?: stringResource(Res.string.music_settings_export_folder_choose)),
+                        selectedIndex = 0,
+                        onSelect = { showFolderPicker = true }
                     )
                 }
                 item(key = "filter-explicit") {

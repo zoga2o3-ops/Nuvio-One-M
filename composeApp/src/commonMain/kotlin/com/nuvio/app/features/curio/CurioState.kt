@@ -19,7 +19,19 @@ internal data class CurioStoredState(
     val mood: String? = null,
     /** Titles already asked about at the end of playback. */
     val prompted: List<String> = emptyList(),
+    /** Whether Curio plays trailers on its page. Null means on, as on TV. */
+    val trailers: Boolean? = null,
+    /** Whether Curio's trailers play muted. Null means with sound, as on TV. */
+    val trailersMuted: Boolean? = null,
+    /** The Curio Home rows switched on, by key (see [curioRowHomeKey]). Null means Movies for you only, as on TV. */
+    val homeRows: List<String>? = null,
 ) {
+    /** The Home keys of every switched-on row, in the order Curio settings lists them. */
+    fun homeRowKeys(): List<String> {
+        val chosen = homeRows?.toSet() ?: setOf(curioRowHomeKey(CurioHomeType.Movie, CurioMood.ForYou))
+        return curioAllRowKeys().filter { it in chosen }
+    }
+
     fun dismissedKeys(): Set<String> = dismissed.toSet()
 
     fun reactions(): CurioReactions = CurioReactions(
@@ -29,6 +41,16 @@ internal data class CurioStoredState(
     )
 
     fun mood(): CurioMood = CurioMood.fromStorageKey(mood)
+}
+
+/** Applies a rating from the page or its menu: Loved, Liked, Not for me (hidden) or Cleared, as on TV. */
+internal fun CurioStoredState.withRating(key: String, reaction: CurioReaction): CurioStoredState {
+    val changed = reactions().withReaction(key, reaction)
+    return copy(
+        loved = changed.loved.toList(),
+        liked = changed.liked.toList(),
+        dismissed = changed.hidden.toList(),
+    )
 }
 
 internal fun CurioStoredState.isRatingPromptDue(

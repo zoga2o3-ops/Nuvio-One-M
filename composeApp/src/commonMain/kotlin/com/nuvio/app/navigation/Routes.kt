@@ -97,6 +97,9 @@ data class DownloadsRoute(override val title: String = "") : AppRoute {
 data class CurioRoute(override val title: String = "") : AppRoute
 
 @Serializable
+data class CurioSettingsRoute(override val title: String = "") : SettingsDestinationRoute
+
+@Serializable
 data class DownloadShowRoute(
     val showId: String,
     override val title: String,

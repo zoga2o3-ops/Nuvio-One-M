@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VideoSettings
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -51,6 +52,7 @@ internal enum class SettingsCategory(
     You(Res.string.settings_group_you, Icons.Default.Person),
     Look(Res.string.settings_group_look, Icons.Default.Palette),
     Watch(Res.string.settings_group_watch, Icons.Rounded.PlayArrow),
+    Curio(Res.string.settings_curio_title, Icons.Rounded.AutoAwesome),
     Services(Res.string.settings_group_services, Icons.Default.Link),
     System(Res.string.settings_group_system, Icons.Rounded.Settings),
 }
@@ -114,6 +116,11 @@ internal enum class SettingsPage(
         titleRes = Res.string.compose_settings_page_whats_new,
         category = SettingsCategory.System,
         parentPage = About,
+    ),
+    Curio(
+        titleRes = Res.string.settings_curio_title,
+        category = SettingsCategory.Curio,
+        parentPage = Root,
     ),
     Playback(
         titleRes = Res.string.compose_settings_page_playback,
@@ -301,6 +308,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.SupportersContributors -> Icons.Default.Favorite
         SettingsPage.LicensesAttributions -> Icons.Default.Info
         SettingsPage.Playback -> Icons.Rounded.PlayArrow
+        SettingsPage.Curio -> Icons.Rounded.AutoAwesome
         SettingsPage.YouTube -> Icons.Rounded.PlayCircle
         SettingsPage.LiveTv -> Icons.Rounded.LiveTv
         SettingsPage.Vpn -> Icons.Default.Security

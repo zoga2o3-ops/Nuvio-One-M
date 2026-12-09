@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.features.curio.CurioStateRepository
+import com.nuvio.app.features.curio.curioSettingsContent
 import com.nuvio.app.features.whatsnew.WhatsNewSettingsScreen
 import com.nuvio.app.navigation.LocalUseNativeNavigation
 import com.nuvio.app.core.build.AppFeaturePolicy
@@ -565,6 +567,12 @@ private fun MobileSettingsScreen(
     onCollectionsClick: () -> Unit = {},
     onWatchPartyClick: () -> Unit = {},
 ) {
+    // Curio's settings read the same per-profile state as the Curio page, so a change shows at once.
+    val curioRevision by CurioStateRepository.revision.collectAsStateWithLifecycle()
+    val curioProfileId = ProfileRepository.activeProfileId
+    val curioStored = remember(curioRevision, curioProfileId) {
+        CurioStateRepository.current(curioProfileId)
+    }
     val saveableStateHolder = rememberSaveableStateHolder()
     saveableStateHolder.SaveableStateProvider(page.name) {
         if (page == SettingsPage.WhatsNew) {
@@ -777,6 +785,7 @@ private fun MobileSettingsScreen(
                 SettingsPage.Downloads -> downloadsSettingsContent(
                     isTablet = false,
                 )
+                SettingsPage.Curio -> curioSettingsContent(isTablet = false, stored = curioStored, profileId = curioProfileId)
                 SettingsPage.ContinueWatching -> continueWatchingSettingsContent(
                     isTablet = false,
                     isVisible = continueWatchingPreferencesUiState.isVisible,
@@ -963,6 +972,12 @@ private fun TabletSettingsScreen(
     onCollectionsClick: () -> Unit = {},
     onWatchPartyClick: () -> Unit = {},
 ) {
+    // Curio's settings read the same per-profile state as the Curio page, so a change shows at once.
+    val curioRevision by CurioStateRepository.revision.collectAsStateWithLifecycle()
+    val curioProfileId = ProfileRepository.activeProfileId
+    val curioStored = remember(curioRevision, curioProfileId) {
+        CurioStateRepository.current(curioProfileId)
+    }
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.Look.name) }
     val activeCategory = settingsCategoryForName(selectedCategory)
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1227,6 +1242,7 @@ private fun TabletSettingsScreen(
                     SettingsPage.Downloads -> downloadsSettingsContent(
                         isTablet = true,
                     )
+                    SettingsPage.Curio -> curioSettingsContent(isTablet = true, stored = curioStored, profileId = curioProfileId)
                     SettingsPage.ContinueWatching -> continueWatchingSettingsContent(
                         isTablet = true,
                         isVisible = continueWatchingPreferencesUiState.isVisible,

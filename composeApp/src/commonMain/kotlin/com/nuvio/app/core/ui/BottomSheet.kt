@@ -171,6 +171,8 @@ fun NuvioBottomSheetActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    /** A custom icon drawn in the same badge as [icon], for when one vector is not enough (two thumbs up for Love). */
+    iconSlot: (@Composable () -> Unit)? = null,
     selected: Boolean = false,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -187,7 +189,7 @@ fun NuvioBottomSheetActionRow(
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s14),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
+        if (icon != null || iconSlot != null) {
             Box(
                 modifier = Modifier
                     .size(NuvioTokens.Space.s36)
@@ -195,12 +197,16 @@ fun NuvioBottomSheetActionRow(
                     .background(tokens.colors.accent.copy(alpha = tokens.opacity.selected)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tokens.colors.accent,
-                    modifier = Modifier.size(NuvioTokens.Icon.md),
-                )
+                if (iconSlot != null) {
+                    iconSlot()
+                } else if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tokens.colors.accent,
+                        modifier = Modifier.size(NuvioTokens.Icon.md),
+                    )
+                }
             }
         }
         Text(

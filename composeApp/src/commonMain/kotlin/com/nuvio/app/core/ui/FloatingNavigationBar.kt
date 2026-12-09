@@ -4,6 +4,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -23,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -92,6 +95,13 @@ internal val LocalNuvioTabletNavLayout = staticCompositionLocalOf { false }
 
 internal expect val floatingNavigationGlowSupported: Boolean
 
+/** Side room around the bar while its labels show (the bar is narrower as the labels fold away on scroll). */
+private const val LabelledSideInsetDp = 28f
+/** Side room when the labels are off: the bar takes more of the screen, for more tabs. */
+private const val CompactSideInsetDp = 16f
+/** The width a tab needs to show its label. Below this per tab the bar drops the labels and shows icons. */
+private const val LabelSlotMinDp = 50f
+
 @Composable
 internal fun floatingNavigationBarPadding(): PaddingValues = PaddingValues(
     bottom = nuvioBottomNavigationBarInsets().asPaddingValues().calculateBottomPadding() +
@@ -136,10 +146,21 @@ internal fun FloatingNavigationBar(
             ),
         )
     }
+    val density = LocalDensity.current
+    // The bar's width on screen (0 until it is laid out). Labels show only when each tab has room for one, so a
+    // crowded bar (more pinned tabs) turns to icons and uses more of the width; the tablet bar keeps its labels.
+    var barAreaWidthPx by remember { mutableFloatStateOf(0f) }
+    val labelsFit = inlineLabels || barAreaWidthPx <= 0f ||
+        (barAreaWidthPx / density.density - 2 * LabelledSideInsetDp) / items.size >= LabelSlotMinDp
     val labelFraction by animateFloatAsState(
-        targetValue = scrollState?.labelVisibility ?: 1f,
+        targetValue = if (labelsFit) scrollState?.labelVisibility ?: 1f else 0f,
         animationSpec = tween(NuvioTokens.Motion.sheetEnterMillis, easing = NuvioTokens.Motion.standard),
         label = "jelly_labels",
+    )
+    val sideInset by animateDpAsState(
+        targetValue = if (labelsFit) LabelledSideInsetDp.dp else CompactSideInsetDp.dp,
+        animationSpec = tween(NuvioTokens.Motion.sheetEnterMillis, easing = NuvioTokens.Motion.standard),
+        label = "jelly_side_inset",
     )
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
@@ -209,10 +230,10 @@ internal fun FloatingNavigationBar(
     val selectionPillCornerRadiusPercent = selectionLensCornerRadiusPercent.toFloat()
     val currentItems by rememberUpdatedState(items)
     val currentIsRtl by rememberUpdatedState(isRtl)
-    val density = LocalDensity.current
     val trackHeight = if (inlineLabels) 48.dp + 4.dp * labelFraction
     else 48.dp + (if (compactSize) 8.dp else 16.dp) * labelFraction
-    val horizontalPadding = 58.dp - 30.dp * labelFraction
+    // Labelled: 28 dp + 30 dp as the labels fold away on scroll (58 dp in all, as before). Icon-only: just the side inset.
+    val horizontalPadding = sideInset + 30.dp * (if (labelsFit) 1f - labelFraction else 0f)
     // Inline (tablet) pill: expanded fits icon + label per tab, compact shrinks to icon-only
     // slots instead of keeping most of the expanded width.
     val inlineMaxWidth = run {
@@ -248,6 +269,7 @@ internal fun FloatingNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(contentPadding)
+            .onSizeChanged { barAreaWidthPx = it.width.toFloat() }
             .padding(horizontal = horizontalPadding),
         contentAlignment = Alignment.BottomCenter,
     ) {

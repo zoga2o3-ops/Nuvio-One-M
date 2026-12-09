@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.AppScreenTab
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.NativeTabBridge
@@ -97,6 +98,14 @@ object ThemeSettingsRepository {
     private val _youtubeTabEnabled = MutableStateFlow(true)
     val youtubeTabEnabled: StateFlow<Boolean> = _youtubeTabEnabled.asStateFlow()
 
+    private val _navPinnedTabs = MutableStateFlow(DEFAULT_NAV_PINNED_TABS)
+    /** Sections pinned to the phone bar (at most [NAV_PINNABLE_SLOTS]). The rest go under More. */
+    val navPinnedTabs: StateFlow<List<AppScreenTab>> = _navPinnedTabs.asStateFlow()
+
+    private val _navPinnedCurio = MutableStateFlow(false)
+    /** Whether Curio is pinned to the phone bar. It shares the pin slots with the tabs. */
+    val navPinnedCurio: StateFlow<Boolean> = _navPinnedCurio.asStateFlow()
+
     private val _liveTvTabEnabled = MutableStateFlow(true)
     val liveTvTabEnabled: StateFlow<Boolean> = _liveTvTabEnabled.asStateFlow()
 
@@ -143,6 +152,8 @@ object ThemeSettingsRepository {
         _musicTabEnabled.value = true
         _youtubeTabEnabled.value = true
         _liveTvTabEnabled.value = true
+        _navPinnedTabs.value = DEFAULT_NAV_PINNED_TABS
+        _navPinnedCurio.value = false
         applyLiquidGlassEffectsEnabled(true)
     }
 
@@ -183,6 +194,10 @@ object ThemeSettingsRepository {
         _musicTabEnabled.value = ThemeSettingsStorage.loadMusicTabEnabled() ?: true
         _youtubeTabEnabled.value = ThemeSettingsStorage.loadYouTubeTabEnabled() ?: true
         _liveTvTabEnabled.value = ThemeSettingsStorage.loadLiveTvTabEnabled() ?: true
+        parseNavPins(ThemeSettingsStorage.loadNavPinnedTabs()).let { pins ->
+            _navPinnedTabs.value = pins.tabs
+            _navPinnedCurio.value = pins.curio
+        }
         navBarDefaultIconColorDraftDirty = false
         _navBarLiquidGlassBarEffects.value = decodeLiquidGlassEffectSettings(
             ThemeSettingsStorage.loadNavBarLiquidGlassBarEffects(),
@@ -286,6 +301,22 @@ object ThemeSettingsRepository {
         if (_musicTabEnabled.value == enabled) return
         _musicTabEnabled.value = enabled
         ThemeSettingsStorage.saveMusicTabEnabled(enabled)
+    }
+
+    /** The current pins, tabs and Curio together. */
+    internal fun navPins(): NavPins = NavPins(_navPinnedTabs.value, _navPinnedCurio.value)
+
+    internal fun setNavPins(pins: NavPins) {
+        ensureLoaded()
+        val normalized = normalizeNavPins(pins)
+        if (navPins() == normalized) return
+        _navPinnedTabs.value = normalized.tabs
+        _navPinnedCurio.value = normalized.curio
+        ThemeSettingsStorage.saveNavPinnedTabs(encodeNavPins(normalized))
+    }
+
+    fun setNavPinnedTabs(tabs: List<AppScreenTab>) {
+        setNavPins(NavPins(tabs, _navPinnedCurio.value))
     }
 
     fun setYouTubeTabEnabled(enabled: Boolean) {

@@ -528,7 +528,9 @@ class LiveTvDriveSync(
                         )
                     }.getOrNull()
                 } else null
-                val personalMerged = when {
+                // TV's rule: favourites, hidden channels and groups, channel copies and your own groups are merged
+                // item by item against the last synced copy, so a removal on one device goes everywhere.
+                val personalMerged = mergeItemsLikeTv(k, base.optJSONObject(k), local.optJSONObject(k), remote.optJSONObject(k)) ?: when {
                     k in PERSONAL_UNION_KEYS -> local.optJSONObject(k)?.let { l ->
                         remote.optJSONObject(k)?.let { r -> runCatching { unionEntry(l, r) }.getOrNull() }
                     }
@@ -588,6 +590,88 @@ class LiveTvDriveSync(
      * Combines personal choices made on either device. Sets are exported as arrays
      * (`t = "s"`) and favourites as a JSON array string (`t = "str"`).
      */
+    /** The item keys TV merges three ways (the same names TV uses in its sync file). */
+    private val TV_ITEM_KEYS = setOf("hidden_channels", "hidden_groups", "vod_hidden_categories", "favorites", "custom_groups", "channel_copies")
+    private val TV_SET_ITEM_KEYS = setOf("hidden_channels", "hidden_groups", "vod_hidden_categories")
+    private val PROFILE_SUFFIX_RE = Regex("""_p\d+$""")
+
+    /**
+     * Three-way merge of one of TV's item lists, as TV's LiveTvDriveSync.mergeItems does: items added or removed on
+     * this device since the last sync are added or removed, everything else comes from the other device. Null (the
+     * other rules apply) for any other key, or when the other device has no value for it.
+     */
+    private fun mergeItemsLikeTv(k: String, b: JSONObject?, l: JSONObject?, r: JSONObject?): JSONObject? {
+        val name = k.replace(PROFILE_SUFFIX_RE, "")
+        if (name !in TV_ITEM_KEYS || r == null) return null
+        val shell = JSONObject((l ?: r).toString())
+        return when (name) {
+            in TV_SET_ITEM_KEYS -> {
+                fun set(e: JSONObject?) = readStringValues(e?.opt("v"))
+                shell.put("t", "s").put("v", JSONArray(mergeItemList(set(b), set(l), set(r))))
+            }
+            "favorites" -> {
+                fun list(e: JSONObject?) = readStringValues(e?.opt("v"))
+                shell.put("v", JSONArray(mergeItemList(list(b), list(l), list(r))).toString())
+            }
+            "channel_copies" -> {
+                fun map(e: JSONObject?): Map<String, List<String>> {
+                    val raw = e?.optString("v"); if (raw.isNullOrBlank()) return emptyMap()
+                    val o = JSONObject(raw)
+                    return o.keys().asSequence().associateWith { g -> readStringValues(o.opt(g)) }
+                }
+                val bm = map(b); val lm = map(l); val rm = map(r)
+                val out = JSONObject()
+                mergeItemList(bm.keys.toList(), lm.keys.toList(), rm.keys.toList()).forEach { g ->
+                    val v = mergeItemList(bm[g].orEmpty(), lm[g].orEmpty(), rm[g].orEmpty())
+                    if (v.isNotEmpty()) out.put(g, JSONArray(v))
+                }
+                shell.put("v", out.toString())
+            }
+            "custom_groups" -> {
+                fun groups(e: JSONObject?): LinkedHashMap<String, JSONObject> {
+                    val out = LinkedHashMap<String, JSONObject>()
+                    val raw = e?.optString("v"); if (raw.isNullOrBlank()) return out
+                    val arr = JSONArray(raw)
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val id = o.optString("id")
+                        if (id.isNotBlank()) out[id] = o
+                    }
+                    return out
+                }
+                fun keys(o: JSONObject?) = readStringValues(o?.opt("keys"))
+                val bg = groups(b); val lg = groups(l); val rg = groups(r)
+                val out = JSONArray()
+                mergeItemList(bg.keys.toList(), lg.keys.toList(), rg.keys.toList()).forEach { id ->
+                    val lo = lg[id]; val bo = bg[id]; val ro = rg[id]
+                    val g = JSONObject((ro ?: lo)!!.toString())
+                    if (lo != null && bo != null && ro != null) {
+                        if (lo.optString("name") != bo.optString("name")) g.put("name", lo.optString("name"))
+                        g.put("keys", JSONArray(mergeItemList(keys(bo), keys(lo), keys(ro))))
+                    }
+                    out.put(g)
+                }
+                shell.put("v", out.toString())
+            }
+            else -> null
+        }
+    }
+
+    /** TV's list merge: the other device's list without what this device removed since the last sync, plus what it added. */
+    private fun mergeItemList(base: List<String>, local: List<String>, remote: List<String>): List<String> {
+        val baseSet = base.toHashSet(); val localSet = local.toHashSet()
+        val removedHere = base.filterTo(HashSet()) { it !in localSet }
+        val kept = LinkedHashSet<String>()
+        remote.forEach { if (it !in removedHere) kept += it }
+        local.forEach { if (it !in baseSet) kept += it }
+        val movedHere = base.filter { it in localSet } != local.filter { it in baseSet }
+        if (!movedHere) return kept.toList()
+        val out = LinkedHashSet<String>()
+        local.forEach { if (it in kept) out += it }
+        out += kept
+        return out.toList()
+    }
+
     private fun unionEntry(first: JSONObject, second: JSONObject): JSONObject {
         val out = JSONObject(first.toString())
         val type = out.optString("t").ifBlank { second.optString("t") }

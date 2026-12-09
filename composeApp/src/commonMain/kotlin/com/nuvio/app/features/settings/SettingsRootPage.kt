@@ -39,6 +39,7 @@ import com.nuvio.app.features.profiles.ProfileRepository
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
+import nuvio.composeapp.generated.resources.settings_curio_root_description
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -135,6 +136,14 @@ internal fun LazyListScope.settingsRootContent(
                                 onPageClick = onPageClick,
                             )
                         }
+                    }
+                    SettingsCategory.Curio -> {
+                        SettingsPageRow(
+                            page = SettingsPage.Curio,
+                            description = Res.string.settings_curio_root_description,
+                            isTablet = isTablet,
+                            onPageClick = onPageClick,
+                        )
                     }
                     SettingsCategory.Services -> {
                         SettingsPageRow(

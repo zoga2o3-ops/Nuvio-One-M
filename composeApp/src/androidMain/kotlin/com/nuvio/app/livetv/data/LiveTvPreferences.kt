@@ -1141,6 +1141,85 @@ class LiveTvPreferences(
      * custom-group channels, channel order, reminders, group order, its account, and its rows in
      * the sports picks. The playlist itself is already out of [Keys.playlists].
      */
+    /**
+     * Settings left behind by playlists that no longer exist, as TV's forgetDeletedPlaylists does it: a playlist
+     * deleted on another device still leaves its hidden groups, favourites and so on here until this runs.
+     * Only what clearly belongs to a deleted playlist goes: channel keys start with the playlist's id ("<id>|")
+     * and group ids with "<id>::" when there is more than one playlist. Returns how many entries were taken out.
+     */
+    suspend fun forgetDeletedPlaylists(existingIds: Set<String>): Int {
+        var removed = 0
+        fun deadOwner(owner: String) = owner.isNotEmpty() && owner !in existingIds && PLAYLIST_ID_PATTERN.matches(owner)
+        fun deadChannel(key: String) = deadOwner(key.substringBefore('|', ""))
+        fun deadGroup(id: String) = deadOwner(id.substringBefore("::", ""))
+        fun <T> keep(list: List<T>, dead: (T) -> Boolean): List<T> = list.filterNot(dead).also { removed += list.size - it.size }
+        store.edit { p ->
+            for ((key, value) in p.asMap().toList()) {
+                val name = key.name
+                val base = name.replace(PROFILE_SUFFIX_PATTERN, "")
+                if (value is Set<*>) {
+                    val dead: ((String) -> Boolean) = when (base) {
+                        "hidden_channels" -> ::deadChannel
+                        "hidden_groups", "locked_groups" -> ::deadGroup
+                        else -> continue
+                    }
+                    val set = value.filterIsInstance<String>()
+                    val kept = keep(set, dead)
+                    if (kept.size != set.size) p[stringSetPreferencesKey(name)] = kept.toSet()
+                    continue
+                }
+                val raw = value as? String ?: continue
+                val strKey = stringPreferencesKey(name)
+                when (base) {
+                    "favorites", "recent" -> {
+                        val list = decodeStringList(raw)
+                        val kept = keep(list, ::deadChannel)
+                        if (kept.size != list.size) p[strKey] = encodeStringList(kept)
+                    }
+                    "group_order" -> {
+                        val list = decodeStringList(raw)
+                        val kept = keep(list, ::deadGroup)
+                        if (kept.size != list.size) p[strKey] = encodeStringList(kept)
+                    }
+                    "last_channel", "previous_channel" -> if (deadChannel(raw)) { p.remove(strKey); removed++ }
+                    "last_group" -> if (deadGroup(raw)) { p.remove(strKey); removed++ }
+                    "custom_groups" -> {
+                        val groups = decodeCustomGroups(raw)
+                        val before = removed
+                        val kept = groups.map { g -> g.copy(channelKeys = keep(g.channelKeys, ::deadChannel)) }
+                        if (removed != before) p[strKey] = encodeCustomGroups(kept)
+                    }
+                    "channel_order", "channel_copies" -> {
+                        val map = decodeListMap(raw)
+                        val before = removed
+                        val kept = LinkedHashMap<String, List<String>>()
+                        map.forEach { (groupId, keys) ->
+                            if (deadGroup(groupId)) removed++ else kept[groupId] = keep(keys, ::deadChannel)
+                        }
+                        if (removed != before) p[strKey] = encodeListMap(kept)
+                    }
+                    "group_names" -> {
+                        val map = decodeStringMap(raw)
+                        val kept = map.filterKeys { !deadGroup(it) }
+                        if (kept.size != map.size) { removed += map.size - kept.size; p[strKey] = encodeStringMap(kept) }
+                    }
+                    "channel_names", "channel_logos", "channel_numbers", "epg_overrides", "picture_shapes",
+                    "channel_quality", "channel_audio", "channel_captions" -> {
+                        val map = decodeStringMap(raw)
+                        val kept = map.filterKeys { !deadChannel(it) }
+                        if (kept.size != map.size) { removed += map.size - kept.size; p[strKey] = encodeStringMap(kept) }
+                    }
+                    "reminders" -> {
+                        val list = decodeReminders(raw)
+                        val kept = keep(list) { deadChannel(it.channelKey) }
+                        if (kept.size != list.size) p[strKey] = encodeReminders(kept)
+                    }
+                }
+            }
+        }
+        return removed
+    }
+
     suspend fun forgetPlaylist(id: String) {
         if (id.isBlank()) return
         val channelPrefix = "$id|"
@@ -1705,3 +1784,6 @@ data class HiddenEverywhere(private val views: List<HiddenView>) {
                 )
         }
 }
+
+private val PLAYLIST_ID_PATTERN = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
+private val PROFILE_SUFFIX_PATTERN = Regex("""_p\d+$""")

@@ -3,22 +3,31 @@ package com.nuvio.app.livetv.record
 import android.content.Context
 import android.os.Environment
 import android.os.storage.StorageManager
+import kotlinx.coroutines.runBlocking
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.live_tv_ui_smb_share
+import org.jetbrains.compose.resources.getString
 import java.io.File
 
 /**
- * The places recordings can be saved: this device, and each USB drive (or SD card) that's
- * plugged in. Each one uses the app's own folder on that drive, which needs no permission and
- * no folder picker. A drive is remembered by its id, so it's found again when plugged back in.
+ * The places recordings can be saved: this device, each USB drive (or SD card) that's plugged in, and the
+ * network share once one is set up (as the TV app). Each drive uses the app's own folder on it, which needs no
+ * permission and no folder picker. A drive is remembered by its id, so it's found again when plugged back in.
  */
 object RecordingStorage {
+    /** Saved-to id for the network share (as the TV app). */
+    const val SMB_ID = "smb"
+
     data class Choice(
-        /** "" for this device, else the drive's id. */
+        /** "" for this device, else the drive's id (or [SMB_ID] for the network share). */
         val id: String,
         val label: String,
-        /** The recordings folder on it. */
+        /** The recordings folder on it. For the network share, the phone's staging folder (the pieces move to the share). */
         val dir: File,
         val freeBytes: Long,
-        val totalBytes: Long
+        val totalBytes: Long,
+        /** The network share: recordings are kept there, mirrored from the staging folder while they are made. */
+        val isSmb: Boolean = false,
     ) {
         val isDevice: Boolean get() = id.isEmpty()
     }
@@ -66,6 +75,18 @@ object RecordingStorage {
         if (out.none { it.isDevice }) {
             val f = File(context.filesDir, "recordings")
             out.add(0, Choice("", "This Device", f, runCatching { context.filesDir.usableSpace }.getOrDefault(0L), runCatching { context.filesDir.totalSpace }.getOrDefault(0L)))
+        }
+        // The network share, once it is set up (listing it needs a network call, so its free space isn't shown here).
+        SmbSettings.load(context)?.let { smb ->
+            val shareName = runBlocking { getString(Res.string.live_tv_ui_smb_share) }
+            out += Choice(
+                id = SMB_ID,
+                label = "$shareName · ${smb.label}",
+                dir = File(context.filesDir, "recordings_smb"),
+                freeBytes = 0L,
+                totalBytes = 0L,
+                isSmb = true,
+            )
         }
         return out.distinctBy { it.id }
     }

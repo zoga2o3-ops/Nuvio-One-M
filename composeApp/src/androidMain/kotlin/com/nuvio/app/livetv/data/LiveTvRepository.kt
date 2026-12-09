@@ -114,6 +114,15 @@ class LiveTvRepository(
                 val n = prefs.collapseAddonDuplicates()
                 if (n > 0) LIVE_REPORT.add("Took out $n duplicate add-on list(s)")
             }.onFailure { Log.w(TAG, "Duplicate add-on list clean-up failed", it) }
+            // Settings left behind by playlists deleted before this was done on delete (or deleted on another
+            // device and synced here). Not with no playlists at all: a fresh install or a restore still on its way.
+            runCatching {
+                val ids = prefs.currentPlaylists().mapTo(HashSet()) { it.id }
+                if (ids.isNotEmpty()) {
+                    val n = prefs.forgetDeletedPlaylists(ids)
+                    if (n > 0) LIVE_REPORT.add("Took out $n saved settings for channels and groups of deleted playlists")
+                }
+            }.onFailure { Log.w(TAG, "Clean-up of deleted playlists failed", it) }
             // A playlist running out within a week: say so (once per app start).
             runCatching {
                 val names = prefs.currentPlaylists().associate { it.id to it.name }
@@ -258,6 +267,10 @@ class LiveTvRepository(
     suspend fun removePlaylist(id: String) {
         prefs.updatePlaylists { list -> list.filterNot { it.id == id } }
         prefs.forgetPlaylist(id)
+        runCatching {
+            val n = prefs.forgetDeletedPlaylists(prefs.currentPlaylists().mapTo(HashSet()) { it.id })
+            if (n > 0) LIVE_REPORT.add("Playlist deleted: took out $n saved settings for its channels and groups")
+        }.onFailure { Log.w(TAG, "Clean-up of deleted playlist failed", it) }
         File(playlistDir, "$id.m3u").delete()
         groupOrderFile(id).delete()
         embeddedEpgUrls.remove(id)
@@ -753,8 +766,31 @@ class LiveTvRepository(
                 enabled = pl.enabled,
             )
         }
-        val imported = AddonChannelRepository.load(sources, force)
-        _channels.value = _channels.value.filter { it.addon == null } + imported.channels
+        // The status line shows that the add-on lists are being read (they can take minutes: paced requests, one per catalog page).
+        if (sources.any { it.enabled }) setStatus(loading = true, message = getString(Res.string.live_tv_ui_status_loading_channels))
+        // Group ids as the other apps make them: the group's title, with the list's id in front only when more than
+        // one IPTV playlist is on. Add-on lists don't count, so this matches the playlist channels' rule above.
+        val multi = prefs.currentPlaylists().filter { it.liveEnabled }.count { !it.isAddon } > 1
+        // The channels are shown after each page is read, so a long list fills in while it loads; then as the final list.
+        fun showAddonChannels(read: List<LiveChannel>) {
+            val addonChannels = read.map { c ->
+                val groupId = if (multi) "${c.sourceId}::${c.group}" else c.group
+                if (groupId == c.groupId) c else c.copy(groupId = groupId)
+            }
+            _channels.value = _channels.value.filter { it.addon == null } + addonChannels
+        }
+        val imported = AddonChannelRepository.load(
+            sources,
+            force,
+            onChannels = ::showAddonChannels,
+            onProgress = { source, count ->
+                setStatus(loading = true, message = kotlinx.coroutines.runBlocking {
+                    getString(Res.string.live_tv_ui_status_loading_channels_count, source.addonName, "%,d".format(count))
+                })
+            },
+            savedFile = File(baseDir, "addon_channels.json"),
+        )
+        showAddonChannels(imported.channels)
         if (lists.isNotEmpty()) {
             val now = System.currentTimeMillis()
             prefs.updatePlaylists { current ->
@@ -895,6 +931,12 @@ class LiveTvRepository(
                 fun shared(): String = table[input.readInt()]
                 fun opt(): String? = if (input.readBoolean()) input.readUTF() else null
                 val count = input.readInt()
+                // An empty saved list is never trusted: it can be left from a load that didn't finish (add-on lists,
+                // or a slow read), and then nothing would ever read the playlists again. Read them again instead.
+                if (count == 0) {
+                    LIVE_REPORT.add("Saved channel list is empty, reading the playlists again")
+                    return@withContext false
+                }
                 val list = ArrayList<LiveChannel>(count)
                 repeat(count) {
                     val key = input.readUTF()
@@ -1783,6 +1825,8 @@ class LiveTvRepository(
             val urls = mutableListOf<String>()
             pl.xtreamEpgUrl()?.let { urls += it }
             if (pl.isStalker) urls += StalkerLinks.EPG_SCHEME + pl.id
+            // An add-on list's guide is the add-on's own (as the TV app writes it), when the add-on can give one.
+            if (addonGuideSourceOf(pl) != null) urls += AddonGuide.SCHEME + pl.id
             urls += embeddedEpgUrls[pl.id].orEmpty()
             urls.distinct().forEach { url ->
                 if (targets.none { it.url == url }) {
@@ -2462,6 +2506,10 @@ class LiveTvRepository(
         if (url.startsWith(StalkerLinks.EPG_SCHEME)) {
             return@withContext downloadStalkerGuide(url.removePrefix(StalkerLinks.EPG_SCHEME), target)
         }
+        // An add-on list's guide is asked for from its add-on and written as XMLTV, as the TV app does.
+        if (url.startsWith(AddonGuide.SCHEME)) {
+            return@withContext downloadAddonGuide(url.removePrefix(AddonGuide.SCHEME), target)
+        }
         target.parentFile?.mkdirs()
         val meta = File(target.parentFile, target.name + ".meta")
         val (etag, lastModified) = if (!full && target.exists() && meta.exists()) {
@@ -2739,6 +2787,66 @@ class LiveTvRepository(
             tmp.delete()
         }
         markChanged(target)
+        true
+    }
+
+    /**
+     * The add-on and catalog behind an add-on list, when the add-on is installed and its catalog can give a
+     * guide (it can be asked for a day). The first is the add-on's transport address, as the list is read.
+     */
+    private fun addonGuideSourceOf(pl: PlaylistSource): Pair<String, com.nuvio.app.features.addons.AddonCatalog>? {
+        if (!pl.isAddon) return null
+        val addon = AddonRepository.uiState.value.addons.firstOrNull {
+            it.enabled && it.manifest != null && sameAddonAddress(it.manifestUrl, pl.url)
+        } ?: return null
+        val manifest = addon.manifest ?: return null
+        val catalog = manifest.catalogs.firstOrNull { isLiveCatalogType(it.type) && it.id == pl.addonCatalog } ?: return null
+        if (!AddonGuide.hasGuide(catalog)) return null
+        return manifest.transportUrl to catalog
+    }
+
+    /**
+     * An add-on list's guide as XMLTV: the days from the guide settings' past hours to its future days, as the TV app
+     * writes them. Returns whether it changed.
+     */
+    private suspend fun downloadAddonGuide(playlistId: String, target: File): Boolean = withContext(Dispatchers.IO) {
+        val pl = prefs.currentPlaylists().firstOrNull { it.id == playlistId } ?: error("List not found")
+        val (transportUrl, catalog) = addonGuideSourceOf(pl) ?: error("The add-on isn't installed or can't give a guide")
+        val settings = prefs.currentSettings()
+        val now = System.currentTimeMillis()
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        val shows = try {
+            fastGzip(tmp.outputStream()).bufferedWriter().use { out ->
+                AddonGuide.write(
+                    manifestUrl = transportUrl,
+                    catalog = catalog,
+                    listName = pl.name,
+                    fromMs = now - settings.epgPastHours * HOUR,
+                    toMs = now + settings.epgFutureDays * 24L * HOUR,
+                    out = out,
+                )
+            }
+        } catch (e: Throwable) {
+            tmp.delete()
+            throw e
+        }
+        if (shows == 0) {
+            tmp.delete()
+            error("The add-on gave no shows for the guide")
+        }
+        val same = target.exists() && sameDecoded(target, tmp)
+        if (same) {
+            tmp.delete()
+            target.setLastModified(System.currentTimeMillis())
+            return@withContext false
+        }
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        markChanged(target)
+        LIVE_REPORT.add("Add-on guide \"${pl.name}\": $shows shows")
         true
     }
 

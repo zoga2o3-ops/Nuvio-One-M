@@ -1084,14 +1084,31 @@ private fun IconTab(icon: ImageVector, label: String, selected: Boolean, onClick
 @Composable
 private fun StatusLine(status: com.nuvio.app.livetv.data.LiveTvStatus) {
     val text = status.error ?: status.message.takeIf { status.loading && !status.quiet } ?: return
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (status.loading && status.error == null) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-        if (status.loading && status.error == null) Spacer(Modifier.width(8.dp))
-        Text(
-            text, style = MaterialTheme.typography.bodySmall,
-            color = if (status.error != null) Accent else LocalContentColor.current.copy(alpha = 0.7f),
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
+    val isError = status.error != null
+    // A pill, centred above the list: a spinner and the message while a playlist loads, or the error.
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(if (isError) Accent.copy(alpha = 0.18f) else LocalContentColor.current.copy(alpha = 0.10f))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (status.loading && !isError) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) Accent else LocalContentColor.current.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

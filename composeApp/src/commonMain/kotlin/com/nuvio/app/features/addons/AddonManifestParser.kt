@@ -81,8 +81,16 @@ internal object AddonManifestParser {
                         )
                     }
                 },
+                legacyGenres = catalog.legacyGenres(),
+                legacyExtra = catalog.stringList("extraSupported"),
             )
         }
+
+    /** Older add-ons list their genres as "genres" next to "extraSupported" (TV reads them for Live TV). */
+    private fun JsonObject.legacyGenres(): List<String> {
+        if (stringList("extraSupported").none { it.equals("genre", ignoreCase = true) }) return emptyList()
+        return stringList("genres")
+    }
 
     private fun JsonObject.behaviorHints(): AddonBehaviorHints {
         val hints = this["behaviorHints"]?.jsonObject ?: return AddonBehaviorHints()

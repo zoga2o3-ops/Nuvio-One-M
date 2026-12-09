@@ -4,6 +4,22 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.collectAsState
 import com.nuvio.app.core.ui.NativeTabBridge
+import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
+import com.nuvio.app.core.ui.NuvioModalBottomSheet
+import com.nuvio.app.features.settings.togglePinnedTab
+import com.nuvio.app.features.settings.togglePinnedCurio
+import com.nuvio.app.features.settings.togglePinnedNavTab
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,9 +73,16 @@ import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import com.nuvio.app.core.ui.glass.LiquidGlassEffectDefaults
 import com.nuvio.app.core.ui.glass.LiquidGlassEffectSettings
 import com.nuvio.app.core.ui.glass.LiquidGlassStyle
+import nuvio.composeapp.generated.resources.settings_curio_title
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_nav_home
 import nuvio.composeapp.generated.resources.compose_nav_library
+import nuvio.composeapp.generated.resources.compose_nav_more
+import nuvio.composeapp.generated.resources.nav_more_hint
+import nuvio.composeapp.generated.resources.nav_more_pin
+import nuvio.composeapp.generated.resources.nav_more_title
+import nuvio.composeapp.generated.resources.nav_more_unpin
+import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.compose_nav_live_tv
 import nuvio.composeapp.generated.resources.compose_nav_profile
 import nuvio.composeapp.generated.resources.compose_nav_search
@@ -121,6 +144,10 @@ internal fun MainTabsDestination(
         // The backdrop source is only consumed by the custom floating bar, not native or CLASSIC navigation.
         val floatingBarVisible = tabsRouteActive && !useNativeBottomTabs && navBarStyleSetting != NavBarStyle.CLASSIC
         val navBarBackdrop = if (floatingBarVisible) rememberNuvioBackdrop() else null
+        var navMoreOpen by remember { mutableStateOf(false) }
+        val navEnabledTabs = rememberNavEnabledTabs(showLiveTvInNavigation)
+        val navPinnedTabs by ThemeSettingsRepository.navPinnedTabs.collectAsStateWithLifecycle()
+        val navPinnedCurio by ThemeSettingsRepository.navPinnedCurio.collectAsStateWithLifecycle()
         val floatingNavigationItems = mainFloatingNavigationItems(
             highlightedTab = highlightedTab,
             showLiveTv = showLiveTvInNavigation,
@@ -129,6 +156,8 @@ internal fun MainTabsDestination(
             onAddProfileRequested = onAddProfileRequested,
             backdrop = navBarBackdrop,
             defaultIconColorOverride = navBarDefaultIconColorOverride,
+            onMoreClick = { navMoreOpen = true },
+            onCurioClick = tabActions.onCurioClick,
         )
 
         Scaffold(
@@ -140,6 +169,7 @@ internal fun MainTabsDestination(
             bottomBar = {
                 if (tabsRouteActive && !isTabletLayout && !useNativeBottomTabs && navBarStyleSetting == NavBarStyle.CLASSIC) {
                     MainClassicNavigationBar(
+                        onCurioClick = tabActions.onCurioClick,
                         highlightedTab = highlightedTab,
                         showLiveTv = showLiveTvInNavigation,
                         onTabSelected = onTabSelected,
@@ -153,6 +183,9 @@ internal fun MainTabsDestination(
                 CompositionLocalProvider(
                     LocalNuvioBottomNavigationOverlayPadding provides when {
                         tabsRouteActive && useNativeBottomTabs -> 49.dp
+                        // Settings keeps its last rows (the footer) clear of a floating pill at the bottom, as the
+                        // Settings route does; the other tabs run underneath the pill.
+                        selectedTab == AppScreenTab.Settings && floatingBarVisible && !floatingBarOnTop && !isTabletLayout -> 72.dp
                         // Floating pills are overlays: content runs underneath them instead of
                         // leaving a background strip behind the navigation.
                         else -> 0.dp
@@ -242,6 +275,22 @@ internal fun MainTabsDestination(
                         glassStyle = navBarGlass,
                         defaultIconColorOverride = navBarDefaultIconColorOverride,
                     )
+                    if (navMoreOpen) {
+                        NavMoreSheet(
+                            enabledTabs = navEnabledTabs,
+                            pinnedTabs = navPinnedTabs,
+                            pinnedCurio = navPinnedCurio,
+                            onTabSelected = onTabSelected,
+                            onTogglePin = { tab ->
+                                ThemeSettingsRepository.setNavPins(togglePinnedTab(ThemeSettingsRepository.navPins(), tab))
+                            },
+                            onToggleCurioPin = {
+                                ThemeSettingsRepository.setNavPins(togglePinnedCurio(ThemeSettingsRepository.navPins()))
+                            },
+                            onDismiss = { navMoreOpen = false },
+                            onCurioClick = tabActions.onCurioClick,
+                        )
+                    }
                 }
             }
         }
@@ -291,10 +340,17 @@ internal fun mainFloatingNavigationItems(
     onAddProfileRequested: () -> Unit,
     backdrop: Backdrop?,
     defaultIconColorOverride: Color? = null,
+    onMoreClick: () -> Unit = {},
+    onCurioClick: (() -> Unit)? = null,
 ): List<FloatingNavigationItem> {
     val sections = rememberSectionVisibility()
+    val enabledTabs = rememberNavEnabledTabs(showLiveTv)
+    val pinned by ThemeSettingsRepository.navPinnedTabs.collectAsStateWithLifecycle()
+    val pinnedCurio by ThemeSettingsRepository.navPinnedCurio.collectAsStateWithLifecycle()
+    val barTabs = pinned.filter { it in enabledTabs }
+    val overflowTabs = enabledTabs.filter { it !in barTabs }
     return buildList {
-    add(
+    if (AppScreenTab.Home in barTabs) add(
         FloatingNavigationItem(
             selected = highlightedTab == AppScreenTab.Home,
             onClick = { onTabSelected(AppScreenTab.Home) },
@@ -310,7 +366,7 @@ internal fun mainFloatingNavigationItems(
             label = stringResource(Res.string.compose_nav_search),
         ),
     )
-    add(
+    if (AppScreenTab.Library in barTabs) add(
         FloatingNavigationItem(
             selected = highlightedTab == AppScreenTab.Library,
             onClick = { onTabSelected(AppScreenTab.Library) },
@@ -318,7 +374,7 @@ internal fun mainFloatingNavigationItems(
             label = stringResource(Res.string.compose_nav_library),
         ),
     )
-    if (com.nuvio.app.features.youtube.YouTubeHost.available && sections.youtube) {
+    if (AppScreenTab.YouTube in barTabs && com.nuvio.app.features.youtube.YouTubeHost.available && sections.youtube) {
         add(
             FloatingNavigationItem(
                 selected = highlightedTab == AppScreenTab.YouTube,
@@ -328,7 +384,7 @@ internal fun mainFloatingNavigationItems(
             ),
         )
     }
-    if (com.nuvio.app.features.music.MusicHost.available && sections.music) {
+    if (AppScreenTab.Music in barTabs && com.nuvio.app.features.music.MusicHost.available && sections.music) {
         add(
             FloatingNavigationItem(
                 selected = highlightedTab == AppScreenTab.Music,
@@ -338,7 +394,7 @@ internal fun mainFloatingNavigationItems(
             ),
         )
     }
-    if (showLiveTv && sections.liveTv) {
+    if (AppScreenTab.LiveTv in barTabs && showLiveTv && sections.liveTv) {
         add(
             FloatingNavigationItem(
                 selected = highlightedTab == AppScreenTab.LiveTv,
@@ -348,6 +404,22 @@ internal fun mainFloatingNavigationItems(
             ),
         )
     }
+    if (pinnedCurio && onCurioClick != null) add(
+        FloatingNavigationItem(
+            selected = false,
+            onClick = onCurioClick,
+            icon = Icons.Rounded.AutoAwesome,
+            label = stringResource(Res.string.settings_curio_title),
+        ),
+    )
+    if (overflowTabs.isNotEmpty() || onCurioClick != null) add(
+        FloatingNavigationItem(
+            selected = highlightedTab in overflowTabs,
+            onClick = onMoreClick,
+            icon = Icons.Filled.MoreHoriz,
+            label = stringResource(Res.string.compose_nav_more),
+        ),
+    )
     add(
         FloatingNavigationItem(
             selected = highlightedTab == AppScreenTab.Settings,
@@ -369,6 +441,97 @@ internal fun mainFloatingNavigationItems(
     }
 }
 
+/** Sections the user has switched on that may appear on the phone bar, in bar order. */
+@Composable
+internal fun rememberNavEnabledTabs(showLiveTv: Boolean): List<AppScreenTab> {
+    val sections = rememberSectionVisibility()
+    return buildList {
+        add(AppScreenTab.Home)
+        add(AppScreenTab.Library)
+        if (com.nuvio.app.features.youtube.YouTubeHost.available && sections.youtube) add(AppScreenTab.YouTube)
+        if (com.nuvio.app.features.music.MusicHost.available && sections.music) add(AppScreenTab.Music)
+        if (showLiveTv && sections.liveTv) add(AppScreenTab.LiveTv)
+    }
+}
+
+@Composable
+private fun navTabLabel(tab: AppScreenTab): String = when (tab) {
+    AppScreenTab.Home -> stringResource(Res.string.compose_nav_home)
+    AppScreenTab.Library -> stringResource(Res.string.compose_nav_library)
+    AppScreenTab.YouTube -> "OneTube"
+    AppScreenTab.Music -> "Music"
+    AppScreenTab.LiveTv -> "Live TV"
+    else -> tab.name
+}
+
+/** The More sheet: every enabled section, with a pin toggle. Turned-off sections are not listed. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NavMoreSheet(
+    enabledTabs: List<AppScreenTab>,
+    pinnedTabs: List<AppScreenTab>,
+    pinnedCurio: Boolean,
+    onTabSelected: (AppScreenTab) -> Unit,
+    onTogglePin: (AppScreenTab) -> Unit,
+    onToggleCurioPin: () -> Unit,
+    onDismiss: () -> Unit,
+    onCurioClick: (() -> Unit)? = null,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                text = stringResource(Res.string.nav_more_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            enabledTabs.forEach { tab ->
+                val pinned = tab in pinnedTabs
+                NuvioBottomSheetActionRow(
+                    title = navTabLabel(tab),
+                    onClick = {
+                        onTabSelected(tab)
+                        onDismiss()
+                    },
+                    selected = pinned,
+                    trailingContent = {
+                        Text(
+                            text = stringResource(if (pinned) Res.string.nav_more_unpin else Res.string.nav_more_pin),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.nuvio.colors.accent,
+                            modifier = Modifier.clickable { onTogglePin(tab) }.padding(start = 12.dp),
+                        )
+                    },
+                )
+            }
+            if (onCurioClick != null) {
+                NuvioBottomSheetActionRow(
+                    title = stringResource(Res.string.settings_curio_title),
+                    onClick = {
+                        onCurioClick()
+                        onDismiss()
+                    },
+                    selected = pinnedCurio,
+                    trailingContent = {
+                        Text(
+                            text = stringResource(if (pinnedCurio) Res.string.nav_more_unpin else Res.string.nav_more_pin),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.nuvio.colors.accent,
+                            modifier = Modifier.clickable { onToggleCurioPin() }.padding(start = 12.dp),
+                        )
+                    },
+                )
+            }
+            Text(
+                text = stringResource(Res.string.nav_more_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.nuvio.colors.textMuted,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun MainClassicNavigationBar(
     highlightedTab: AppScreenTab,
@@ -377,10 +540,16 @@ internal fun MainClassicNavigationBar(
     onProfileSelected: (NuvioProfile) -> Unit,
     onAddProfileRequested: () -> Unit,
     modifier: Modifier = Modifier,
+    onCurioClick: (() -> Unit)? = null,
 ) {
-    val sections = rememberSectionVisibility()
+    val enabledTabs = rememberNavEnabledTabs(showLiveTv)
+    val pinned by ThemeSettingsRepository.navPinnedTabs.collectAsStateWithLifecycle()
+    val pinnedCurio by ThemeSettingsRepository.navPinnedCurio.collectAsStateWithLifecycle()
+    val barTabs = pinned.filter { it in enabledTabs }
+    val overflowTabs = enabledTabs.filter { it !in barTabs }
+    var moreOpen by remember { mutableStateOf(false) }
     NuvioClassicNavigationBar(modifier) {
-        NavItem(
+        if (AppScreenTab.Home in barTabs) NavItem(
             selected = highlightedTab == AppScreenTab.Home,
             onClick = { onTabSelected(AppScreenTab.Home) },
             icon = Icons.Filled.Home,
@@ -392,13 +561,13 @@ internal fun MainClassicNavigationBar(
             icon = Res.drawable.sidebar_search,
             contentDescription = stringResource(Res.string.compose_nav_search),
         )
-        NavItem(
+        if (AppScreenTab.Library in barTabs) NavItem(
             selected = highlightedTab == AppScreenTab.Library,
             onClick = { onTabSelected(AppScreenTab.Library) },
             icon = Res.drawable.sidebar_library,
             contentDescription = stringResource(Res.string.compose_nav_library),
         )
-        if (com.nuvio.app.features.youtube.YouTubeHost.available && sections.youtube) {
+        if (AppScreenTab.YouTube in barTabs) {
             NavItem(
                 selected = highlightedTab == AppScreenTab.YouTube,
                 onClick = { onTabSelected(AppScreenTab.YouTube) },
@@ -406,7 +575,7 @@ internal fun MainClassicNavigationBar(
                 contentDescription = "OneTube",
             )
         }
-        if (com.nuvio.app.features.music.MusicHost.available && sections.music) {
+        if (AppScreenTab.Music in barTabs) {
             NavItem(
                 selected = highlightedTab == AppScreenTab.Music,
                 onClick = { onTabSelected(AppScreenTab.Music) },
@@ -414,7 +583,7 @@ internal fun MainClassicNavigationBar(
                 contentDescription = "Music",
             )
         }
-        if (showLiveTv && sections.liveTv) {
+        if (AppScreenTab.LiveTv in barTabs) {
             NavItem(
                 selected = highlightedTab == AppScreenTab.LiveTv,
                 onClick = { onTabSelected(AppScreenTab.LiveTv) },
@@ -422,6 +591,18 @@ internal fun MainClassicNavigationBar(
                 contentDescription = "Live TV",
             )
         }
+        if (pinnedCurio && onCurioClick != null) NavItem(
+            selected = false,
+            onClick = onCurioClick,
+            icon = Icons.Rounded.AutoAwesome,
+            contentDescription = stringResource(Res.string.settings_curio_title),
+        )
+        if (overflowTabs.isNotEmpty() || onCurioClick != null) NavItem(
+            selected = highlightedTab in overflowTabs,
+            onClick = { moreOpen = true },
+            icon = Icons.Filled.MoreHoriz,
+            contentDescription = stringResource(Res.string.compose_nav_more),
+        )
         NavItem(
             selected = highlightedTab == AppScreenTab.Settings,
             onClick = { onTabSelected(AppScreenTab.Settings) },
@@ -434,6 +615,18 @@ internal fun MainClassicNavigationBar(
             )
         }
     }
+    if (moreOpen) {
+        NavMoreSheet(
+            enabledTabs = enabledTabs,
+            pinnedTabs = pinned,
+            pinnedCurio = pinnedCurio,
+            onTabSelected = onTabSelected,
+            onTogglePin = { tab -> ThemeSettingsRepository.setNavPins(togglePinnedTab(ThemeSettingsRepository.navPins(), tab)) },
+            onToggleCurioPin = { ThemeSettingsRepository.setNavPins(togglePinnedCurio(ThemeSettingsRepository.navPins())) },
+            onDismiss = { moreOpen = false },
+            onCurioClick = onCurioClick,
+        )
+    }
 }
 
 @Composable
@@ -445,6 +638,8 @@ internal fun BoxScope.SettingsRouteNavigationBar(
     onProfileSelected: (NuvioProfile) -> Unit,
     onAddProfileRequested: () -> Unit,
     onBottomOverlayChanged: (Dp) -> Unit,
+    onCurioClick: (() -> Unit)? = null,
+    highlightedTab: AppScreenTab = AppScreenTab.Settings,
 ) {
     val style by remember { ThemeSettingsRepository.navBarStyle }.collectAsStateWithLifecycle()
     val glowEnabled by ThemeSettingsRepository.navBarGlowEnabled.collectAsStateWithLifecycle()
@@ -460,7 +655,23 @@ internal fun BoxScope.SettingsRouteNavigationBar(
         null
     }
     val density = LocalDensity.current
-    val highlightedTab = AppScreenTab.Settings
+    // The floating bar's More opens the same sheet as on the tabs (pins, sections, Curio). The classic bar has its own.
+    var moreOpen by remember { mutableStateOf(false) }
+    if (moreOpen) {
+        val enabledTabs = rememberNavEnabledTabs(showLiveTv)
+        val pinnedTabs by ThemeSettingsRepository.navPinnedTabs.collectAsStateWithLifecycle()
+        val pinnedCurio by ThemeSettingsRepository.navPinnedCurio.collectAsStateWithLifecycle()
+        NavMoreSheet(
+            enabledTabs = enabledTabs,
+            pinnedTabs = pinnedTabs,
+            pinnedCurio = pinnedCurio,
+            onTabSelected = onTabSelected,
+            onTogglePin = { tab -> ThemeSettingsRepository.setNavPins(togglePinnedTab(ThemeSettingsRepository.navPins(), tab)) },
+            onToggleCurioPin = { ThemeSettingsRepository.setNavPins(togglePinnedCurio(ThemeSettingsRepository.navPins())) },
+            onDismiss = { moreOpen = false },
+            onCurioClick = onCurioClick,
+        )
+    }
 
     when {
         style == NavBarStyle.CLASSIC && isTabletLayout -> {
@@ -481,6 +692,7 @@ internal fun BoxScope.SettingsRouteNavigationBar(
                 },
             ) {
                 MainClassicNavigationBar(
+                    onCurioClick = onCurioClick,
                     highlightedTab = highlightedTab,
                     showLiveTv = showLiveTv,
                     onTabSelected = onTabSelected,
@@ -501,6 +713,8 @@ internal fun BoxScope.SettingsRouteNavigationBar(
                     onAddProfileRequested = onAddProfileRequested,
                     backdrop = backdrop,
                     defaultIconColorOverride = defaultIconColorOverride,
+                    onMoreClick = { moreOpen = true },
+                    onCurioClick = onCurioClick,
                 ),
                 modifier = Modifier.align(if (onTop) Alignment.TopCenter else Alignment.BottomCenter),
                 scrollState = if (style == NavBarStyle.COMPACT) {

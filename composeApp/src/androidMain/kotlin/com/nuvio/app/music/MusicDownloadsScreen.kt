@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.WifiOff
+import com.nuvio.app.features.settings.DownloadLocationPicker
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -104,6 +105,8 @@ internal fun MusicDownloadsScreen(
     var exportPhase by remember { mutableStateOf<String?>(null) }
     var exportIndeterminate by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
+    // A download that is waiting for its folder to be picked.
+    var pendingFolderStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     val scope = rememberCoroutineScope()
     val completed = downloads.completed
     val active = downloads.active
@@ -123,6 +126,17 @@ internal fun MusicDownloadsScreen(
     }
 
     BackHandler(onBack = onClose)
+
+    pendingFolderStart?.let { start ->
+        DownloadLocationPicker(
+            onLocationSelected = {
+                MusicSettings.setExportTreeUri(it)
+                pendingFolderStart = null
+                start()
+            },
+            onDismiss = { pendingFolderStart = null },
+        )
+    }
 
     Box(
         Modifier
@@ -309,6 +323,7 @@ internal fun MusicDownloadsScreen(
                                     null
                                 } else {
                                     { format ->
+                                        val start: () -> Unit = {
                                         exporting = exporting + item.videoId
                                         exportProgress = 0f
                                         exportPhase = null
@@ -334,6 +349,13 @@ internal fun MusicDownloadsScreen(
                                                 MusicExportResult.Failed ->
                                                     "\"${item.song.title}\" failed. ${MusicExporter.ExportAttempt.lastReason.orEmpty()}"
                                             }
+                                        }
+                                        }
+                                        // No download starts until a folder is picked: the picker opens first, then the download starts.
+                                        if (MusicSettings.exportTreeUri.value == null) {
+                                            pendingFolderStart = start
+                                        } else {
+                                            start()
                                         }
                                     }
                                 },

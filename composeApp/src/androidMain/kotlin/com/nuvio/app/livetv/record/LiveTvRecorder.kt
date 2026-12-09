@@ -212,10 +212,14 @@ class LiveTvRecorder(
         val id = "rec" + now
         val storage = currentStorage()
         if (storage.id != settings.recordingStorage) {
-            LiveTvNotice.show("The drive for recordings isn't plugged in, so \"$title\" is saved to this device")
+            LiveTvNotice.show(
+                if (settings.recordingStorage == RecordingStorage.SMB_ID) "The network share isn't set up, so \"$title\" is saved to this device"
+                else "The drive for recordings isn't plugged in, so \"$title\" is saved to this device"
+            )
         }
         val dir = File(storage.dir, id).apply { mkdirs() }
-        val smb = if (settings.recordingSmbEnabled) SmbSettings.load(context) else null
+        // Kept on the network share when that is the place for recordings (as the TV app), or when the share mirror is on.
+        val smb = if (storage.isSmb || settings.recordingSmbEnabled) SmbSettings.load(context) else null
         if (settings.recordingSmbEnabled && smb == null) {
             LiveTvNotice.show(runBlocking { getString(Res.string.live_tv_ui_smb_no_share, title) })
         }
@@ -265,14 +269,53 @@ class LiveTvRecorder(
         jobs[id] = scope.launch {
             // Accounts with one connection can refuse a new one while the old is still closing.
             if (startDelayMs > 0) delay(startDelayMs)
+            // An add-on channel has no link until one is asked for, as the player asks: get it from the add-on now.
+            val resolved = if (url.isBlank() && channel.addon != null) addonStreamFor(channel) else null
+            if (url.isBlank() && resolved == null) {
+                val failedRec = rec.copy(
+                    status = RecordingStatus.FAILED,
+                    endedAtMs = System.currentTimeMillis(),
+                    problem = "The add-on gave no stream for this channel",
+                )
+                save(failedRec); update(failedRec)
+                jobs.remove(id); stopRequested.remove(id); stopServiceIfIdle()
+                runCatching { onFinished(failedRec) }
+                return@launch
+            }
             try {
-                record(rec, url, channel.headers, finite, fallbacks, onFinished, channel.sourceId, resumeFrom, expectedSec)
+                record(rec, resolved?.first ?: url, resolved?.second ?: channel.headers, finite, fallbacks, onFinished, channel.sourceId, resumeFrom, expectedSec)
             } finally {
                 catchupSources.remove(id)
             }
         }
         com.nuvio.app.livetv.model.LiveTvLoadReport.add("Recording \"$title\" on ${channel.name} until ${java.util.Date(stopAtMs)}")
         return rec
+    }
+
+    /**
+     * The link and headers for an add-on channel, from the add-on's stream list (the same request the player makes when
+     * it opens the channel). Null when the add-on gives no playable link.
+     */
+    private suspend fun addonStreamFor(channel: LiveChannel): Pair<String, Map<String, String>>? {
+        val addon = channel.addon ?: return null
+        return runCatching {
+            val manifestId = com.nuvio.app.features.addons.AddonRepository.uiState.value.addons
+                .firstOrNull { it.manifestUrl == addon.manifestUrl }?.manifest?.id.orEmpty()
+            val streamUrl = com.nuvio.app.features.addons.buildAddonResourceUrl(
+                manifestUrl = addon.manifestUrl,
+                resource = "stream",
+                type = addon.channelType,
+                id = addon.channelId,
+            )
+            val payload = com.nuvio.app.features.addons.fetchAddonResponseText(streamUrl, forceRefresh = true)
+            val stream = com.nuvio.app.features.streams.StreamParser.parse(
+                payload = payload,
+                addonName = addon.addonName,
+                addonId = manifestId,
+                addonLogo = addon.addonLogo,
+            ).firstOrNull { it.playableDirectUrl?.startsWith("http", ignoreCase = true) == true } ?: return@runCatching null
+            stream.playableDirectUrl!! to stream.behaviorHints.proxyHeaders?.request.orEmpty()
+        }.getOrNull()
     }
 
     /** Stops a recording now (what's recorded is kept). */
@@ -402,12 +445,13 @@ class LiveTvRecorder(
         rec?.let { r ->
             scope.launch {
                 smbMirrors.remove(id)?.stop()
+                Log.i(TAG, "Deleting recording $id: smb=${r.smb}, shareDir=${r.shareDir}")
                 if (r.smb) {
                     SmbSettings.load(context)?.let { config ->
-                        runCatching {
-                            if (!SmbClient.deleteRecursively(config, r.shareDir)) {
-                                Log.w(TAG, "SMB folder for recording $id could not be removed")
-                            }
+                        val removed = runCatching { SmbClient.deleteRecursively(config, r.shareDir) }.getOrDefault(false)
+                        if (!removed) {
+                            Log.w(TAG, "SMB folder for recording $id could not be removed")
+                            LiveTvNotice.show("\"${r.title}\" is deleted here, but its copy on the network share could not be removed. Delete it from the share.")
                         }
                     }
                 }

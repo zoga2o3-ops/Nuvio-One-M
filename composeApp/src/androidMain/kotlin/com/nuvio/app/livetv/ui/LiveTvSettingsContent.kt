@@ -279,7 +279,7 @@ fun LiveTvSettingsContent() {
             ChoiceRow(
                 stringResource(Res.string.live_tv_ui_save_recordings_to),
                 storage.firstOrNull { it.id == settings.recordingStorage }?.label ?: stringResource(Res.string.live_tv_ui_this_device),
-                storage.map { "${it.label}  (${com.nuvio.app.livetv.record.RecordingStorage.sizeLabel(it.freeBytes)} free)" to it.id },
+                storage.map { (if (it.isSmb) it.label else "${it.label}  (${com.nuvio.app.livetv.record.RecordingStorage.sizeLabel(it.freeBytes)} free)") to it.id },
             ) { v -> change { it.copy(recordingStorage = v) } }
             SwitchRow(
                 stringResource(Res.string.live_tv_ui_save_recordings_to_smb),

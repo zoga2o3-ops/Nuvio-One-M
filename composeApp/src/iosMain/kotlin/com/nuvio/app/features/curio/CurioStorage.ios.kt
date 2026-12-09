@@ -6,6 +6,7 @@ import platform.Foundation.NSUserDefaults
 actual object CurioStorage {
     private const val stateKey = "state"
     private const val legacyDismissedKey = "dismissed"
+    private const val moodListsKey = "curio_mood_lists"
 
     actual fun load(profileId: Int): String? {
         val defaults = NSUserDefaults.standardUserDefaults
@@ -19,5 +20,11 @@ actual object CurioStorage {
             payload,
             forKey = ProfileScopedKey.of(stateKey, profileId),
         )
+    }
+
+    actual fun loadMoodLists(): String? = NSUserDefaults.standardUserDefaults.stringForKey(moodListsKey)
+
+    actual fun saveMoodLists(payload: String) {
+        NSUserDefaults.standardUserDefaults.setObject(payload, forKey = moodListsKey)
     }
 }

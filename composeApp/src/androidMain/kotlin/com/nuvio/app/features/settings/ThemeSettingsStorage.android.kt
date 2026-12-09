@@ -38,6 +38,7 @@ actual object ThemeSettingsStorage {
     private const val musicTabEnabledKey = "music_tab_enabled"
     private const val youtubeTabEnabledKey = "youtube_tab_enabled"
     private const val liveTvTabEnabledKey = "live_tv_tab_enabled"
+    private const val navPinnedTabsKey = "nav_pinned_tabs"
     private val profileScopedSyncKeys = listOf(
         selectedThemeKey,
         customThemeColorsKey,
@@ -254,6 +255,16 @@ actual object ThemeSettingsStorage {
         preferences
             ?.edit()
             ?.putBoolean(ProfileScopedKey.of(musicTabEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadNavPinnedTabs(): String? =
+        preferences?.getString(ProfileScopedKey.of(navPinnedTabsKey), null)
+
+    actual fun saveNavPinnedTabs(value: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(navPinnedTabsKey), value)
             ?.apply()
     }
 

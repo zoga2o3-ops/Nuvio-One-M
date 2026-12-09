@@ -44,17 +44,6 @@ enum class MusicEqualizerPreset(
     ROCK("Rock", Res.string.music_equalizer_rock)
 }
 
-/** Where exported tracks are written, relative to shared storage. */
-enum class MusicExportFolder(
-    val folder: String,
-    val label: String,
-) {
-    DOWNLOADS_NUVIO_ONE("Download/Nuvio One", "Downloads/Nuvio One"),
-    DOWNLOADS("Download", "Downloads"),
-    MUSIC("Music", "Music"),
-    MUSIC_NUVIO_ONE("Music/Nuvio One", "Music/Nuvio One"),
-}
-
 /**
  * The Music section's playback preferences. These are deliberately separate from Nuvio's
  * video-player settings: the music player has its own queue, speed and audio effects.
@@ -71,7 +60,7 @@ object MusicSettings {
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_PREFER_ADDON_SOURCES = "prefer_addon_sources"
     private const val KEY_BIT_PERFECT_USB = "bit_perfect_usb"
-    private const val KEY_EXPORT_FOLDER = "export_folder"
+    private const val KEY_EXPORT_TREE_URI = "export_tree_uri"
     private const val KEY_FILTER_EXPLICIT = "filter_explicit"
     private const val KEY_FILTER_EXPLICIT_LYRICS = "filter_explicit_lyrics"
     private const val KEY_EXPORTED = "exported_tracks"
@@ -110,9 +99,12 @@ object MusicSettings {
     private val _bitPerfectUsb = MutableStateFlow(false)
     val bitPerfectUsb: StateFlow<Boolean> = _bitPerfectUsb.asStateFlow()
 
-    /** Folder exported tracks are written to. */
-    private val _exportFolder = MutableStateFlow(MusicExportFolder.DOWNLOADS_NUVIO_ONE)
-    val exportFolder: StateFlow<MusicExportFolder> = _exportFolder.asStateFlow()
+    /**
+     * The folder the user picked for exported tracks (a document tree address). Null until one is picked, and
+     * a download can't start before then.
+     */
+    private val _exportTreeUri = MutableStateFlow<String?>(null)
+    val exportTreeUri: StateFlow<String?> = _exportTreeUri.asStateFlow()
 
     /** One "videoId|extension" entry per track that was exported as a file, e.g. "abc|m4a". */
     private val _exportedTracks = MutableStateFlow<Set<String>>(emptySet())
@@ -154,9 +146,7 @@ object MusicSettings {
         _wifiOnlyDownloads.value = store.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         _preferAddonSources.value = store.getBoolean(KEY_PREFER_ADDON_SOURCES, true)
         _bitPerfectUsb.value = store.getBoolean(KEY_BIT_PERFECT_USB, false)
-        _exportFolder.value = runCatching {
-            MusicExportFolder.valueOf(store.getString(KEY_EXPORT_FOLDER, null).orEmpty())
-        }.getOrDefault(MusicExportFolder.DOWNLOADS_NUVIO_ONE)
+        _exportTreeUri.value = store.getString(KEY_EXPORT_TREE_URI, null)
         _filterExplicit.value = store.getBoolean(KEY_FILTER_EXPLICIT, false)
         _filterExplicitLyrics.value = store.getBoolean(KEY_FILTER_EXPLICIT_LYRICS, false)
         _exportedTracks.value = store.getStringSet(KEY_EXPORTED, emptySet()).orEmpty().toSet()
@@ -222,9 +212,10 @@ object MusicSettings {
         edit { putBoolean(KEY_BIT_PERFECT_USB, value) }
     }
 
-    fun setExportFolder(value: MusicExportFolder) {
-        _exportFolder.value = value
-        edit { putString(KEY_EXPORT_FOLDER, value.name) }
+    /** Sets the folder exported tracks go to. Null clears it, and downloads then wait for a folder to be picked. */
+    fun setExportTreeUri(value: String?) {
+        _exportTreeUri.value = value
+        edit { if (value == null) remove(KEY_EXPORT_TREE_URI) else putString(KEY_EXPORT_TREE_URI, value) }
     }
 
     fun setFilterExplicit(value: Boolean) {

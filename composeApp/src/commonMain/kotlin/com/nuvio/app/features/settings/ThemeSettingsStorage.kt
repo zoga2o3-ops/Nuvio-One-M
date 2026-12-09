@@ -45,6 +45,9 @@ internal expect object ThemeSettingsStorage {
     fun saveYouTubeTabEnabled(enabled: Boolean)
     fun loadLiveTvTabEnabled(): Boolean?
     fun saveLiveTvTabEnabled(enabled: Boolean)
+    /** Comma-separated names of the sections pinned to the phone bar, in order. */
+    fun loadNavPinnedTabs(): String?
+    fun saveNavPinnedTabs(value: String)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }

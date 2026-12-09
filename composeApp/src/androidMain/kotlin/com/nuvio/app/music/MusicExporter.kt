@@ -2,9 +2,11 @@ package com.nuvio.app.music
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.documentfile.provider.DocumentFile
 import androidx.media3.exoplayer.offline.DownloadRequest
 import com.nuvio.app.music.engine.data.model.Song
 import kotlinx.coroutines.CoroutineScope
@@ -422,11 +424,38 @@ internal object MusicExporter {
     }
 
     private fun store(context: Context, fileName: String, mimeType: String, source: InputStream) {
-        ExportAttempt.lastSavedLocation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            storeViaMediaStore(context, fileName, mimeType, source)
-        } else {
-            storeAsPlainFile(context, fileName, source).absolutePath
+        // The folder the user picked in Music settings. Downloads only start once one is picked (see MusicDownloadsScreen).
+        val treeUri = MusicSettings.exportTreeUri.value ?: error("Choose a download folder first")
+        ExportAttempt.lastSavedLocation = storeInChosenFolder(context, treeUri, fileName, mimeType, source)
+            ?: error("The chosen download folder can't be written to. Choose it again.")
+    }
+
+    /**
+     * Writes into the folder the user picked, through the access the app was given when they picked it. Returns null
+     * (having read nothing) when that folder can't be written to any more.
+     */
+    private fun storeInChosenFolder(
+        context: Context,
+        treeUri: String,
+        fileName: String,
+        mimeType: String,
+        source: InputStream,
+    ): String? {
+        val uri = Uri.parse(treeUri)
+        val folder = runCatching {
+            val granted = context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+            if (granted) DocumentFile.fromTreeUri(context, uri)?.takeIf { it.isDirectory && it.canWrite() } else null
+        }.getOrNull() ?: return null
+        val target = folder.createFile(mimeType, fileName) ?: return null
+        try {
+            val output = context.contentResolver.openOutputStream(target.uri, "w")
+                ?: error("Could not open the exported file")
+            output.use { source.copyTo(it) }
+        } catch (error: Exception) {
+            runCatching { target.delete() }
+            throw error
         }
+        return "${folder.name ?: "Chosen folder"}/${target.name ?: fileName}"
     }
 
     internal fun extensionFor(mimeType: String): String = when {
@@ -447,58 +476,4 @@ internal object MusicExporter {
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
-    private fun storeViaMediaStore(
-        context: Context,
-        fileName: String,
-        mimeType: String,
-        source: java.io.InputStream
-    ): String {
-        val resolver = context.contentResolver
-        // The user picks the folder in Music settings; Downloads accepts any subfolder, while the
-        // Audio collection refuses anything outside Music, so each destination uses its own
-        // collection.
-        val selected = MusicSettings.exportFolder.value
-        val folder = selected.folder
-        val isMusicDestination = folder.startsWith(Environment.DIRECTORY_MUSIC)
-        val collection = if (isMusicDestination) {
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        }
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(collection, values)
-            ?: error("Could not create the exported file")
-        try {
-            resolver.openOutputStream(uri)?.use { output -> source.copyTo(output) }
-                ?: error("Could not open the exported file")
-            resolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null
-            )
-        } catch (error: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            throw error
-        }
-        return "$folder/$fileName"
-    }
-
-    @Suppress("DEPRECATION")
-    private fun storeAsPlainFile(context: Context, fileName: String, source: java.io.InputStream): File {
-        val selected = MusicSettings.exportFolder.value
-        val base = selected.folder.substringBefore('/', missingDelimiterValue = "")
-        val leaf = selected.folder.substringAfter('/', missingDelimiterValue = selected.folder)
-        val root = context.getExternalFilesDir(base.ifBlank { null })
-            ?: context.filesDir
-        val dir = File(root, leaf).apply { mkdirs() }
-        return File(dir, fileName).also { file ->
-            file.outputStream().use { output -> source.copyTo(output) }
-        }
-    }
 }

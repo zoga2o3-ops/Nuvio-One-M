@@ -8,6 +8,7 @@ actual object CurioStorage {
     private const val preferencesName = "nuvio_curio"
     private const val stateKey = "state"
     private const val legacyDismissedKey = "dismissed"
+    private const val moodListsKey = "mood_lists"
     private var preferences: SharedPreferences? = null
 
     fun initialize(context: Context) {
@@ -25,5 +26,11 @@ actual object CurioStorage {
         preferences?.edit()
             ?.putString(ProfileScopedKey.of(stateKey, profileId), payload)
             ?.apply()
+    }
+
+    actual fun loadMoodLists(): String? = preferences?.getString(moodListsKey, null)
+
+    actual fun saveMoodLists(payload: String) {
+        preferences?.edit()?.putString(moodListsKey, payload)?.apply()
     }
 }

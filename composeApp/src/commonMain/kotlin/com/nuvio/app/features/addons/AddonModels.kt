@@ -45,6 +45,13 @@ data class AddonCatalog(
     val id: String,
     val name: String,
     val extra: List<AddonExtraProperty> = emptyList(),
+    /**
+     * Genres an older add-on lists as "genres" next to "extraSupported" (no "extra" genre option). Only the Live TV
+     * reading uses it, as the TV app does.
+     */
+    val legacyGenres: List<String> = emptyList(),
+    /** The older "extraSupported" names (for example "limit", "date"), which TV also reads for Live TV. */
+    val legacyExtra: List<String> = emptyList(),
 )
 
 data class AddonExtraProperty(

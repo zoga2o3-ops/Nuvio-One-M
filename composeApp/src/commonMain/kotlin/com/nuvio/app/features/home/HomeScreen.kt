@@ -118,7 +118,7 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Curio rows on the home screen are hidden on mobile until the feature is ready. Set to true to show them again. */
-private const val CURIO_HOME_ROWS_VISIBLE = false
+private const val CURIO_HOME_ROWS_VISIBLE = true
 
 @Composable
 fun HomeScreen(

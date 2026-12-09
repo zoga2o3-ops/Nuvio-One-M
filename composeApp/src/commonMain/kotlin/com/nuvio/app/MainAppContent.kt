@@ -88,6 +88,7 @@ import com.nuvio.app.core.ui.isLiquidGlassNativeTabBarSupported
 import com.nuvio.app.core.ui.localizedContinueWatchingSubtitle
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.platformExitApp
+import com.nuvio.app.features.curio.CurioSettingsScreen
 import com.nuvio.app.features.addons.AddAddonResult
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
@@ -1674,11 +1675,13 @@ internal fun MainAppContent(
             modifier = Modifier.fillMaxSize(),
         ) {
             val nativeTabBarOwnsChrome = useNativeNavigation && useNativeTabBar
-            val settingsRouteBarVisible = currentRoute is SettingsDestinationRoute && !nativeTabBarOwnsChrome
+            // Curio is not a tab, but it shares the settings pages' bar so the phone navigation pill stays visible.
+            val settingsRouteBarVisible = (currentRoute is SettingsDestinationRoute || currentRoute is CurioRoute) &&
+                !nativeTabBarOwnsChrome
             val settingsRouteBarBackdrop = rememberNuvioBackdrop()
             var settingsRouteBarOverlay by remember { mutableStateOf(0.dp) }
             val settingsRouteBottomOverlay = when {
-                currentRoute !is SettingsDestinationRoute -> 0.dp
+                currentRoute !is SettingsDestinationRoute && currentRoute !is CurioRoute -> 0.dp
                 nativeTabBarOwnsChrome -> 49.dp
                 else -> settingsRouteBarOverlay
             }
@@ -2052,7 +2055,37 @@ internal fun MainAppContent(
                     )
                 }
                 entry<CurioRoute> { route ->
-                    CurioDestination(route = route, navController = navController)
+                    CurioDestination(
+                        route = route,
+                        navController = navController,
+                        // Play goes straight to choosing a source for a film; a series needs an episode first, so it opens its page.
+                        onPlaySources = { item ->
+                            launchPlaybackWithDownloadPreference(
+                                type = item.type,
+                                videoId = item.id,
+                                parentMetaId = item.id,
+                                parentMetaType = item.type,
+                                title = item.name,
+                                logo = item.logo,
+                                poster = item.poster,
+                                background = item.banner,
+                                seasonNumber = null,
+                                episodeNumber = null,
+                                episodeTitle = null,
+                                episodeThumbnail = null,
+                                pauseDescription = null,
+                                resumePositionMs = null,
+                                resumeProgressFraction = null,
+                                manualSelection = true,
+                                startFromBeginning = true,
+                            )
+                        },
+                    )
+                }
+                entry<CurioSettingsRoute> { route ->
+                    SettingsDestination(route, navController) { onBack ->
+                        CurioSettingsScreen(onBack = onBack)
+                    }
                 }
                 entry<AddonsSettingsRoute> { route ->
                     SettingsDestination(route, navController) { onBack ->
@@ -2151,6 +2184,8 @@ internal fun MainAppContent(
                         onProfileSelected = onNavigationProfileSelected,
                         onAddProfileRequested = onSwitchProfile,
                         onBottomOverlayChanged = { settingsRouteBarOverlay = it },
+                        onCurioClick = { navController.navigate(CurioRoute()) },
+                        highlightedTab = if (currentRoute is CurioRoute) AppScreenTab.Home else AppScreenTab.Settings,
                     )
                 }
             }

@@ -226,35 +226,85 @@ internal object SmbClient {
         }
     }
 
+    /**
+     * Whether the folder is on the share: asked for directly, and else looked for in its parent's list (a share can
+     * answer one and not the other). The same address the uploads use ([file]), so the folder found is the one written.
+     */
+    private fun folderVisible(config: SmbConfig, clean: String, root: SmbFile): Boolean {
+        if (runCatching { root.exists() }.getOrDefault(false)) return true
+        val leaf = clean.substringAfterLast('/')
+        val parent = clean.substringBeforeLast('/', "")
+        return listDirs(config, parent).any { it.name.trimEnd('/') == leaf }
+    }
+
+    /**
+     * Removes a folder (and everything in it) from the share. Returns false when it could not be removed. A folder
+     * that is not on the share is counted as removed (there is nothing to delete), but only after it has been looked
+     * for a few times, since a share can be slow to show a folder it has just been given.
+     */
     fun deleteRecursively(config: SmbConfig, relative: String): Boolean {
         val clean = relative.trim('/')
         if (clean.isEmpty()) return false
-        repeat(2) { attempt ->
+        repeat(3) { attempt ->
             val ok = runCatching {
-                val root = SmbFile(config.baseUrl + clean.split('/').joinToString("/") { SmbConfig.encode(it) } + "/", context(config))
-                if (!root.exists()) {
-                    if (attempt == 0) error("SMB path not visible yet")
+                val root = file(config, clean)
+                if (!folderVisible(config, clean, root)) {
+                    if (attempt < 2) error("SMB path not visible yet")
+                    Log.i(TAG, "SMB folder $clean is not on the share; nothing to delete")
                     return true
                 }
-                fun delete(resource: SmbFile): Boolean {
+                Log.i(TAG, "SMB delete of $clean, attempt ${attempt + 1}: path ${root.path}")
+                // Each piece is addressed by its full path from the share, as uploads are. The child objects that
+                // listFiles() returns lost the folder part on this share, so the delete looked in the share's root.
+                fun delete(path: String): Boolean {
+                    val target = file(config, path)
                     var success = true
-                    if (runCatching { resource.isDirectory }.getOrDefault(false)) {
-                        runCatching { resource.listFiles() }.getOrDefault(emptyArray())
-                            .forEach { child -> if (!delete(child)) success = false }
+                    val leaf = path.substringAfterLast('/')
+                    if (runCatching { target.isDirectory }.getOrDefault(false)) {
+                        runCatching { target.list() }.getOrDefault(emptyArray())
+                            .forEach { raw ->
+                                // The share returns each child with this folder's name in front of it ("<folder>info.json"),
+                                // so the child is addressed by its own name, or the delete looks for a file that is not there.
+                                val trimmed = raw.trimEnd('/')
+                                val name = if (leaf.isNotEmpty() && trimmed.length > leaf.length && trimmed.startsWith(leaf)) {
+                                    trimmed.substring(leaf.length)
+                                } else {
+                                    trimmed
+                                }
+                                if (!delete("$path/$name")) success = false
+                            }
                     }
-                    if (!runCatching { resource.delete(); true }.getOrDefault(false)) {
-                        Log.w(TAG, "Could not delete SMB file $resource")
-                        success = false
+                    // A file still held open on the server can refuse the first delete; it is tried once more after a moment.
+                    val removed = runCatching { target.delete(); true }.recoverCatching { first ->
+                        // Counts as deleted only when the path is really gone; a "cannot find" while it still exists is a failure.
+                        if (first.message?.contains("cannot find", ignoreCase = true) == true &&
+                            !runCatching { target.exists() }.getOrDefault(true)
+                        ) {
+                            Log.i(TAG, "SMB path $path is gone from the share")
+                            return@recoverCatching true
+                        }
+                        Log.w(TAG, "SMB delete of $path failed (${first.message}); trying again")
+                        Thread.sleep(500L)
+                        target.delete()
+                        true
+                    }.getOrElse { failure ->
+                        Log.w(TAG, "Could not delete SMB file $path: ${failure.javaClass.simpleName} ${failure.message}", failure)
+                        false
                     }
+                    if (!removed) success = false
                     return success
                 }
-                delete(root)
+                val deleted = delete(clean)
+                // A delete that reports success while the folder is still on the share is a failure, not a success.
+                val stillThere = runCatching { file(config, clean).exists() }.getOrDefault(false)
+                Log.i(TAG, "SMB delete of $clean finished: deleted=$deleted, still on share=$stillThere")
+                if (stillThere) false else deleted
             }.getOrElse { failure ->
                 Log.w(TAG, "SMB delete of $relative failed: ${failure.message}", failure)
                 false
             }
             if (ok) return true
-            if (attempt == 0) runCatching { Thread.sleep(500L) }
+            if (attempt < 2) runCatching { Thread.sleep(500L) }
         }
         return false
     }

@@ -295,11 +295,11 @@ object MusicPlayer {
     /**
      * Drops explicitly-labelled songs when the listener asked to keep them out.
      *
-     * [Song.isExplicit] is null when the catalogue did not say, and an unknown track is treated as
-     * explicit: for a household relying on this, playing something unvetted is the worse mistake.
+     * Only a song marked explicit is dropped. [Song.isExplicit] is null when the catalogue did not
+     * say, and those songs stay: dropping every unknown song emptied the queue, as TV never does.
      */
     internal fun filterExplicit(songs: List<Song>): List<Song> =
-        if (!MusicSettings.filterExplicit.value) songs else songs.filter { it.isExplicit == false }
+        keepForExplicitFilter(songs, MusicSettings.filterExplicit.value)
 
     fun toggle() {
         if (player == null) appContext?.let { init(it) }
@@ -1219,3 +1219,7 @@ object MusicPlayer {
         lastListenTickMs = 0L
     }
 }
+
+/** The songs the explicit filter lets through: all of them when it is off, otherwise every song not marked explicit. */
+internal fun keepForExplicitFilter(songs: List<Song>, filterOn: Boolean): List<Song> =
+    if (!filterOn) songs else songs.filter { it.isExplicit != true }
