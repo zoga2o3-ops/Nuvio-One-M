@@ -209,19 +209,27 @@ internal object SmbClient {
         runCatching { file(config, folder).getDiskFreeSpace() }.getOrDefault(0L)
     }
 
-    fun upload(config: SmbConfig, local: File, relative: String) {
+    fun upload(config: SmbConfig, local: File, relative: String, length: Long = local.length()) {
         val target = file(config, relative)
         target.parent?.takeIf { it.isNotBlank() }?.let { parent ->
             runCatching { SmbFile(parent, context(config)).mkdirs() }
         }
-        local.inputStream().use { input ->
-            target.openOutputStream().use { output ->
-                val buffer = ByteArray(256 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    output.write(buffer, 0, read)
-                }
+        if (relative.endsWith(".part", true)) {
+            // The joined file being written: the share's copy is appended to, never truncated,
+            // and a failed attempt resumes from the bytes that actually got there.
+            val existing = if (target.exists()) target.length() else null
+            RecordingUpload.copy(local, length, existing) { append -> target.openOutputStream(append) }
+        } else {
+            // Everything else is published whole under a staging name first, so a reader (this
+            // app's own remote scan included) never sees an empty or half-written file — above
+            // all info.json, whose absence makes a recording folder invisible.
+            val staging = file(config, "$relative.upload.tmp")
+            RecordingUpload.copy(local, length, null) { staging.openOutputStream() }
+            try {
+                staging.renameTo(target, true)
+            } catch (renameFailure: Exception) {
+                runCatching { target.delete() }
+                staging.renameTo(target)
             }
         }
     }
@@ -415,8 +423,19 @@ internal class SmbMirror(
 
     fun stop() {
         running = false
-        runCatching { thread?.join(5_000L) }
-        thread = null
+        val t = thread
+        runCatching { t?.join(5_000L) }
+        if (t?.isAlive != true) thread = null
+    }
+
+    /** Stops the mirror thread and waits (up to [timeoutMs]) for it to actually exit; false if it is still going. */
+    fun stopAndWait(timeoutMs: Long): Boolean {
+        running = false
+        val t = thread
+        runCatching { t?.join(timeoutMs) }
+        val alive = t?.isAlive == true
+        if (!alive) thread = null
+        return !alive
     }
 
     /** Uploads the last files, then removes media from the local staging folder. */
@@ -425,31 +444,45 @@ internal class SmbMirror(
         return sync(final = true)
     }
 
+    @Synchronized
     private fun sync(final: Boolean): Boolean {
         if (!localDir.isDirectory) return false
         val files = localDir.walkTopDown().filter { it.isFile }
-            .filter { !it.name.endsWith(".tmp", true) && !it.name.endsWith(".part", true) }
-            .sortedBy { if (it.name == "info.json") 1 else 0 }
+            // The joined ".part" file is mirrored incrementally (append-only, see upload) so
+            // it survives the app closing; temporary files never are. Media goes first, then
+            // the join index, then the playlists, and info.json last: a folder only becomes
+            // visible to a scan once its metadata is there complete.
+            .filter { !it.name.endsWith(".tmp", true) }
+            .sortedBy { file ->
+                when {
+                    file.name == "info.json" -> 3
+                    file.name.endsWith(".m3u8", true) -> 2
+                    file.name.endsWith(".idx", true) -> 1
+                    else -> 0
+                }
+            }
             .toList()
         if (files.isEmpty()) return true
         var ok = true
         for (file in files) {
+            // Stopped (delete/finish): a background pass must not upload anything more.
+            if (!final && !running) return false
             val relative = file.relativeTo(localDir).invariantSeparatorsPath
             if (relative.isBlank() || relative.contains("..")) continue
             // The join deletes a piece as soon as it has been folded into the one file, so a file
             // listed a moment ago may be gone. That is not a failure: it is already on the share.
-            if (!file.isFile) continue
+            if (!file.isFile && !final) continue
             val stamp = file.length() to file.lastModified()
             val same = uploaded[relative] == stamp
-            if (!same || final) {
+            if (!same) {
                 try {
-                    SmbClient.upload(config, file, remoteDir + relative)
+                    SmbClient.upload(config, file, remoteDir + relative, stamp.first)
                     uploaded[relative] = stamp
                     uploadedBytes = uploaded.values.sumOf { it.first }
                     lastProblem = null
                     onUploaded(uploadedBytes)
                 } catch (failure: Exception) {
-                    if (!file.isFile) continue
+                    if (!file.isFile && !final) continue
                     ok = false
                     lastProblem = failure.message ?: failure.javaClass.simpleName
                     onProblem(lastProblem.orEmpty())
@@ -457,14 +490,22 @@ internal class SmbMirror(
                 }
             }
         }
-        if (final) {
+        if (ok && final) {
+            // The join replaced some pieces with one file and the mirror only ever uploads, so
+            // the pieces it folded in are still on the share. Prune them (and any ".part" twin
+            // the finished file was renamed away from) while the local join index is still
+            // here to say exactly which pieces went in.
+            pruneRemote()
+            val here = files.map { it.relativeTo(localDir).invariantSeparatorsPath }.toSet()
+            uploaded.keys.filter { it.endsWith(".part", true) && it !in here }.forEach { gone ->
+                runCatching { SmbClient.file(config, remoteDir + gone).delete() }
+                uploaded.remove(gone)
+            }
             // Metadata and playlists stay local: the server needs them and they are tiny.
+            // Only once everything is on the share — deleting the local media after a failed
+            // upload would leave the recording nowhere at all.
             files.filter { !it.name.equals("info.json", true) && !it.name.endsWith(".m3u8", true) }
                 .forEach { runCatching { it.delete() } }
-            // The join replaced some pieces with one file and the mirror only ever uploads, so
-            // the pieces it folded in are still on the share. Done whatever went wrong above:
-            // the share should not keep segments next to the file that replaced them.
-            pruneRemote()
         }
         return ok
     }

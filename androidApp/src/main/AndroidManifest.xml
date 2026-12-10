@@ -246,7 +246,8 @@
         <service
             android:name="com.nuvio.app.livetv.record.LiveTvRecordingService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -52,7 +52,12 @@ class LiveTvRecorder(
     val appContext: Context get() = context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
+    private val sessions = RecordingSessions()
     private val stopRequested = ConcurrentHashMap.newKeySet<String>()
+    /** Ended here because the job didn't stop in time: when the job does end, it just goes quietly. */
+    private val forced = ConcurrentHashMap.newKeySet<String>()
+    /** Deleted by hand: their folder must not be written again when their job ends (save() would recreate it). */
+    private val deletedIds = ConcurrentHashMap.newKeySet<String>()
     private val smbMirrors = ConcurrentHashMap<String, SmbMirror>()
     /** Catch-up downloads going on: recording id -> the provider (playlist) it's from. */
     private val catchupSources = ConcurrentHashMap<String, String>()
@@ -125,7 +130,6 @@ class LiveTvRecorder(
     }
 
     @Volatile private var remoteScanAt = 0L
-    private val remoteIds = HashSet<String>()
 
     /**
      * Recordings made on another device are complete folders on the share. Read every
@@ -138,13 +142,14 @@ class LiveTvRecorder(
         if (!force && now - remoteScanAt < 30_000) return
         remoteScanAt = now
         scope.launch {
-            val scanned = runCatching { readRemoteRecordings(config) }.getOrDefault(emptyList())
-            val local = _recordings.value.filter { it.id !in remoteIds }
-            remoteIds.clear()
-            remoteIds += scanned.map { it.id }
-            val localIds = local.mapTo(HashSet()) { it.id }
-            _recordings.value = (local + scanned.filter { it.id !in localIds })
-                .sortedByDescending { it.startedAtMs }
+            val scanned = runCatching { readRemoteRecordings(config) }.getOrNull() ?: return@launch
+            synchronized(this@LiveTvRecorder) {
+                _recordings.value = RecordingCatalog.merge(
+                    _recordings.value, scanned,
+                    File(context.filesDir, "recordings_remote").absolutePath + File.separator,
+                    sessions.snapshot(),
+                ).filterNot { it.id in deletedIds }
+            }
         }
     }
 
@@ -167,7 +172,10 @@ class LiveTvRecorder(
                         // Only a recording this device is actually making is "recording now". The
                         // share's info.json can be uploaded before the recording is closed off,
                         // which otherwise left it reading as running for ever, on every device.
-                        val settled = RecordingMedia.settledAfterReRead(rec, isRecordingHere = false)
+                        // Settling waits until its scheduled stop has passed (plus a grace for
+                        // the final upload), so a recording in progress elsewhere is never
+                        // stamped here (see RecordingMedia.settledAfterReRead).
+                        val settled = RecordingMedia.settledAfterReRead(rec, isRecordingHere = sessions.get(id) != null)
                             ?: rec
                         settled.copy(id = id, smb = true, dir = localDir, smbDir = remoteDir)
                     }
@@ -249,6 +257,7 @@ class LiveTvRecorder(
             runCatching { onFinished(failed) }
             return failed
         }
+        sessions.start(rec)
         save(rec)
         update(rec)
         // One file per show: the index records where each piece went once they're joined. This
@@ -264,9 +273,9 @@ class LiveTvRecorder(
             smbMirrors[id] = mirror
             mirror.start()
         }
-        LiveTvRecordingService.start(context)
         if (finite) channel.sourceId?.let { catchupSources[id] = it }
-        jobs[id] = scope.launch {
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
             // Accounts with one connection can refuse a new one while the old is still closing.
             if (startDelayMs > 0) delay(startDelayMs)
             // An add-on channel has no link until one is asked for, as the player asks: get it from the add-on now.
@@ -282,12 +291,21 @@ class LiveTvRecorder(
                 runCatching { onFinished(failedRec) }
                 return@launch
             }
-            try {
                 record(rec, resolved?.first ?: url, resolved?.second ?: channel.headers, finite, fallbacks, onFinished, channel.sourceId, resumeFrom, expectedSec)
             } finally {
                 catchupSources.remove(id)
+                // The job ended without finalising (cancelled in its start delay, an error
+                // outside record()'s own handling): end it here rather than leave it marked
+                // recording with nothing making it.
+                if (sessions.get(id)?.isRecording == true && id !in deletedIds) forceFinish(id)
+                sessions.finish(id)
+                jobs.remove(id)
+                stopServiceIfIdle()
             }
         }
+        jobs[id] = job
+        LiveTvRecordingService.start(context)
+        job.start()
         com.nuvio.app.livetv.model.LiveTvLoadReport.add("Recording \"$title\" on ${channel.name} until ${java.util.Date(stopAtMs)}")
         return rec
     }
@@ -318,11 +336,17 @@ class LiveTvRecorder(
         }.getOrNull()
     }
 
+    /** A share-scan entry: its dir is a placeholder with no files here, unlike our own recordings. */
+    private fun isRemotePlaceholder(rec: LiveTvRecording): Boolean =
+        rec.dir.startsWith(File(context.filesDir, "recordings_remote").absolutePath + File.separator)
+
     /** Stops a recording now (what's recorded is kept). */
     fun stop(id: String) {
-        // A remote recording belongs to another device; don't fake-stop it here.
+        // A remote recording belongs to another device; don't fake-stop it here. Ours is identified
+        // by its local folder: a recording made here whose job has ended but whose entry still
+        // says RECORDING is stuck, not remote — stop it here (forceFinish below settles it).
         val remote = _recordings.value.firstOrNull { it.id == id }
-        if (remote != null && remote.smb && remote.isRecording && !jobs.containsKey(id)) {
+        if (remote != null && remote.smb && remote.isRecording && isRemotePlaceholder(remote) && !jobs.containsKey(id)) {
             LiveTvNotice.show("This recording is being made on another device; stop it there")
             return
         }
@@ -339,7 +363,7 @@ class LiveTvRecorder(
     }
 
     private fun forceFinish(id: String) {
-        val latest = _recordings.value.firstOrNull { it.id == id } ?: return
+        val latest = sessions.get(id) ?: _recordings.value.firstOrNull { it.id == id } ?: return
         val dir = File(latest.dir)
         val hasPieces = playlistFileOf(dir).exists()
         if (hasPieces) runCatching { ensureEnded(playlistFileOf(dir)) }
@@ -350,6 +374,8 @@ class LiveTvRecorder(
             sizeBytes = sizeBeforeMirror,
             problem = if (hasPieces) null else "Stopped before anything was recorded"
         )
+        forced += id
+        save(done); update(done)
         joinPieces(done, dir)
         finishJoin(done, dir)
         val mirror = smbMirrors.remove(id)
@@ -433,8 +459,9 @@ class LiveTvRecorder(
 
     /** Deletes a recording (stopping it first if it's still going). */
     fun delete(id: String) {
+        deletedIds += id
         val before = _recordings.value.firstOrNull { it.id == id }
-        if (before != null && before.smb && before.isRecording && !jobs.containsKey(id)) {
+        if (before != null && before.smb && before.isRecording && isRemotePlaceholder(before) && !jobs.containsKey(id)) {
             LiveTvNotice.show("This recording is being made on another device; stop it there first")
             return
         }
@@ -442,9 +469,15 @@ class LiveTvRecorder(
         RecordingResume.clear(context, id)
         val rec = _recordings.value.firstOrNull { it.id == id }
         _recordings.value = _recordings.value.filterNot { it.id == id }
+        sessions.finish(id)
         rec?.let { r ->
+            // Let the mirror thread exit first (it must not upload the folder back after it
+            // is deleted) and the job's finalisation finish, then remove both copies.
+            val mirror = smbMirrors.remove(id)
+            val job = jobs[id]
             scope.launch {
-                smbMirrors.remove(id)?.stop()
+                mirror?.stopAndWait(120_000L)
+                runCatching { job?.join() }
                 Log.i(TAG, "Deleting recording $id: smb=${r.smb}, shareDir=${r.shareDir}")
                 if (r.smb) {
                     SmbSettings.load(context)?.let { config ->
@@ -463,7 +496,7 @@ class LiveTvRecorder(
 
     /** Changes when a running recording stops. */
     fun extend(id: String, stopAtMs: Long) {
-        val rec = _recordings.value.firstOrNull { it.id == id } ?: return
+        val rec = sessions.get(id) ?: _recordings.value.firstOrNull { it.id == id } ?: return
         val r = rec.copy(stopAtMs = stopAtMs)
         save(r); update(r)
     }
@@ -586,7 +619,19 @@ class LiveTvRecorder(
             problem = e.message ?: e.javaClass.simpleName
         } finally {
             run {
-                val latest = _recordings.value.firstOrNull { it.id == rec.id } ?: rec
+                // Already ended by [forceFinish] (and maybe deleted since): nothing more to do.
+                if (forced.remove(rec.id)) {
+                    stopRequested.remove(rec.id)
+                    stopServiceIfIdle()
+                    return@run
+                }
+                if (rec.id in deletedIds) {
+                    smbMirrors.remove(rec.id)?.stop()
+                    stopRequested.remove(rec.id)
+                    stopServiceIfIdle()
+                    return@run
+                }
+                val latest = sessions.get(rec.id) ?: rec
                 val hasPieces = playlistFileOf(dir).exists()
                 if (hasPieces) ensureEnded(playlistFileOf(dir))
                 val sizeBeforeMirror = dirSize(dir)
@@ -602,6 +647,7 @@ class LiveTvRecorder(
                 )
                 // Joined and named before the mirror's last sync, so the share gets the one file
                 // and loses the pieces it replaced.
+                save(done); update(done)
                 joinPieces(done, dir)
                 finishJoin(done, dir)
                 val mirror = smbMirrors.remove(rec.id)
@@ -637,18 +683,18 @@ class LiveTvRecorder(
         }
     }
 
-    private fun currentStop(id: String): Long = _recordings.value.firstOrNull { it.id == id }?.stopAtMs ?: 0L
+    private fun currentStop(id: String): Long = sessions.get(id)?.stopAtMs ?: 0L
 
     /** Shows what's going wrong while it's still recording (Recordings shows it under the title). */
     private fun noteProblem(rec: LiveTvRecording, problem: String?): LiveTvRecording {
-        val latest = _recordings.value.firstOrNull { it.id == rec.id } ?: rec
+        val latest = sessions.get(rec.id) ?: rec
         val r = latest.copy(problem = problem)
         update(r)
         return r
     }
 
     private fun progress(rec: LiveTvRecording, durationSec: Double, size: Long): LiveTvRecording {
-        val latest = _recordings.value.firstOrNull { it.id == rec.id } ?: rec
+        val latest = sessions.get(rec.id) ?: rec
         val r = latest.copy(durationSec = durationSec, sizeBytes = size, problem = if (durationSec > latest.durationSec) null else latest.problem)
         save(r); update(r)
         return r
@@ -785,17 +831,22 @@ class LiveTvRecorder(
     private fun dirSize(dir: File): Long = runCatching { dir.listFiles()?.sumOf { it.length() } ?: 0L }.getOrDefault(0L)
 
     private fun save(rec: LiveTvRecording) {
+        // Never write a deleted recording back to life, nor a still-"recording" copy over
+        // the finished one forceFinish saved.
+        if (rec.id in deletedIds || (rec.isRecording && rec.id in forced)) return
         runCatching {
             val dir = File(rec.dir).apply { mkdirs() }
             val tmp = File(dir, "info.json.tmp")
             tmp.writeText(rec.toJson().toString())
             val f = File(dir, "info.json")
             if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
-        }
+        }.onFailure { Log.w(TAG, "Recording ${rec.id}: its info couldn't be saved", it) }
     }
 
     @Synchronized
     private fun update(rec: LiveTvRecording) {
+        if (rec.id in deletedIds || (rec.isRecording && rec.id in forced)) return
+        sessions.update(rec)
         val list = _recordings.value.filterNot { it.id == rec.id } + rec
         _recordings.value = list.sortedByDescending { it.startedAtMs }
     }
@@ -830,27 +881,47 @@ class LiveTvRecorder(
         folders.distinctBy { it.absolutePath }.flatMap { root -> root.listFiles()?.filter { it.isDirectory }.orEmpty() }.forEach { d ->
             val info = File(d, "info.json")
             val rec = runCatching { LiveTvRecording.fromJson(JSONObject(info.readText()), d.absolutePath) }.getOrNull() ?: return@forEach
+            if (sessions.get(rec.id) != null) return@forEach
             // A folder joined before this version knew about joins: give it its VOD playlist.
             runCatching { JoinIndex.rewritePlaylist(d, rec.durationSec) }
             if (rec.isRecording && !jobs.containsKey(rec.id)) {
-                val playlist = playlistFileOf(d)
-                val fixed = if (playlist.exists()) {
-                    ensureEnded(playlist)
-                    rec.copy(status = RecordingStatus.DONE, endedAtMs = d.lastModified(), sizeBytes = dirSize(d),
-                        problem = "The app closed before it finished, so it stops early")
-                } else rec.copy(status = RecordingStatus.FAILED, problem = "The app closed before anything was recorded")
-                // Persisted before the join: if the join has nothing to do, this is the only
-                // write that stops the folder reading as "recording now" on a later start.
-                save(fixed)
-                // Finish the join that was interrupted, now the recording is over.
-                joinPieces(fixed, d)
-                finishJoin(fixed, d)
-                val settled = _recordings.value.firstOrNull { it.id == fixed.id }
-                out += fixed.copy(joinedFile = settled?.joinedFile ?: fixed.joinedFile)
+                // No session and no job here (checked above): nothing in this process is making
+                // this recording, so a folder still saying RECORDING is stuck — its job ended
+                // without the final write landing (reported from a device: stopped by hand, then
+                // the entry refused Stop as "made on another device"). Settle it now rather than
+                // at its scheduled stop: a stop asked for in this process keeps no app-closed
+                // note; anything else gets the interruption note only when it is actually short.
+                val settledRec = if (rec.id in stopRequested) {
+                    rec.copy(
+                        status = RecordingStatus.DONE,
+                        endedAtMs = rec.endedAtMs ?: System.currentTimeMillis(),
+                        problem = rec.problem
+                    )
+                } else {
+                    RecordingMedia.afterInterruption(rec)
+                }
+                run {
+                    val playlist = playlistFileOf(d)
+                    val fixed = if (playlist.exists()) {
+                        ensureEnded(playlist)
+                        settledRec.copy(endedAtMs = d.lastModified(), sizeBytes = dirSize(d))
+                    } else rec.copy(status = RecordingStatus.FAILED, problem = "The app closed before anything was recorded")
+                    // Persisted before the join: if the join has nothing to do, this is the only
+                    // write that stops the folder reading as "recording now" on a later start.
+                    save(fixed)
+                    // Finish the join that was interrupted, now the recording is over.
+                    joinPieces(fixed, d)
+                    finishJoin(fixed, d)
+                    val current = _recordings.value.firstOrNull { it.id == fixed.id }
+                    out += fixed.copy(joinedFile = current?.joinedFile ?: fixed.joinedFile)
+                }
             } else out += rec
         }
-        val running = _recordings.value.filter { it.isRecording }
-        _recordings.value = (out.filterNot { o -> running.any { it.id == o.id } } + running).sortedByDescending { it.startedAtMs }
+        synchronized(this) {
+            val running = sessions.snapshot()
+            _recordings.value = (out.filterNot { o -> running.any { it.id == o.id } || o.id in deletedIds } +
+                running.filterNot { it.id in deletedIds }).sortedByDescending { it.startedAtMs }
+        }
         refreshRemote()
     }
 
@@ -912,7 +983,7 @@ class LiveTvRecorder(
     }
 
     fun stopServiceIfIdle() {
-        if (jobs.isEmpty() || _recordings.value.none { it.isRecording }) LiveTvRecordingService.stop(context)
+        if (jobs.isEmpty() && sessions.isEmpty()) LiveTvRecordingService.stop(context)
     }
 
     /**
