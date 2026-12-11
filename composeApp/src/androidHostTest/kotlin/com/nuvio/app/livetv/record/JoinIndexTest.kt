@@ -110,7 +110,12 @@ class JoinIndexTest {
         val index = File(temp.root, "index.m3u8").readText()
         assertTrue(index.contains("#EXT-X-PLAYLIST-TYPE:VOD"))
         assertTrue(index.contains("#EXT-X-ENDLIST"))
-        assertTrue("the playlist names the joined file", index.contains(name))
+        assertTrue(
+            "the playlist names the joined file",
+            index.lines().any {
+                runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) == name
+            }
+        )
         assertFalse("the pieces are no longer named", index.contains("seg0.ts"))
     }
 
@@ -232,6 +237,26 @@ class JoinIndexTest {
     }
 
     @Test
+    fun `the finished playlist encodes spaced media names`() {
+        playlist(listOf("seg0.ts", "seg1.ts"))
+        ts("seg0.ts"); ts("seg1.ts")
+        val rec = recording("24/7: 101 Dalmatians — pilot")
+        JoinIndex.start(temp.root)
+        JoinIndex.join(temp.root, JoinIndex.decide(temp.root, rec)!!)
+        val finished = JoinIndex.finish(temp.root, rec.copy(status = RecordingStatus.DONE))
+        val name = finished!!.files.first().path
+
+        val index = File(temp.root, "index.m3u8").readText()
+        val segmentLines = index.lines().filter { it.endsWith(".ts") }
+        assertTrue(segmentLines.isNotEmpty())
+        assertTrue(
+            "no raw spaces or non-ASCII in segment lines",
+            segmentLines.none { line -> line.contains(' ') || line.any { it.code > 127 } }
+        )
+        assertEquals(name, java.net.URLDecoder.decode(segmentLines.first(), "UTF-8"))
+    }
+
+    @Test
     fun `the finished playlist has one byte-range entry per piece`() {
         playlist(listOf("seg0.ts", "seg1.ts"))
         ts("seg0.ts"); ts("seg1.ts")
@@ -244,7 +269,13 @@ class JoinIndexTest {
         val index = File(temp.root, "index.m3u8").readText()
         assertTrue(index.contains("#EXT-X-BYTERANGE:752@0"))
         assertTrue(index.contains("#EXT-X-BYTERANGE:752@752"))
-        assertEquals("one entry per piece", 2, index.lines().count { it == name })
+        assertEquals(
+            "one entry per piece",
+            2,
+            index.lines().count {
+                runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) == name
+            }
+        )
     }
 
     @Test

@@ -39,6 +39,24 @@ object LiveTvRecordingServer {
     internal fun encodePath(name: String): String =
         URLEncoder.encode(name, "UTF-8").replace("+", "%20")
 
+    /**
+     * Percent-encodes the segment lines of a playlist being served. Playlists already on disk
+     * name the joined file raw (spaces, dashes), which strict clients (mpv/libcurl) refuse when
+     * opening the segment; encoding as served fixes those recordings without rewriting them.
+     * Lines that already look encoded (written by a current join) are left alone.
+     */
+    internal fun encodePlaylistSegments(text: String): String =
+        text.lineSequence().joinToString("\n") { line ->
+            val segment = line.trim()
+            if (segment.isEmpty() || segment.startsWith("#") || segment.contains("://") ||
+                Regex("%[0-9A-Fa-f]{2}").containsMatchIn(segment)
+            ) {
+                line
+            } else {
+                encodePath(segment)
+            }
+        }
+
     /** The link for a recording's playlist (starts the server if needed). */
     fun urlFor(
         id: String,
@@ -118,10 +136,11 @@ object LiveTvRecordingServer {
                 ""
             }
             if (text.isNotEmpty()) {
-                val body = if (!text.contains("#EXT-X-ENDLIST") && !text.contains("#EXT-X-START")) {
-                    text.replaceFirst("#EXTM3U", "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES")
+                val encoded = encodePlaylistSegments(text)
+                val body = if (!encoded.contains("#EXT-X-ENDLIST") && !encoded.contains("#EXT-X-START")) {
+                    encoded.replaceFirst("#EXTM3U", "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES")
                 } else {
-                    text
+                    encoded
                 }.toByteArray()
                 out.write(("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" +
                     "Cache-Control: no-cache\r\nConnection: close\r\n\r\n").toByteArray())
