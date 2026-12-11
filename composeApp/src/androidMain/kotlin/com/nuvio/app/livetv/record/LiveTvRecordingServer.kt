@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.net.URLEncoder
 import kotlin.concurrent.thread
 
 /**
@@ -28,6 +29,16 @@ object LiveTvRecordingServer {
     @Volatile private var server: ServerSocket? = null
     private val sources = java.util.concurrent.ConcurrentHashMap<String, Source>()
 
+    /**
+     * A file name made safe for a URL path. A recording's name carries spaces and dashes
+     * ("24 7 101 Dalmatians — Thu 10 35 AM - 2026-12-10 10.35.ts"), and strict clients
+     * (mpv/libcurl) reject a URL with raw spaces or non-ASCII bytes in the path. The server
+     * URL-decodes the request path, so this round-trips. (Same encoding the TV recording
+     * server already applies.)
+     */
+    internal fun encodePath(name: String): String =
+        URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+
     /** The link for a recording's playlist (starts the server if needed). */
     fun urlFor(
         id: String,
@@ -38,7 +49,7 @@ object LiveTvRecordingServer {
     ): String {
         sources[id] = Source(dir, smb, remoteDir)
         val port = ensure()
-        return "http://127.0.0.1:$port/$id/$fileName"
+        return "http://127.0.0.1:$port/$id/${encodePath(fileName)}"
     }
 
     @Synchronized
