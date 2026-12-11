@@ -3563,6 +3563,10 @@ private fun MediaItem.isLocalFileSource(): Boolean {
     return when (uri.scheme?.lowercase()) {
         "file" -> true
         "content" -> !uri.authority.orEmpty().contains("downloads", ignoreCase = true)
+        // The recordings server is the app's own loopback HTTP server: its media is on
+        // local disk (or the home share), so it needs the small local-file buffer, not
+        // the streaming one. At streaming buffer sizes its playback exhausted the heap.
+        "http", "https" -> isLoopbackPlaybackSource(uri.toString())
         else -> false
     }
 }

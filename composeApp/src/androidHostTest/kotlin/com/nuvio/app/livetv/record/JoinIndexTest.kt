@@ -230,4 +230,40 @@ class JoinIndexTest {
         assertFalse(name.contains('/'))
         assertFalse(name.contains('"'))
     }
+
+    @Test
+    fun `the finished playlist has one byte-range entry per piece`() {
+        playlist(listOf("seg0.ts", "seg1.ts"))
+        ts("seg0.ts"); ts("seg1.ts")
+        val rec = recording()
+        JoinIndex.start(temp.root)
+        JoinIndex.join(temp.root, JoinIndex.decide(temp.root, rec)!!)
+        val finished = JoinIndex.finish(temp.root, rec.copy(status = RecordingStatus.DONE))
+        val name = finished!!.files.first().path
+
+        val index = File(temp.root, "index.m3u8").readText()
+        assertTrue(index.contains("#EXT-X-BYTERANGE:752@0"))
+        assertTrue(index.contains("#EXT-X-BYTERANGE:752@752"))
+        assertEquals("one entry per piece", 2, index.lines().count { it == name })
+    }
+
+    @Test
+    fun `a missing middle piece finalizes what joined and clears staging leftovers`() {
+        playlist(listOf("seg0.ts", "seg1.ts", "seg2.ts"))
+        ts("seg0.ts"); ts("seg2.ts") // seg1 never landed (interrupted recording)
+        File(temp.root, "seg2.ts.part").writeBytes(ByteArray(128) { 0x47 })
+        val rec = recording()
+        JoinIndex.start(temp.root)
+        JoinIndex.join(temp.root, JoinIndex.decide(temp.root, rec)!!)
+
+        val finished = JoinIndex.finish(temp.root, rec.copy(status = RecordingStatus.DONE))
+
+        assertTrue("sealed at the gap instead of never finishing", JoinIndex.finished(temp.root))
+        assertEquals(1, finished!!.pieces.size)
+        assertFalse("unjoined tail piece removed", File(temp.root, "seg2.ts").exists())
+        assertFalse("stale staging twin removed", File(temp.root, "seg2.ts.part").exists())
+        val index = File(temp.root, "index.m3u8").readText()
+        assertTrue(index.contains("#EXT-X-BYTERANGE:752@0"))
+        assertFalse("nothing past the gap is offered", index.contains("@752"))
+    }
 }

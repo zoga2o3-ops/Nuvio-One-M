@@ -4,6 +4,7 @@ package com.nuvio.app.features.player
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import android.os.Build
 import android.os.SharedMemory
 import androidx.media3.common.C
@@ -41,6 +42,9 @@ internal fun isProgressivePlaybackSource(
 
 internal fun PlayerSettingsUiState.buildPlaybackLoadControl(localFileSource: Boolean = false): DefaultLoadControl {
     val heapLimitBytes = PlaybackMemoryInfo.javaHeapBufferLimitMb() * MB
+    if (localFileSource) {
+        runCatching { Log.i("PlaybackBuffering", "local-file buffer caps in effect (heap limit ${heapLimitBytes / MB}MB)") }
+    }
     val builder = DefaultLoadControl.Builder()
     when {
         // Downloaded files are read from disk, so a long buffer only wastes memory: keep it small
@@ -72,6 +76,10 @@ internal fun PlayerSettingsUiState.buildPlaybackLoadControl(localFileSource: Boo
                 .setTargetBufferBytes(
                     (playbackTargetBufferMb.coerceIn(1, MAX_TARGET_BUFFER_MB) * MB)
                         .coerceIn(MIN_TARGET_BUFFER_BYTES, heapLimitBytes)
+                        // Local files (downloads, recordings) don't need streaming-scale
+                        // buffers however the user set them: at 128-200MB of heap buffers
+                        // the player OOMed on 512MB-heap phones during recording playback.
+                        .let { if (localFileSource) minOf(it, LOCAL_FILE_TARGET_BUFFER_MB * MB) else it }
                         .toInt(),
                 )
         }

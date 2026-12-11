@@ -259,8 +259,18 @@ internal class JoinIndex private constructor(
                 }
                 Mode.JOIN -> Unit
             }
-            // A piece the playlist names that is still here hasn't gone in yet.
-            if (playlistOrder(dir).any { it !in idx.pieces && File(dir, it).isFile }) return idx
+            // Pieces still here that haven't gone in yet: the join stopped at the first
+            // missing piece, so everything after that gap is unjoined. If every piece is
+            // present, joining simply hasn't finished — leave it for the next pass. If
+            // there is a gap, finalize what joined: the recording ends at the gap rather
+            // than never being cleaned up at all (leaving `.part` staging files behind).
+            val order = playlistOrder(dir)
+            // A gap is a piece that neither joined (its file was consumed) nor is on disk.
+            val hasGap = order.any { it !in idx.pieces && !File(dir, it).isFile }
+            val unjoinedPresent = order.any { it !in idx.pieces && File(dir, it).isFile }
+            if (unjoinedPresent && !hasGap) return idx
+            // Per-piece durations from the playlist being replaced, for the playlist below.
+            val durations = playlistDurations(dir)
             val files = idx.files.filter { f ->
                 f.done || idx.pieces.values.any { it.file == f.no }
             }.map { f ->
@@ -273,16 +283,24 @@ internal class JoinIndex private constructor(
                 }
                 f.copy(done = true, path = finalPath)
             }
-            write(dir, idx.mode, idx.base, files, idx.pieces.values)
-            // Left-overs: an index and the joined file are all this folder needs now.
+            if (files.isEmpty()) {
+                if (order.none { File(dir, it).isFile }) markDone(dir)
+                return idx
+            }
+            val keptPieces = idx.pieces.values.filter { piece -> files.any { it.no == piece.file } }
+            com.nuvio.app.livetv.model.LiveTvLoadReport.add(
+                "Recording join finish ${dir.name}: kept ${keptPieces.size} piece(s) in " +
+                    "${files.size} file(s), dropped ${idx.pieces.size - keptPieces.size} unjoined, gap=$hasGap"
+            )
+            write(dir, idx.mode, idx.base, files, keptPieces)
+            // Left-overs: the joined files, the index and the playlist are all this folder
+            // needs now. Stale ".part" staging files from interrupted uploads go too: at
+            // finish time nothing is being written any more.
             val keep = files.map { it.path }.toSet()
             dir.listFiles()
-                ?.filter { it.isFile && it.name !in keep && !isMeta(it) }
+                ?.filter { it.isFile && it.name !in keep && it.name !in META_KEEP }
                 ?.forEach { runCatching { it.delete() } }
-            // The joined file plays through a one-entry VOD playlist, not as a bare .ts. A raw
-            // MPEG-TS gives a player no duration and no seek map, so it plays but cannot be
-            // scrubbed; a playlist that says VOD, names the file and marks ENDLIST tells it both.
-            files.firstOrNull()?.let { writeVodPlaylist(dir, it.path, rec.durationSec) }
+            writeJoinedPlaylist(dir, files, keptPieces, durations, rec.durationSec)
             markDone(dir)
             return read(dir)
         }
@@ -318,6 +336,76 @@ internal class JoinIndex private constructor(
             writeAtomically(File(dir, Playlist), vodPlaylistText(mediaName, durationSec))
         }
 
+        /** Files a finished folder keeps besides the joined files: metadata, index, playlist. */
+        private val META_KEEP = setOf("info.json", NAME, DONE_NAME, Playlist)
+
+        /**
+         * The finished recording's playlist: one entry per piece, each a byte range of its
+         * joined file. Seeking then lands on a piece boundary (~8s) instead of making the
+         * player scan a multi-GB single TS segment from the start, which read as a lock-up
+         * on fast-forward. Durations come from the pre-join playlist when they were kept,
+         * else they are estimated from piece lengths against the whole recording.
+         */
+        private fun writeJoinedPlaylist(
+            dir: File,
+            files: List<JoinFile>,
+            pieces: List<JoinPiece>,
+            durations: Map<String, Double>,
+            totalDurationSec: Double
+        ) {
+            val byNo = files.associateBy { it.no }
+            val ordered = pieces.sortedWith(compareBy<JoinPiece>({ it.file }, { it.offset }))
+            if (ordered.isEmpty()) {
+                files.firstOrNull()?.let { writeVodPlaylist(dir, it.path, totalDurationSec) }
+                return
+            }
+            val totalLen = ordered.sumOf { it.length }.coerceAtLeast(1L)
+            fun durationOf(piece: JoinPiece): Double {
+                durations[piece.name]?.takeIf { it > 0.0 }?.let { return it }
+                return if (totalDurationSec > 0.0) {
+                    (totalDurationSec * piece.length.toDouble() / totalLen.toDouble()).coerceAtLeast(0.001)
+                } else {
+                    // No recorded duration to scale by: estimate at ~10 Mbps.
+                    (piece.length.toDouble() / 1_250_000.0).coerceAtLeast(0.001)
+                }
+            }
+            val target = ordered.maxOfOrNull { durationOf(it) }
+                ?.let { kotlin.math.ceil(it).toInt() }?.coerceAtLeast(1) ?: 1
+            val text = buildString {
+                append("#EXTM3U\n")
+                append("#EXT-X-VERSION:6\n")
+                append("#EXT-X-TARGETDURATION:$target\n")
+                append("#EXT-X-PLAYLIST-TYPE:VOD\n")
+                for (piece in ordered) {
+                    val file = byNo[piece.file] ?: continue
+                    append("#EXTINF:${String.format(java.util.Locale.US, "%.3f", durationOf(piece))},\n")
+                    append("#EXT-X-BYTERANGE:${piece.length}@${piece.offset}\n")
+                    append(file.path).append('\n')
+                }
+                append("#EXT-X-ENDLIST\n")
+            }
+            writeAtomically(File(dir, Playlist), text)
+        }
+
+        /** The per-piece durations the current playlist lists, by piece name. */
+        private fun playlistDurations(dir: File): Map<String, Double> {
+            val lines = runCatching { File(dir, Playlist).readLines() }.getOrDefault(emptyList())
+            val out = LinkedHashMap<String, Double>()
+            var pending: Double? = null
+            for (raw in lines) {
+                val line = raw.trim()
+                when {
+                    line.startsWith("#EXTINF:") ->
+                        pending = line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull()
+                    line.isNotEmpty() && !line.startsWith("#") -> {
+                        pending?.let { out[line] = it }
+                        pending = null
+                    }
+                }
+            }
+            return out
+        }
+
         /** Writes the VOD playlist for a recording that was joined before this was recorded. */
         fun rewritePlaylist(dir: File, durationSec: Double): Boolean {
             val idx = read(dir) ?: return false
@@ -326,11 +414,16 @@ internal class JoinIndex private constructor(
                 ?: idx.files.firstOrNull()?.path
                 ?: return false
             if (!File(dir, file).isFile) return false
-            // Only when the playlist still names pieces: one that already points at the file is
-            // left alone, so this can run on every start.
+            // Only when the playlist isn't the per-piece byte-range one yet: an old
+            // one-entry playlist gets rewritten, a current one is left alone, so this
+            // can run on every start.
             val current = runCatching { File(dir, Playlist).readText() }.getOrDefault("")
-            if (current.contains(file) && current.contains("#EXT-X-ENDLIST")) return false
-            writeVodPlaylist(dir, file, durationSec)
+            if (idx.pieces.isEmpty()) {
+                if (current.contains(file) && current.contains("#EXT-X-ENDLIST")) return false
+            } else if (current.contains("#EXT-X-BYTERANGE") && current.contains("#EXT-X-ENDLIST")) {
+                return false
+            }
+            writeJoinedPlaylist(dir, idx.files, idx.pieces.values.toList(), playlistDurations(dir), durationSec)
             return true
         }
 
