@@ -9,17 +9,15 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
-import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem
-import com.nuvio.app.music.LegacyAccountScope
-import com.nuvio.app.music.LegacyAccountScopes
+import com.liskovsoft.mediaserviceinterfaces.MediaItemService
+import com.nuvio.app.youtube.AccountScope
+import com.nuvio.app.youtube.OneTubeAccountData
+import com.nuvio.app.youtube.YouTubeAccountScopes
 import com.nuvio.app.music.engine.data.model.HomeShelf
 import com.nuvio.app.music.engine.data.model.ShelfItem
 import com.nuvio.app.music.engine.data.model.ShelfLayout
 import com.nuvio.app.music.engine.data.model.Song
-import com.nuvio.app.core.sync.ProfileSettingsSync
-import com.nuvio.app.youtube.YouTubeAccountLink
-import com.nuvio.app.youtube.YouTubeProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,6 +73,7 @@ object MusicAccountRepository {
     private const val TAG = "MusicAccount"
     private const val CACHE_MS = 60_000L
     private const val MAX_PAGES = 300
+    private const val WRITE_SECONDS = 15L
     private const val SECURE_PREFS = "nuvio_music_accounts_secure"
     private const val PLAIN_PREFS = "nuvio_music_accounts"
     private const val KEY_REGISTRY = "registry"
@@ -132,19 +131,21 @@ object MusicAccountRepository {
 
     /** Held strongly: the engine keeps its listeners weakly. */
     private val engineListener = SignInService.OnAccountChange { _ ->
-        scope.launch { runCatching { reconcile() } }
+        // The engine also acts for OneTube, whose accounts are not Music's.
+        if (YouTubeAccountScopes.holds(AccountScope.MUSIC)) scope.launch { runCatching { reconcile() } }
     }
 
     @Synchronized
     fun init(context: Context) {
         appContext = context.applicationContext
         GlobalPreferences.instance(context.applicationContext)
-        YouTubeServiceManager.instance()
+        // OneTube's watch progress takes over the place Music's account had, before that can change.
+        OneTubeAccountData.init(context)
         MusicLibrary.init(context.applicationContext)
         ensureStore(context.applicationContext)
         if (!engineListenerAttached) {
             engineListenerAttached = runCatching {
-                service().signInService.addOnAccountChange(engineListener)
+                YouTubeAccountScopes.rawEngine(context).signInService.addOnAccountChange(engineListener)
             }.isSuccess
         }
     }
@@ -216,7 +217,11 @@ object MusicAccountRepository {
         val wasActive = target.engine.selected
         val successor = MusicAccountsLogic.pickSuccessor(result.matches, excludeId = accountId)
 
-        val removed = runCatching { service().signInService.removeAccount(pairs[target.engineIndex].first) }
+        val removed = runCatching {
+            YouTubeAccountScopes.remove(
+                context, AccountScope.MUSIC, YouTubeAccountScopes.keyOf(pairs[target.engineIndex].first), selectNext = false
+            )
+        }
         if (removed.isFailure) {
             Log.w(TAG, "Could not remove account $accountId", removed.exceptionOrNull())
             return false
@@ -241,9 +246,6 @@ object MusicAccountRepository {
                 selectInEngine(account)
                 registry = stamped(registry, successor.record.id, now)
                 persistRegistry()
-                relink(context, account)
-            } else {
-                relink(context, null)
             }
         }
         syncLocked(selectId = null)
@@ -293,7 +295,6 @@ object MusicAccountRepository {
         MusicSpotifyWebSync.accountChanged()
         MusicServiceSync.accountChanged()
         MusicPlayer.followAccount()
-        YouTubeProgress.accountChanged()
     }
 
     private fun syncLocked(selectId: String?): MusicAccountsState {
@@ -319,9 +320,6 @@ object MusicAccountRepository {
             pairs = readEngineAccounts()
             result = MusicAccountsLogic.reconcile(result.registry, pairs.map { it.second }, now)
             result = result.copy(registry = stamped(result.registry, result.activeId, now))
-            result.activeId?.let { id ->
-                result.matches.firstOrNull { it.record.id == id }?.let { relink(context, pairs[it.engineIndex].first) }
-            }
         }
 
         val active = result.activeId
@@ -382,9 +380,8 @@ object MusicAccountRepository {
     }
 
     private fun readEngineAccounts(): List<Pair<Account, MusicEngineAccount>> =
-        runCatching { service().signInService.accounts.orEmpty() }
+        runCatching { YouTubeAccountScopes.accounts(checkNotNull(appContext), AccountScope.MUSIC) }
             .getOrDefault(emptyList())
-            .filterNotNull()
             .map { account ->
                 val youtube = account as? YouTubeAccount
                 account to MusicEngineAccount(
@@ -398,22 +395,26 @@ object MusicAccountRepository {
             }
 
     private fun selectInEngine(account: Account) {
-        runCatching { service().signInService.selectAccount(account) }
+        val context = appContext ?: return
+        runCatching { YouTubeAccountScopes.select(context, AccountScope.MUSIC, YouTubeAccountScopes.keyOf(account)) }
             .onFailure { Log.w(TAG, "Could not select the account", it) }
-        // The feeds and stream lookups belong to the account that was in use.
-        runCatching { service().invalidateCache() }
     }
 
-    /** Keeps the Nuvio One profile's linked YouTube account in step, as the YouTube section does. */
-    private fun relink(context: Context, account: Account?) {
-        runCatching {
-            if (account != null) YouTubeAccountLink.save(context, account) else YouTubeAccountLink.clear(context)
-        }
-        scope.launch {
-            runCatching { ProfileSettingsSync.pushCurrentProfileToRemote() }
-                .onFailure { Log.w(TAG, "Could not sync the linked account", it) }
-        }
+    /** Where each account's data is kept, by its identity: OneTube's progress starts from the same places. */
+    @Synchronized
+    internal fun accountSlots(): Map<String, String> {
+        val pairs = readEngineAccounts()
+        val result = MusicAccountsLogic.reconcile(registry, pairs.map { it.second }, System.currentTimeMillis())
+        val ids = result.registry.records.map { it.id }
+        return result.matches.mapNotNull { match ->
+            val identity = OneTubeAccountData.identityOf(pairs[match.engineIndex].first) ?: return@mapNotNull null
+            identity to MusicAccountData.slotOf(match.record.id, ids)
+        }.toMap()
     }
+
+    /** A read that takes several requests: all of them as Music's account, whatever OneTube does meanwhile. */
+    private fun <T> reading(block: () -> T): T =
+        YouTubeAccountScopes.reading(checkNotNull(appContext), AccountScope.MUSIC, block)
 
     // ---------- liked songs per account ----------
 
@@ -478,27 +479,31 @@ object MusicAccountRepository {
         val likedGroup = groups.firstOrNull { it.isLikedGroup() }
         // The first Music row only carries the first page of liked songs. Read the rest too,
         // otherwise likes added on another device never appear after the first connection.
-        val liked = loadAllGroupItems(likedGroup)
+        val liked = reading { loadAllGroupItems(likedGroup) }
             .mapNotNull { it.toSong() }
         // A playlist-list failure shouldn't hide the liked songs that did load.
-        val playlists = runCatching { loadPlaylists() }.getOrDefault(emptyList())
+        val playlists = runCatching { reading { loadPlaylists() } }.getOrDefault(emptyList())
         check(activeAccountId() == owner) { "The account changed while loading. Try again." }
         Library(liked = liked, playlists = playlists)
     }
 
     fun playlistSongs(playlistId: String): Result<List<Song>> = runCatching {
-        val group = service().contentService.getPlaylist(normalizePlaylistId(playlistId))
-            ?: error("This playlist couldn't be opened.")
-        loadAllGroupItems(group).mapNotNull { it.toSong() }
+        reading {
+            val group = service().contentService.getPlaylist(normalizePlaylistId(playlistId))
+                ?: error("This playlist couldn't be opened.")
+            loadAllGroupItems(group)
+        }.mapNotNull { it.toSong() }
     }
 
     /** Opens a shelf card that was stored while the active account's home was loaded. */
     fun groupSongs(key: String): Result<List<Song>> = runCatching {
         val source = shelfItemsFor(activeAccountId())[key]
             ?: error("This shelf has expired. Reload Home and try again.")
-        val group = service().contentService.getGroup(source)
-            ?: error("This shelf couldn't be opened.")
-        loadAllGroupItems(group).mapNotNull { it.toSong() }
+        reading {
+            val group = service().contentService.getGroup(source)
+                ?: error("This shelf couldn't be opened.")
+            loadAllGroupItems(group)
+        }.mapNotNull { it.toSong() }
     }
 
     private fun shelfItemsFor(accountId: String?): ConcurrentHashMap<String, MediaItem> =
@@ -528,17 +533,20 @@ object MusicAccountRepository {
         val owner = _accounts.value.activeId
         scope.launch {
             runCatching {
-                check(_accounts.value.activeId == owner) { "The account changed before the like was sent" }
                 val item = YouTubeMediaItem.fromIds(song.videoId, song.artistId)
-                if (liked) {
-                    service().mediaItemService.setLikeObserve(item).ignoreElements().blockingAwait()
-                } else {
-                    // the account may hold the like on the video this song is shown in place of
-                    MusicLikedVersions.videosOf(song.videoId).forEach { id ->
-                        service().mediaItemService.removeLikeObserve(YouTubeMediaItem.fromIds(id, null))
-                            .ignoreElements().blockingAwait()
+                // the account may hold the like on the video this song is shown in place of
+                val versions = if (liked) emptyList() else MusicLikedVersions.videosOf(song.videoId).toList()
+                YouTubeAccountScopes.holding(checkNotNull(appContext), AccountScope.MUSIC) { engine ->
+                    check(_accounts.value.activeId == owner) { "The account changed before the like was sent" }
+                    val media = engine.mediaItemService
+                    fun send(call: io.reactivex.Observable<Void>) =
+                        call.timeout(WRITE_SECONDS, TimeUnit.SECONDS).ignoreElements().blockingAwait()
+                    if (liked) {
+                        send(media.setLikeObserve(item))
+                    } else {
+                        versions.forEach { id -> send(media.removeLikeObserve(YouTubeMediaItem.fromIds(id, null))) }
+                        send(media.removeLikeObserve(item))
                     }
-                    service().mediaItemService.removeLikeObserve(item).ignoreElements().blockingAwait()
                 }
             }.onSuccess {
                 groupCaches.remove(MusicAccountsLogic.cacheKey("groups", owner))
@@ -554,33 +562,41 @@ object MusicAccountRepository {
     /** The account's playlists, read fresh (not from the short-lived cache the library rows use). */
     fun playlists(): Result<List<MusicAccountPlaylist>> = runCatching {
         check(isSignedIn()) { "Not signed in to Music" }
-        loadPlaylists()
+        reading { loadPlaylists() }
     }
 
-    private fun write(call: io.reactivex.Observable<Void>?): Result<Unit> = runCatching {
-        check(isSignedIn()) { "Not signed in to Music" }
-        checkNotNull(call).timeout(25, TimeUnit.SECONDS).ignoreElements().blockingAwait()
+    /** One change to the account. OneTube cannot take the engine in the middle of it, so it lands on Music's account. */
+    private fun write(call: MediaItemService.() -> io.reactivex.Observable<Void>?): Result<Unit> = runCatching {
+        YouTubeAccountScopes.holding(checkNotNull(appContext), AccountScope.MUSIC) { engine ->
+            check(engine.signInService.isSigned) { "Not signed in to Music" }
+            checkNotNull(engine.mediaItemService.call())
+                .timeout(WRITE_SECONDS, TimeUnit.SECONDS).ignoreElements().blockingAwait()
+        }
     }
 
     /** Makes a playlist named [name] on the account holding [firstVideoId]. The new playlist's id is not returned. */
     fun createPlaylist(name: String, firstVideoId: String): Result<Unit> =
-        write(service().mediaItemService.createPlaylistObserve(name, firstVideoId))
+        write { createPlaylistObserve(name, firstVideoId) }
 
     fun addToPlaylist(playlistId: String, videoId: String): Result<Unit> =
-        write(service().mediaItemService.addToPlaylistObserve(playlistId, videoId))
+        write { addToPlaylistObserve(playlistId, videoId) }
 
     fun removeFromPlaylist(playlistId: String, videoId: String): Result<Unit> =
-        write(service().mediaItemService.removeFromPlaylistObserve(playlistId, videoId))
+        write { removeFromPlaylistObserve(playlistId, videoId) }
 
     fun renamePlaylist(playlistId: String, name: String): Result<Unit> =
-        write(service().mediaItemService.renamePlaylistObserve(playlistId, name))
+        write { renamePlaylistObserve(playlistId, name) }
 
     fun deletePlaylist(playlistId: String): Result<Unit> =
-        write(service().mediaItemService.removePlaylistObserve(playlistId))
+        write { removePlaylistObserve(playlistId) }
 
     /** The channels the account is subscribed to, as (channel id, name). A few pages at most. */
     fun subscribedChannels(): Result<List<Pair<String, String>>> = runCatching {
         check(isSignedIn()) { "Not signed in to Music" }
+        reading(::loadSubscribedChannels)
+    }
+
+    private fun loadSubscribedChannels(): List<Pair<String, String>> {
         var group: MediaGroup? = service().contentService.getSubscribedChannelsObserve()
             .timeout(25, TimeUnit.SECONDS)
             .blockingFirst()
@@ -591,28 +607,28 @@ object MusicAccountRepository {
             if (group.nextPageKey.isNullOrBlank() || ++pages >= 10) break
             group = runCatching { service().contentService.continueGroup(group) }.getOrNull()
         }
-        items.mapNotNull { item ->
+        return items.mapNotNull { item ->
             val id = item.channelId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             id to item.title.orEmpty()
         }.distinctBy { it.first }
     }
 
     fun subscribe(channelId: String): Result<Unit> =
-        write(service().mediaItemService.subscribeObserve(channelId))
+        write { subscribeObserve(channelId) }
 
     fun unsubscribe(channelId: String): Result<Unit> =
-        write(service().mediaItemService.unsubscribeObserve(channelId))
+        write { unsubscribeObserve(channelId) }
 
     /** Saves an album, by its `OLAK5uy_…` playlist, to the account's library. */
     fun saveAlbum(playlistId: String): Result<Unit> =
-        write(service().mediaItemService.savePlaylistObserve(playlistId))
+        write { savePlaylistObserve(playlistId) }
 
     /** Takes a saved album out of the account's library (the call that removes a saved playlist). */
     fun unsaveAlbum(playlistId: String): Result<Unit> = deletePlaylist(playlistId)
 
     /** Adds a play of [videoId] to the account's history. */
     fun reportPlay(videoId: String): Result<Unit> =
-        write(service().mediaItemService.updateHistoryPositionObserve(videoId, 1f))
+        write { updateHistoryPositionObserve(videoId, 1f) }
 
     /**
      * The newest of the account's play history, music-length items only (the history is shared with every YouTube
@@ -620,6 +636,10 @@ object MusicAccountRepository {
      */
     fun history(): Result<List<Song>> = runCatching {
         check(isSignedIn()) { "Not signed in to Music" }
+        reading(::loadHistory)
+    }
+
+    private fun loadHistory(): List<Song> {
         var group: MediaGroup? = service().contentService.getHistoryObserve()
             .timeout(25, TimeUnit.SECONDS)
             .blockingFirst()
@@ -630,7 +650,7 @@ object MusicAccountRepository {
             if (group.nextPageKey.isNullOrBlank() || ++pages >= 3) break
             group = runCatching { service().contentService.continueGroup(group) }.getOrNull()
         }
-        items
+        return items
             .filter { it.durationMs in 45_000L..15 * 60_000L }
             .mapNotNull { it.toSong() }
             .distinctBy { it.videoId }
@@ -647,7 +667,7 @@ object MusicAccountRepository {
     /** The YouTube engine acting as the profile Music has chosen (OneTube keeps its own). */
     private fun service(): com.liskovsoft.mediaserviceinterfaces.ServiceManager {
         val context = checkNotNull(appContext) { "MusicAccountRepository.init() has not been called" }
-        return LegacyAccountScopes.engine(context, LegacyAccountScope.MUSIC)
+        return YouTubeAccountScopes.engine(context, AccountScope.MUSIC)
     }
 
     private fun loadGroups(owner: String?): List<MediaGroup> {
@@ -657,10 +677,12 @@ object MusicAccountRepository {
             ?.takeIf { it.groups.isNotEmpty() && now - it.at < CACHE_MS }
             ?.let { return it.groups }
         check(isSignedIn()) { "Not signed in to Music" }
-        val batches = service().contentService.getMusicObserve()
-            .timeout(25, TimeUnit.SECONDS)
-            .toList()
-            .blockingGet()
+        val batches = reading {
+            service().contentService.getMusicObserve()
+                .timeout(25, TimeUnit.SECONDS)
+                .toList()
+                .blockingGet()
+        }
         val groups = batches.flatten()
         // Another account may have been chosen while this was loading; its rows are not ours to
         // keep or show.

@@ -244,7 +244,7 @@ internal fun CurioDiceScreen(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     empty -> DiceMessage(stringResource(Res.string.curio_dice_empty))
-                    loading || model.dice == null -> DiceLoading()
+                    loading || !model.ready -> DiceLoading()
                     else -> DiceBody(model, backdrop, glow, onPlay, onDetails, onNotForMe)
                 }
             }
@@ -770,7 +770,7 @@ private fun RevealScreen(
                 }
             }
         }
-        CurioReasonChip(text = curioReasonText(pick), backdrop = backdrop)
+        CurioReasonChip(text = pick.reason, backdrop = backdrop)
         item.description?.takeIf { it.isNotBlank() }?.let { text ->
             Text(text, color = DiceInk2, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
         }

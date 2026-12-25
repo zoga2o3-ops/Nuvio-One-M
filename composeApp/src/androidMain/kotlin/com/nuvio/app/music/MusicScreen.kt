@@ -164,7 +164,9 @@ private fun MusicScreenContent() {
     val gemini by MusicGeminiController.state.collectAsState()
     val homeRows by MusicHomeRows.config.collectAsState()
     val party by MusicPartyManager.state.collectAsState()
-    val accountViewModel: YouTubeAccountViewModel = viewModel { YouTubeAccountViewModel(context) }
+    val accountViewModel: YouTubeAccountViewModel = viewModel(key = "music_account") {
+        YouTubeAccountViewModel(context, com.nuvio.app.youtube.AccountScope.MUSIC)
+    }
     val account by accountViewModel.state.collectAsState()
     // Read once here: the callbacks below run outside composition.
     val youtubeMusicAccountLabel = stringResource(Res.string.music_ui_youtube_music_account)
@@ -512,9 +514,14 @@ private fun MusicScreenContent() {
             .firstOrNull()
     }
     androidx.compose.runtime.DisposableEffect(hostActivity, phoneScreen, videoFullScreen) {
-        val before = hostActivity?.requestedOrientation
-        musicRequestedOrientation(phoneScreen, videoFullScreen)?.let { hostActivity?.requestedOrientation = it }
-        onDispose { if (hostActivity != null && before != null) hostActivity.requestedOrientation = before }
+        val owner = Any()
+        val wanted = musicRequestedOrientation(phoneScreen, videoFullScreen)
+        if (hostActivity != null && wanted != null) {
+            com.nuvio.app.features.player.OrientationClaims.claim(hostActivity, owner, wanted)
+        }
+        onDispose {
+            if (hostActivity != null) com.nuvio.app.features.player.OrientationClaims.release(hostActivity, owner)
+        }
     }
 
     // Re-anchor focus to the selected top tab whenever the tab changes or an overlay closes.
@@ -1344,7 +1351,6 @@ private fun MusicScreenContent() {
     MusicOverlayDialog(show = showAccount, onDismiss = { showAccount = false }, onOpenNowPlaying = { showNowPlaying = true }, onMiniBounds = { miniBounds = it }) {
         MusicAccountScreen(
             account = account,
-            profileName = profileName,
             onClose = { showAccount = false },
             onSignIn = { accountViewModel.startSignIn() },
             onCancelSignIn = { accountViewModel.cancelSignIn() },
@@ -1355,7 +1361,6 @@ private fun MusicScreenContent() {
             onSignOut = {
                 accountViewModel.signOut { viewModel.reloadForAccount() }
             },
-            onLinkToNuvioOne = accountViewModel::linkToNuvioOne,
             onOpenSync = { showYtSync = true }
         )
     }

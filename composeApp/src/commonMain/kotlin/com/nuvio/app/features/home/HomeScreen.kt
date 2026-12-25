@@ -1217,13 +1217,8 @@ fun HomeScreen(
                         if (CURIO_HOME_ROWS_VISIBLE) {
                             item(key = "home_curio", contentType = "catalog") {
                                 CurioHomeSection(
-                                    sections = homeUiState.sections,
-                                    watchedItems = watchedUiState.items,
-                                    watchedKeys = watchedUiState.watchedKeys,
-                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                     sectionPadding = homeSectionPadding,
                                     onPosterClick = onPosterClick,
-                                    progressEntries = watchProgressUiState.entries,
                                     onSeeAllClick = onCurioClick,
                                 )
                             }

@@ -5,18 +5,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nuvio.app.features.curio.engine.CurioDiceEra as EngineEra
+import com.nuvio.app.features.curio.engine.CurioDiceFilter as EngineFilter
+import com.nuvio.app.features.curio.engine.CurioDiceLength as EngineLength
+import com.nuvio.app.features.curio.engine.CurioDiceLoosen as EngineLoosen
+import com.nuvio.app.features.curio.engine.CurioMoodId
+import com.nuvio.app.features.curio.engine.CurioPicksStore
+import com.nuvio.app.features.curio.engine.CurioTitleKind
 import com.nuvio.app.features.home.MetaPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.max
-import kotlin.math.pow
-import kotlin.random.Random
 
-// Roll the dice, ported from the TV app (core/curio/engine/CurioDice.kt and ui/screens/curio/CurioDiceModel.kt).
-// One random pick that still fits the profile's taste, for when nobody can decide. The pool is the ranked titles the
-// Curio shelves are built from, so a roll makes no network calls.
+// Roll the dice, as the TV app does (ui/screens/curio/CurioDiceModel.kt). One random pick that still fits the profile's
+// taste, for when nobody can decide. It draws from the engine's saved candidates, so a roll makes no network calls.
 
 internal enum class CurioDiceLength { Under90, From90To120, Over120 }
 
@@ -33,17 +36,9 @@ internal data class CurioDiceFilter(
     val anime: Boolean = false,
     val mood: CurioMood? = null,
     val length: CurioDiceLength? = null,
-    /** A normalised genre name, as the engine keeps it. */
+    /** A genre name, as the engine spells it. */
     val genre: String? = null,
     val era: CurioDiceEra? = null,
-)
-
-/** One title the dice can roll, with every mood that ranks it and its best place in any of them (0 is best). */
-internal data class CurioDiceEntry(
-    val pick: CurioPick,
-    val moods: Set<CurioMood>,
-    val rank: Int,
-    val anime: Boolean,
 )
 
 /** The one answer to drop to get more matches, and how many that would give. */
@@ -56,140 +51,58 @@ internal data class CurioDiceResult(
     val loosen: CurioDiceLoosen?,
 )
 
-internal class CurioDice(
-    entries: List<CurioDiceEntry>,
-    private val nowYear: Int,
-    private val random: Random = Random.Default,
-) {
-    /** "Never a bad roll": a poster, no documentary, and nothing rated below the floor. */
-    private val safe: List<CurioDiceEntry> = entries.filter { entry ->
-        val item = entry.pick.item
-        !item.poster.isNullOrBlank() &&
-            item.genres.none { normalize(it) == "documentary" } &&
-            (curioRatingOf(item)?.let { it >= MIN_ROLL_RATING } ?: true)
-    }
+/** The engine's dice, in the phone's own types. */
+internal object CurioDice {
+    const val FEW_MATCHES = 5
 
-    val size: Int get() = safe.size
+    fun genres(): List<String> = CurioPicksStore.diceGenres()
 
-    /** Genre answers: the ones most titles carry, commonest first. */
-    fun genres(): List<String> {
-        val counts = HashMap<String, Int>()
-        safe.filterNot { it.anime }.forEach { entry ->
-            entry.pick.item.genres.map(::normalize).filter { it.isNotBlank() }.distinct().forEach { genre ->
-                counts[genre] = (counts[genre] ?: 0) + 1
-            }
-        }
-        return counts.entries
-            .filter { it.value >= 2 }
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .take(MAX_GENRES)
-            .map { it.key }
-    }
-
-    fun matches(filter: CurioDiceFilter): List<CurioDiceEntry> = safe.filter { fits(it, filter) }
-
-    fun count(filter: CurioDiceFilter): Int = matches(filter).size
+    fun count(filter: CurioDiceFilter): Int = CurioPicksStore.diceMatches(filter.toEngine())
 
     /** The best few titles that match, for the covers beside the count. */
     fun sample(filter: CurioDiceFilter, limit: Int): List<CurioPick> =
-        matches(filter).sortedBy { it.rank }.take(limit).map { it.pick }
+        CurioPicksStore.diceSample(filter.toEngine(), limit).map { it.toPhonePick() }
 
-    fun roll(filter: CurioDiceFilter, exclude: Set<String>): CurioDiceResult {
-        val all = matches(filter)
-        val open = all.filter { keyOf(it) !in exclude }
-        val count = all.size
-        val loosen = if (count < FEW_MATCHES) loosenSuggestion(filter, count) else null
-        if (open.isEmpty()) return CurioDiceResult(pick = null, backups = emptyList(), matchCount = count, loosen = loosen)
-
-        // Drawn from the best matches, weighted by place: a surprise, but never from the bottom of the list.
-        val top = open.sortedBy { it.rank }.take(TOP).toMutableList()
-        val chosen = ArrayList<CurioDiceEntry>()
-        repeat(1 + BACKUPS) {
-            if (top.isEmpty()) return@repeat
-            val next = draw(top)
-            top.remove(next)
-            chosen += next
-        }
+    suspend fun roll(filter: CurioDiceFilter, exclude: Set<String>): CurioDiceResult {
+        val result = CurioPicksStore.roll(filter.toEngine(), exclude)
         return CurioDiceResult(
-            pick = chosen.first().pick,
-            backups = chosen.drop(1).map { it.pick },
-            matchCount = count,
-            loosen = loosen,
+            pick = result.pick?.toPhonePick(),
+            backups = result.backups.map { it.toPhonePick() },
+            matchCount = result.matchCount,
+            loosen = result.loosen?.toPhone(),
         )
     }
 
-    private fun draw(from: List<CurioDiceEntry>): CurioDiceEntry {
-        val weights = from.indices.map { (from.size - it).toDouble().pow(1.5) }
-        var r = random.nextDouble() * weights.sum()
-        for (i in from.indices) {
-            r -= weights[i]
-            if (r <= 0.0) return from[i]
-        }
-        return from.last()
+    fun loosen(filter: CurioDiceFilter): CurioDiceLoosen? = CurioPicksStore.diceLoosen(filter.toEngine())?.toPhone()
+
+    fun yearOf(item: MetaPreview): Int? {
+        val text = item.releaseInfo?.takeIf { it.isNotBlank() } ?: item.rawReleaseDate
+        return text?.let { Regex("(\\d{4})").find(it)?.value?.toIntOrNull() }
     }
 
-    private fun fits(entry: CurioDiceEntry, f: CurioDiceFilter): Boolean {
-        val item = entry.pick.item
-        // Anime is its own type: only anime when chosen, and never in the others.
-        if (f.anime != entry.anime) return false
-        if (!f.anime) {
-            f.kind?.let { kind -> if (curioKindOf(item.type) != kind) return false }
-        }
-        f.genre?.let { genre -> if (item.genres.none { normalize(it) == genre }) return false }
-        f.era?.let { era ->
-            val year = yearOf(item) ?: return false
-            if (year !in eraRange(era)) return false
-        }
-        f.length?.let { length ->
-            val minutes = runtimeMinutes(item.runtime) ?: return false
-            val ok = when (length) {
-                CurioDiceLength.Under90 -> minutes < 90
-                CurioDiceLength.From90To120 -> minutes in 90..120
-                CurioDiceLength.Over120 -> minutes > 120
-            }
-            if (!ok) return false
-        }
-        f.mood?.let { mood -> if (mood !in entry.moods) return false }
-        return true
-    }
+    private fun CurioDiceFilter.toEngine() = EngineFilter(
+        genre = genre,
+        era = era?.let { chosen -> EngineEra.entries.first { it.name == chosen.name } },
+        length = length?.let { chosen -> EngineLength.entries.first { it.name == chosen.name } },
+        kind = when (kind) {
+            CurioKind.Movie -> CurioTitleKind.Movie
+            CurioKind.Series -> CurioTitleKind.Series
+            null -> null
+        },
+        mood = mood?.let { chosen -> CurioMoodId.entries.first { it.name == chosen.name } },
+        anime = anime,
+    )
 
-    private fun eraRange(era: CurioDiceEra): IntRange = when (era) {
-        CurioDiceEra.Seventies -> 1970..1979
-        CurioDiceEra.Eighties -> 1980..1989
-        CurioDiceEra.Nineties -> 1990..1999
-        CurioDiceEra.TwoThousands -> 2000..2009
-        CurioDiceEra.TwentyTens -> 2010..2019
-        CurioDiceEra.Recent -> (nowYear - 4)..nowYear
-    }
-
-    /** The one answer that, dropped, gives the most matches, or null when dropping any gives no more. */
-    private fun loosenSuggestion(filter: CurioDiceFilter, current: Int): CurioDiceLoosen? {
-        val options = buildList {
-            if (filter.genre != null) add(DiceStep.Genre to filter.copy(genre = null))
-            if (filter.era != null) add(DiceStep.Era to filter.copy(era = null))
-            if (filter.length != null) add(DiceStep.Length to filter.copy(length = null))
-            if (filter.mood != null) add(DiceStep.Mood to filter.copy(mood = null))
-            if (filter.anime) add(DiceStep.Type to filter.copy(anime = false, kind = null))
-            else if (filter.kind != null) add(DiceStep.Type to filter.copy(kind = null))
-        }
-        val best = options.map { (step, f) -> step to count(f) }.maxByOrNull { it.second } ?: return null
-        return if (best.second > max(current, 0)) CurioDiceLoosen(best.first, best.second) else null
-    }
-
-    companion object {
-        private const val MIN_ROLL_RATING = 6.0
-        private const val MAX_GENRES = 16
-        private const val TOP = 150
-        private const val BACKUPS = 4
-        const val FEW_MATCHES = 5
-
-        fun keyOf(entry: CurioDiceEntry): String = curioKeyOf(entry.pick.item) ?: entry.pick.item.id
-
-        fun yearOf(item: MetaPreview): Int? {
-            val text = item.releaseInfo?.takeIf { it.isNotBlank() } ?: item.rawReleaseDate
-            return text?.let { Regex("(\\d{4})").find(it)?.value?.toIntOrNull() }
-        }
-    }
+    private fun EngineLoosen.toPhone(): CurioDiceLoosen = CurioDiceLoosen(
+        step = when (field) {
+            "genre" -> DiceStep.Genre
+            "era" -> DiceStep.Era
+            "length" -> DiceStep.Length
+            "mood" -> DiceStep.Mood
+            else -> DiceStep.Type
+        },
+        matchesIfLoosened = matchesIfLoosened,
+    )
 }
 
 /**
@@ -199,7 +112,8 @@ internal class CurioDice(
  */
 @Stable
 internal class CurioDiceModel(private val scope: CoroutineScope) {
-    var dice by mutableStateOf<CurioDice?>(null)
+    /** Whether the engine's picks are loaded, so there is something to roll. */
+    var ready by mutableStateOf(false)
         private set
     var phase by mutableStateOf(DicePhase.Filters)
         private set
@@ -241,10 +155,10 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
     /** A genre asked for before the pool was built; it is applied once the pool arrives. */
     private var pendingGenre: String? = null
 
-    /** Hands the model the pool once it is built. */
-    fun load(pool: CurioDice) {
-        dice = pool
-        genres = pool.genres()
+    /** Called once the engine's picks are loaded. */
+    fun load() {
+        ready = true
+        genres = CurioDice.genres()
         val pending = pendingGenre
         if (pending != null) {
             pendingGenre = null
@@ -264,7 +178,7 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
         landing = null
         phase = DicePhase.Filters
         unlocked = questions.size
-        if (dice != null) {
+        if (ready) {
             applyFilter(CurioDiceFilter(genre = resolveGenre(genre)))
         } else {
             pendingGenre = genre
@@ -274,11 +188,12 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
 
     /** The pool's own spelling of a genre, since the stats page and the pool normalise it a little differently. */
     private fun resolveGenre(genre: String): String =
-        genres.firstOrNull { normalizeGenre(it) == normalizeGenre(genre) } ?: normalize(genre)
+        genres.firstOrNull { it.equals(genre, ignoreCase = true) } ?: genre
 
     /** Opens on the questions, or on the last pick when there is one. */
     fun open() {
         phase = if (current != null) DicePhase.Reveal else DicePhase.Filters
+        if (ready) genres = CurioDice.genres()
         refresh()
     }
 
@@ -299,7 +214,7 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
         DicePhase.Filters -> false
     }
 
-    fun countFor(candidate: CurioDiceFilter): Int = dice?.count(candidate) ?: 0
+    fun countFor(candidate: CurioDiceFilter): Int = if (ready) CurioDice.count(candidate) else 0
 
     /** An answer to [from]: keeps it and brings the next question onto the sheet. */
     fun answer(next: CurioDiceFilter, from: DiceStep) {
@@ -332,8 +247,7 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
 
     /** The first roll, and every roll after it. */
     fun roll() {
-        val pool = dice ?: return
-        if (phase == DicePhase.Spinning) return
+        if (!ready || phase == DicePhase.Spinning) return
         job?.cancel()
         unlocked = questions.size
         val before = current
@@ -341,9 +255,9 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
         job = scope.launch {
             val next = backups.removeFirstOrNull()?.let { backup ->
                 CurioDiceResult(backup, emptyList(), matches, loosen)
-            } ?: pool.roll(snapshot, rolled.toSet())
+            } ?: CurioDice.roll(snapshot, rolled.toSet())
             if (next.pick != null && next.backups.isNotEmpty()) {
-                backups.addAll(next.backups.filter { (curioKeyOf(it.item) ?: it.item.id) !in rolled })
+                backups.addAll(next.backups.filter { it.key !in rolled })
             }
             val pick = next.pick
             if (pick == null) {
@@ -353,12 +267,12 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
                 return@launch
             }
             // The pick is known before the reel spins, so the reel can land on it.
-            reel = reelFor(pool, snapshot, before)
+            reel = reelFor(snapshot, before)
             landing = pick
             rollId += 1
             phase = DicePhase.Spinning
             delay(SPIN_MS)
-            rolled += curioKeyOf(pick.item) ?: pick.item.id
+            rolled += pick.key
             if (before != null) {
                 history = (history + before).takeLast(MAX_HISTORY)
                 rerolls += 1
@@ -377,7 +291,7 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
         job?.cancel()
         val pick = landing ?: return
         val before = current
-        rolled += curioKeyOf(pick.item) ?: pick.item.id
+        rolled += pick.key
         if (before != null) {
             history = (history + before).takeLast(MAX_HISTORY)
             rerolls += 1
@@ -390,8 +304,8 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
     /** Not for me: the caller hides the title for good, and the dice rolls again. */
     fun notForMe() {
         val pick = current ?: return
-        val key = curioKeyOf(pick.item) ?: pick.item.id
-        backups.removeAll { (curioKeyOf(it.item) ?: it.item.id) == key }
+        val key = pick.key
+        backups.removeAll { it.key == key }
         history = history.filter { it.item.id != pick.item.id }
         current = null
         matches = (matches - 1).coerceAtLeast(0)
@@ -416,17 +330,14 @@ internal class CurioDiceModel(private val scope: CoroutineScope) {
     }
 
     private fun refresh() {
-        val pool = dice ?: return
-        matches = pool.count(filter)
-        preview = pool.sample(filter, PREVIEW_SIZE)
-        if (matches == 0) {
-            val result = pool.roll(filter, emptySet())
-            loosen = result.loosen
-        }
+        if (!ready) return
+        matches = CurioDice.count(filter)
+        preview = CurioDice.sample(filter, PREVIEW_SIZE)
+        if (matches == 0) loosen = CurioDice.loosen(filter)
     }
 
-    private fun reelFor(pool: CurioDice, f: CurioDiceFilter, shown: CurioPick?): List<CurioPick> {
-        val wide = pool.sample(f, REEL_POOL).shuffled()
+    private fun reelFor(f: CurioDiceFilter, shown: CurioPick?): List<CurioPick> {
+        val wide = CurioDice.sample(f, REEL_POOL).shuffled()
         return (backups.toList() + history + listOfNotNull(shown) + wide)
             .filter { !it.item.poster.isNullOrBlank() }
             .distinctBy { it.item.id }

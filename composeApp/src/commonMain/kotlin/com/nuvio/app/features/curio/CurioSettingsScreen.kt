@@ -14,6 +14,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
+import com.nuvio.app.features.curio.engine.CurioPicksStore
+import com.nuvio.app.features.curio.engine.CurioTrackerRatings
+import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.settings.SettingsGroup
 import com.nuvio.app.features.settings.SettingsGroupDivider
@@ -21,6 +25,21 @@ import com.nuvio.app.features.settings.SettingsNavigationRow
 import com.nuvio.app.features.settings.SettingsSection
 import com.nuvio.app.features.settings.SettingsSwitchRow
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.curio_settings_ask_sub
+import nuvio.composeapp.generated.resources.curio_settings_ask_title
+import nuvio.composeapp.generated.resources.curio_settings_hidden_none
+import nuvio.composeapp.generated.resources.curio_settings_hidden_row_sub
+import nuvio.composeapp.generated.resources.curio_settings_hidden_row_title
+import nuvio.composeapp.generated.resources.curio_settings_hidden_title
+import nuvio.composeapp.generated.resources.curio_settings_hidden_unhide
+import nuvio.composeapp.generated.resources.curio_settings_hidden_unknown_short
+import nuvio.composeapp.generated.resources.curio_settings_ratings
+import nuvio.composeapp.generated.resources.curio_settings_trackers_export_sub
+import nuvio.composeapp.generated.resources.curio_settings_trackers_export_title
+import nuvio.composeapp.generated.resources.curio_settings_trakt_export_sub
+import nuvio.composeapp.generated.resources.curio_settings_trakt_export_title
+import nuvio.composeapp.generated.resources.curio_settings_trakt_import_sub
+import nuvio.composeapp.generated.resources.curio_settings_trakt_import_title
 import nuvio.composeapp.generated.resources.settings_curio_title
 import org.jetbrains.compose.resources.stringResource
 
@@ -53,7 +72,7 @@ internal fun LazyListScope.curioSettingsContent(
     val setRow: (String, Boolean) -> Unit = { key, shown ->
         val chosen = homeKeys.toMutableSet()
         if (shown) chosen.add(key) else chosen.remove(key)
-        CurioStateRepository.save(profileId, stored.copy(homeRows = curioAllRowKeys().filter { it in chosen }))
+        CurioStateRepository.update(profileId) { it.copy(homeRows = curioAllRowKeys().filter { row -> row in chosen }) }
     }
 
     item(key = "curio_settings_home_rows") {
@@ -91,7 +110,7 @@ internal fun LazyListScope.curioSettingsContent(
                     description = "Play a title's trailer while it's focused on the Curio page",
                     checked = stored.trailers != false,
                     isTablet = isTablet,
-                    onCheckedChange = { CurioStateRepository.save(profileId, stored.copy(trailers = it)) },
+                    onCheckedChange = { on -> CurioStateRepository.update(profileId) { it.copy(trailers = on) } },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
@@ -99,8 +118,92 @@ internal fun LazyListScope.curioSettingsContent(
                     description = "Curio's trailers play without sound",
                     checked = stored.trailersMuted == true,
                     isTablet = isTablet,
-                    onCheckedChange = { CurioStateRepository.save(profileId, stored.copy(trailersMuted = it)) },
+                    onCheckedChange = { on -> CurioStateRepository.update(profileId) { it.copy(trailersMuted = on) } },
                 )
+            }
+        }
+    }
+
+    item(key = "curio_settings_ratings") { CurioRatingsSetting(stored, profileId, isTablet) }
+    item(key = "curio_settings_hidden") { CurioHiddenSetting(stored, profileId, isTablet) }
+}
+
+/** How ratings are asked for, and which trackers they come from and go to. A tracker's switches show once it is connected. */
+@Composable
+private fun CurioRatingsSetting(stored: CurioStoredState, profileId: Int, isTablet: Boolean) {
+    val connected by TrackingProviderRegistry.connectedProviderIds.collectAsStateWithLifecycle()
+    val otherTrackers by CurioTrackerRatings.connectedNames.collectAsStateWithLifecycle(initialValue = emptyList())
+    SettingsSection(title = stringResource(Res.string.curio_settings_ratings), isTablet = isTablet) {
+        SettingsGroup(isTablet = isTablet) {
+            SettingsSwitchRow(
+                title = stringResource(Res.string.curio_settings_ask_title),
+                description = stringResource(Res.string.curio_settings_ask_sub),
+                checked = stored.askAfterWatching != false,
+                isTablet = isTablet,
+                onCheckedChange = { on -> CurioStateRepository.update(profileId) { it.copy(askAfterWatching = on) } },
+            )
+            if (TrackingProviderId.TRAKT in connected) {
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.curio_settings_trakt_import_title),
+                    description = stringResource(Res.string.curio_settings_trakt_import_sub),
+                    checked = stored.traktImport == true,
+                    isTablet = isTablet,
+                    onCheckedChange = { on ->
+                        CurioStateRepository.update(profileId) { it.copy(traktImport = on) }
+                        if (on) CurioPicksStore.requestRebuild()
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.curio_settings_trakt_export_title),
+                    description = stringResource(Res.string.curio_settings_trakt_export_sub),
+                    checked = stored.traktExport == true,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> CurioStateRepository.update(profileId) { it.copy(traktExport = on) } },
+                )
+            }
+            if (otherTrackers.isNotEmpty()) {
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.curio_settings_trackers_export_title),
+                    description = stringResource(Res.string.curio_settings_trackers_export_sub, otherTrackers.joinToString(", ")),
+                    checked = stored.trackersExport == true,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> CurioStateRepository.update(profileId) { it.copy(trackersExport = on) } },
+                )
+            }
+        }
+    }
+}
+
+/** The titles marked Not for me, newest first. Tapping one brings it back. */
+@Composable
+private fun CurioHiddenSetting(stored: CurioStoredState, profileId: Int, isTablet: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val times = stored.ratedAt.orEmpty()
+    val keys = stored.dismissed.asReversed().sortedByDescending { times[it] ?: 0L }
+    SettingsSection(title = stringResource(Res.string.curio_settings_hidden_title), isTablet = isTablet) {
+        SettingsGroup(isTablet = isTablet) {
+            SettingsNavigationRow(
+                title = stringResource(Res.string.curio_settings_hidden_row_title) + if (keys.isEmpty()) "" else " (${keys.size})",
+                description = stringResource(
+                    if (keys.isEmpty()) Res.string.curio_settings_hidden_none else Res.string.curio_settings_hidden_row_sub,
+                ),
+                isTablet = isTablet,
+                onClick = { open = !open },
+            )
+            if (open) {
+                val names = remember(keys) { CurioPicksStore.ratedTitles(keys).associate { it.key to it.name } }
+                keys.forEach { key ->
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = names[key] ?: stringResource(Res.string.curio_settings_hidden_unknown_short),
+                        description = stringResource(Res.string.curio_settings_hidden_unhide),
+                        isTablet = isTablet,
+                        onClick = { CurioStateRepository.react(profileId, key, CurioReaction.Cleared) },
+                    )
+                }
             }
         }
     }

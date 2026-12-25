@@ -83,14 +83,12 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun MusicAccountScreen(
     account: YouTubeAccountState,
-    profileName: String?,
     onClose: () -> Unit,
     onSignIn: () -> Unit,
     onCancelSignIn: () -> Unit,
     onSelectAccount: (Int) -> Unit,
     onAddAccount: () -> Unit,
     onSignOut: () -> Unit,
-    onLinkToNuvioOne: () -> Unit,
     onOpenSync: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onClose)
@@ -101,19 +99,11 @@ internal fun MusicAccountScreen(
     // Until the engine has been read once, fall back to what the YouTube section reports.
     val signedIn = if (registry.ready) registry.activeId != null else account.signedIn
     val activeName = registry.active?.label ?: account.accountName
-    val profile = profileName ?: stringResource(Res.string.music_src_this_profile)
     val accountLabel = stringResource(Res.string.compose_settings_page_account)
-    val linked = account.linkedAccount
 
     val subtitle = when {
         account.code != null -> stringResource(Res.string.music_ui_waiting_for_sign_in_approval)
-        signedIn && linked != null -> stringResource(
-            Res.string.music_src_account_signed_linked,
-            activeName ?: accountLabel,
-            profile
-        )
         signedIn -> activeName ?: accountLabel
-        linked != null -> stringResource(Res.string.music_src_account_linked_as, linked.name)
         else -> stringResource(Res.string.music_ui_not_signed_in)
     }
 
@@ -145,18 +135,16 @@ internal fun MusicAccountScreen(
         }
     ) {
         when {
-            account.code != null -> SignInCodePanel(account, profile, onCancelSignIn, onSignIn, firstActionFocus)
+            account.code != null -> SignInCodePanel(account, onCancelSignIn, onSignIn, firstActionFocus)
             signedIn -> AccountsPanel(
                 account = account,
-                profile = profile,
                 registry = registry,
                 actions = actions,
                 onAddAccount = onAddAccount,
-                onLinkToNuvioOne = onLinkToNuvioOne,
                 onOpenSync = onOpenSync,
                 firstActionFocus = firstActionFocus
             )
-            else -> SignedOutPanel(account, profile, onSignIn, firstActionFocus)
+            else -> SignedOutPanel(account, onSignIn, firstActionFocus)
         }
     }
 }
@@ -176,7 +164,6 @@ private fun RequestFirstFocus(requester: FocusRequester, key: Any?) {
 @Composable
 private fun SignInCodePanel(
     account: YouTubeAccountState,
-    profile: String,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     firstActionFocus: FocusRequester
@@ -193,8 +180,7 @@ private fun SignInCodePanel(
         summary = null
     ) {
         Text(
-            text = stringResource(Res.string.music_ui_we_opened_youtube_in_your_browser_enter_this_code_to_sign_in) +
-                stringResource(Res.string.music_src_account_links_profile, profile),
+            text = stringResource(Res.string.music_ui_we_opened_youtube_in_your_browser_enter_this_code_to_sign_in).trim(),
             color = MusicPalette.textSecondary,
             fontSize = 14.sp,
             lineHeight = 20.sp
@@ -270,11 +256,9 @@ private fun SignInCodePanel(
 @Composable
 private fun AccountsPanel(
     account: YouTubeAccountState,
-    profile: String,
     registry: MusicAccountsState,
     actions: MusicAccountActions,
     onAddAccount: () -> Unit,
-    onLinkToNuvioOne: () -> Unit,
     onOpenSync: (() -> Unit)?,
     firstActionFocus: FocusRequester
 ) {
@@ -319,25 +303,6 @@ private fun AccountsPanel(
                 title = stringResource(Res.string.music_ytsync_row_title),
                 detail = stringResource(Res.string.music_ytsync_row_detail),
                 onClick = onOpenSync
-            )
-        }
-    }
-
-    Head(stringResource(Res.string.music_src_account_head_nuvio))
-    val linked = account.linkedAccount
-    if (linked != null) {
-        SrcStateCard(
-            tone = SrcTone.Good,
-            title = stringResource(Res.string.music_src_account_linked_title),
-            body = stringResource(Res.string.music_src_account_linked_body, linked.name, profile)
-        )
-    } else {
-        SettingsCard {
-            AccountRow(
-                icon = Icons.Default.Link,
-                title = stringResource(Res.string.youtube_settings_link_to_nuvio),
-                detail = stringResource(Res.string.music_ui_not_linked_to_nuvio_one),
-                onClick = onLinkToNuvioOne
             )
         }
     }
@@ -524,7 +489,6 @@ private fun AccountRenameSheet(
 @Composable
 private fun SignedOutPanel(
     account: YouTubeAccountState,
-    profile: String,
     onSignIn: () -> Unit,
     firstActionFocus: FocusRequester
 ) {
@@ -536,20 +500,11 @@ private fun SignedOutPanel(
         summary = null
     ) {
         Text(
-            text = stringResource(Res.string.music_ui_your_likes_playlists_and_personalised_home_follow_the_google) +
-                stringResource(Res.string.music_ui_use_for_youtube_and_onetube_signing_in_links_it_to_your_nuvi) +
-                profile + ".",
+            text = stringResource(Res.string.music_src_account_own_signin),
             color = MusicPalette.textSecondary,
             fontSize = 14.sp,
             lineHeight = 20.sp
         )
-        account.linkedAccount?.let { linked ->
-            Text(
-                text = stringResource(Res.string.music_src_account_linked_signin_note, linked.name),
-                color = MusicPalette.textMuted,
-                fontSize = 13.sp
-            )
-        }
         account.error?.let { raw ->
             SrcStateCard(
                 tone = SrcTone.Error,

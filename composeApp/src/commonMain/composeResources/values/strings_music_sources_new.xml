@@ -187,6 +187,7 @@
     <string name="music_src_account_linked_title">Linked to Nuvio One</string>
     <string name="music_src_account_linked_body">Linked as %1$s, on the profile %2$s.</string>
     <string name="music_src_account_linked_signin_note">Linked to Nuvio One as %1$s. Sign in on this device to use it.</string>
+    <string name="music_src_account_own_signin">Your likes, playlists and personalized Home follow the YouTube account you choose for Music. OneTube has its own sign-in.</string>
     <string name="music_src_account_links_profile">It links the account to your Nuvio One profile, %1$s.</string>
     <string name="music_src_account_failed_title">Couldn't sign in</string>
     <string name="music_src_account_failed_body">Check your connection, then try again.</string>

@@ -78,6 +78,16 @@ import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.nuvio.app.features.curio.engine.CurioBuildState
+import com.nuvio.app.features.curio.engine.CurioPicksStore
+import com.nuvio.app.features.curio.engine.CurioTitleKind
+import com.nuvio.app.features.curio.engine.CurioView
+import nuvio.composeapp.generated.resources.curio_build_failed
+import nuvio.composeapp.generated.resources.curio_build_retry
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaExternalRating
 import com.nuvio.app.features.details.components.HeroTrailerPlayerSurface
@@ -85,7 +95,6 @@ import com.nuvio.app.features.details.selectHeroTrailer
 import com.nuvio.app.features.details.youtubePlaybackUrl
 import com.nuvio.app.features.trailer.TrailerPlaybackResolver
 import com.nuvio.app.features.trailer.TrailerPlaybackSource
-import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.library.LibraryRepository
@@ -105,8 +114,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_back
-import nuvio.composeapp.generated.resources.curio_empty
-import nuvio.composeapp.generated.resources.curio_empty_history
 import nuvio.composeapp.generated.resources.curio_empty_matches
 import nuvio.composeapp.generated.resources.curio_empty_type
 import nuvio.composeapp.generated.resources.channel_add_to_menu
@@ -131,9 +138,7 @@ import nuvio.composeapp.generated.resources.curio_title
 import nuvio.composeapp.generated.resources.curio_what_did_you_think
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.random.Random
 import kotlin.time.Clock
-import kotlinx.coroutines.async
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -147,10 +152,6 @@ import com.nuvio.app.core.ui.glass.NuvioBackdrop
 import com.nuvio.app.core.ui.glass.nuvioBackdropSource
 import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import nuvio.composeapp.generated.resources.curio_row_for_you
-import nuvio.composeapp.generated.resources.curio_row_because
-import nuvio.composeapp.generated.resources.curio_row_hidden_gems
-import nuvio.composeapp.generated.resources.curio_row_new
-import nuvio.composeapp.generated.resources.curio_row_more
 import nuvio.composeapp.generated.resources.curio_hero_info
 import nuvio.composeapp.generated.resources.curio_hero_mute
 import nuvio.composeapp.generated.resources.curio_hero_unmute
@@ -285,10 +286,8 @@ fun CurioScreen(
     onPlaySources: ((MetaPreview) -> Unit)? = null,
 ) {
     val profileId = ProfileRepository.activeProfileId
-    val homeUiState by HomeRepository.uiState.collectAsStateWithLifecycle()
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
-    val progressUiState by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
     val libraryUiState by LibraryRepository.uiState.collectAsStateWithLifecycle()
 
     val revision by CurioStateRepository.revision.collectAsStateWithLifecycle()
@@ -297,146 +296,47 @@ fun CurioScreen(
     val scope = rememberCoroutineScope()
 
     var contentType by remember { mutableStateOf(CurioContentType.All) }
-    // A fresh seed for every visit, so the shelf reshuffles its near-equal picks on each return, as on TV.
-    val visitSeed = remember { Random.nextInt(1, Int.MAX_VALUE) }
+    val saved by CurioPicksStore.picks.collectAsStateWithLifecycle(initialValue = null)
+    val buildState by CurioPicksStore.buildState.collectAsStateWithLifecycle(initialValue = CurioBuildState.Idle)
+    val picks = saved?.takeIf { it.profileId == profileId }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     var menuTarget by remember { mutableStateOf<MetaPreview?>(null) }
     var showStats by remember { mutableStateOf(false) }
     var showDice by remember { mutableStateOf(false) }
-    var diceLoading by remember { mutableStateOf(false) }
-    var diceEmpty by remember { mutableStateOf(false) }
     val diceModel = remember { CurioDiceModel(scope) }
-    var filterItems by remember { mutableStateOf<List<MetaPreview>>(emptyList()) }
-    var filterLoading by remember { mutableStateOf(false) }
-    var moodRevision by remember { mutableStateOf(0) }
-    var deck by remember { mutableStateOf<CurioDeck?>(null) }
-    var deckLoading by remember { mutableStateOf(true) }
-    var emptyReason by remember { mutableStateOf<CurioEmpty?>(null) }
-
     LaunchedEffect(Unit) {
         WatchedRepository.ensureLoaded()
         WatchProgressRepository.ensureLoaded()
-        // The mood lists are fetched once a week; the shelf is ranked again as soon as a new list is saved.
-        if (CurioMoodLists.refreshIfDue()) moodRevision += 1
     }
 
-    // Documentary and Anime ask the installed addons (and Kitsu for anime) for their titles, as on TV.
-    LaunchedEffect(contentType) {
-        val filter = contentType.filter
-        if (filter == null) {
-            filterItems = emptyList()
-            filterLoading = false
-        } else {
-            filterLoading = true
-            filterItems = CurioGenreCatalogs.fetch(filter)
-            filterLoading = false
-        }
-        focusedKey = null
-    }
+    LaunchedEffect(contentType) { focusedKey = null }
 
     // Quick (Under 100 min) is no longer offered as a mood, so a stored choice of it falls back to For you.
     val mood = stored.mood().takeIf { it != CurioMood.Quick } ?: CurioMood.ForYou
-    LaunchedEffect(
-        profileId,
-        homeUiState.sections,
-        watchedUiState.items,
-        watchedUiState.watchedKeys,
-        fullyWatchedSeriesKeys,
-        progressUiState.entries,
-        stored,
-        contentType,
-        filterItems,
-        filterLoading,
-        moodRevision,
-    ) {
-        if (filterLoading) {
-            deckLoading = true
-            return@LaunchedEffect
-        }
-        deckLoading = true
-        val catalog = filterItems + curioCatalogOf(homeUiState.sections)
-        val history = curioHistoryOf(progressUiState.entries, watchedUiState.items)
-        val recommendations = if (history.isEmpty()) emptyMap() else CurioTmdb.recommendationsFor(history)
-        val built = CurioEngine.build(
-            catalog = catalog,
-            history = history,
-            recommendations = recommendations,
-            watchedKeys = curioWatchedKeysOf(catalog, watchedUiState.watchedKeys, fullyWatchedSeriesKeys),
-            reactions = stored.reactions(),
-            dismissed = stored.dismissedKeys(),
-            mood = if (contentType.filter != null) CurioMood.ForYou else mood,
-            rotationSeed = visitSeed,
-            nowYear = curioCurrentYear(),
-            filter = contentType.filter,
-            episodesWatched = curioEpisodesWatchedOf(watchedUiState.items),
-            moodPools = CurioMoodLists.pools(),
-        )
-        deck = built
-        emptyReason = when {
-            history.isEmpty() -> CurioEmpty.NoHistory
-            built.isEmpty -> CurioEmpty.NoMatches
-            else -> null
-        }
-        deckLoading = false
-    }
 
-    // Roll the dice: the pool is built once per visit, the first time the dice is opened.
-    LaunchedEffect(showDice) {
-        if (!showDice) return@LaunchedEffect
-        diceModel.open()
-        if (diceModel.dice != null) return@LaunchedEffect
-        diceLoading = true
-        diceEmpty = false
-        val anime = CurioGenreCatalogs.fetch(CurioFilter.Anime)
-        val catalog = curioCatalogOf(homeUiState.sections)
-        val history = curioHistoryOf(progressUiState.entries, watchedUiState.items)
-        val recommendations = if (history.isEmpty()) emptyMap() else CurioTmdb.recommendationsFor(history)
-        val watchedKeys = curioWatchedKeysOf(anime + catalog, watchedUiState.watchedKeys, fullyWatchedSeriesKeys)
-        val moodPools = CurioMoodLists.pools()
-        val episodes = curioEpisodesWatchedOf(watchedUiState.items)
-        val reactions = stored.reactions()
-        val dismissed = stored.dismissedKeys()
-        val year = curioCurrentYear()
-        val entries = withContext(Dispatchers.Default) {
-            CurioEngine.buildDicePool(
-                catalog = catalog,
-                history = history,
-                watchedKeys = watchedKeys,
-                reactions = reactions,
-                dismissed = dismissed,
-                rotationSeed = visitSeed,
-                nowYear = year,
-                episodesWatched = episodes,
-                recommendations = recommendations,
-                moodPools = moodPools,
-            ) + CurioEngine.buildDicePool(
-                catalog = anime + catalog,
-                history = history,
-                watchedKeys = watchedKeys,
-                reactions = reactions,
-                dismissed = dismissed,
-                rotationSeed = visitSeed,
-                nowYear = year,
-                filter = CurioFilter.Anime,
-                episodesWatched = episodes,
-                recommendations = recommendations,
-                moodPools = moodPools,
-            )
-        }
-        if (entries.isEmpty()) {
-            diceEmpty = true
-        } else {
-            diceModel.load(CurioDice(entries, year))
-        }
-        diceLoading = false
-    }
+    // Roll the dice draws from the same saved candidates, so it is ready as soon as there are picks.
+    LaunchedEffect(showDice) { if (showDice) diceModel.open() }
+    LaunchedEffect(picks != null) { if (picks != null) diceModel.load() }
 
-    // One flat shelf for the chosen type, each title once, as the TV page draws it.
-    val shelf: List<CurioPick> = remember(deck, contentType) {
-        val rows = deck?.rowsFor(contentType.kind)?.flatMap { it.picks }.orEmpty()
-        rows.distinctBy { curioKeyOf(it.item) }
+    // The shelf for the chosen type and mood, in the engine's order. Every one is saved, so switching is instant.
+    val chosenShelf = remember(picks, contentType, mood) {
+        val view = when (contentType.filter) {
+            CurioFilter.Documentary -> CurioView.Documentary
+            CurioFilter.Anime -> CurioView.Anime
+            null -> CurioView.General
+        }
+        picks?.shelves?.firstOrNull { it.view == view && (view != CurioView.General || it.mood?.name == mood.name) }
     }
-    val focused: CurioPick? = shelf.firstOrNull { curioKeyOf(it.item) == focusedKey } ?: shelf.firstOrNull()
+    val shelf: List<CurioPick> = remember(chosenShelf, contentType) {
+        val kind = when (contentType.kind) {
+            CurioKind.Movie -> CurioTitleKind.Movie
+            CurioKind.Series -> CurioTitleKind.Series
+            null -> null
+        }
+        chosenShelf?.picks.orEmpty().filter { kind == null || it.kind == kind }.map { it.toPhonePick() }
+    }
+    val shownThisVisit = remember { HashSet<String>() }
+    val focused: CurioPick? = shelf.firstOrNull { it.key == focusedKey } ?: shelf.firstOrNull()
     val focusedItem = focused?.item
 
     // The focused title's artwork and details, looked up once per title and kept for the session.
@@ -473,44 +373,40 @@ fun CurioScreen(
 
     fun rate(item: MetaPreview, reaction: CurioReaction) {
         val key = curioKeyOf(item) ?: return
-        CurioStateRepository.save(profileId, stored.withRating(key, reaction))
+        CurioStateRepository.react(profileId, key, reaction)
     }
 
-    val shelfEmptyText = when {
-        emptyReason == CurioEmpty.NoHistory -> stringResource(Res.string.curio_empty_history)
-        contentType != CurioContentType.All -> stringResource(Res.string.curio_empty_type)
-        else -> stringResource(Res.string.curio_empty_matches)
+    /** Opens a title from the page, and notes that a pick was opened. */
+    fun opened(item: MetaPreview) {
+        curioKeyOf(item)?.let(CurioPicksStore::reportOpened)
     }
 
-    val statsEntries = remember(progressUiState.entries) { curioWatchEntriesOf(progressUiState.entries) }
-    val genresById = remember(homeUiState.sections, filterItems) {
-        val map = HashMap<String, List<String>>()
-        (filterItems + curioCatalogOf(homeUiState.sections)).forEach { item ->
-            if (item.genres.isNotEmpty()) map.getOrPut(item.id.trim().lowercase()) { item.genres }
-        }
-        map
+    var statsRange by remember { mutableStateOf(CurioStatsRange.All) }
+    val statsInputs = rememberCurioStatsInputs(hydrate = showStats)
+    val allStats by produceState<CurioWatchStats?>(null, statsInputs) {
+        value = statsInputs?.let { inputs -> withContext(Dispatchers.Default) { inputs.build(CurioStatsRange.All) } }
     }
-    val stats = remember(statsEntries, genresById, watchedUiState.items, stored) {
-        buildCurioWatchStats(
-            statsEntries,
-            genresById,
-            watchedItems = watchedUiState.items,
-            ratedKeys = stored.reactions().loved + stored.reactions().liked,
-        )
+    val rangeStats by produceState<CurioWatchStats?>(null, statsInputs, statsRange) {
+        value = null
+        value = statsInputs?.takeIf { statsRange != CurioStatsRange.All }
+            ?.let { inputs -> withContext(Dispatchers.Default) { inputs.build(statsRange) } }
     }
+    val level = allStats?.level ?: 1
+    val levelProgress = allStats?.levelProgress ?: 0f
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val profile = profileState.profiles.firstOrNull { it.profileIndex == profileId }
 
     if (showStats) {
         PlatformBackHandler(enabled = true) { showStats = false }
         CurioWatchStatsPage(
-            stats = stats,
-            loading = false,
+            stats = allStats,
+            shown = rangeStats ?: allStats,
+            range = statsRange,
+            onRange = { statsRange = it },
+            loading = allStats == null,
             profileName = profile?.name,
             avatarColorHex = profile?.avatarColorHex,
-            loved = stored.reactions().loved.size,
-            liked = stored.reactions().liked.size,
-            notForMe = stored.reactions().hidden.size,
+            stored = stored,
             onPosterClick = onPosterClick,
             onRollGenre = { genre ->
                 diceModel.openWithGenre(genre)
@@ -532,8 +428,8 @@ fun CurioScreen(
         label = "curio-mood-glow",
     )
     val pageBackground = MaterialTheme.nuvio.colors.background
-    val reasonText = focused?.let { curioReasonText(it) }
-    val shelfSections = rememberCurioSections(shelf)
+    val reasonText = focused?.reason
+    val shelfTitle = stringResource(Res.string.curio_row_for_you)
     var showInfo by remember { mutableStateOf(false) }
     // The speaker button on the trailer overrides the saved "mute trailers" setting for this visit.
     var muteOverride by remember { mutableStateOf<Boolean?>(null) }
@@ -576,8 +472,8 @@ fun CurioScreen(
             item(key = "curio_header") {
                 CurioTopBar(
                     backdrop = pageBackdrop,
-                    level = stats.level,
-                    levelProgress = stats.levelProgress,
+                    level = level,
+                    levelProgress = levelProgress,
                     onBack = onBack,
                     onStats = { showStats = true },
                     onRoll = { showDice = true },
@@ -588,8 +484,8 @@ fun CurioScreen(
                 CurioHero(
                     item = focusedItem,
                     reason = reasonText,
-                    level = stats.level,
-                    levelProgress = stats.levelProgress,
+                    level = level,
+                    levelProgress = levelProgress,
                     onBack = onBack,
                     onStats = { showStats = true },
                     onRoll = { showDice = true },
@@ -609,6 +505,7 @@ fun CurioScreen(
                     watched = watched,
                     rating = rating,
                     onPlay = {
+                        opened(focusedItem)
                         if (focusedItem.isMovieType() && onPlaySources != null) {
                             onPlaySources(focusedItem)
                         } else {
@@ -654,7 +551,9 @@ fun CurioScreen(
                     selected = mood,
                     onSelect = { chosen ->
                         focusedKey = null
-                        scope.launch { CurioStateRepository.save(profileId, stored.copy(mood = chosen.storageKey)) }
+                        scope.launch {
+                            CurioStateRepository.update(profileId) { it.copy(mood = chosen.storageKey) }
+                        }
                     },
                     backdrop = pageBackdrop,
                     modifier = Modifier.padding(vertical = 4.dp),
@@ -664,30 +563,56 @@ fun CurioScreen(
 
         if (focusedItem == null) {
             item(key = "curio_state") {
-                if (deckLoading || filterLoading) {
+                if (picks == null && buildState != CurioBuildState.Failed) {
                     Box(modifier = Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
                         NuvioLoadingIndicator()
                     }
                 } else {
-                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
                         Text(
-                            text = if (emptyReason == null) stringResource(Res.string.curio_empty) else shelfEmptyText,
+                            text = stringResource(
+                                when {
+                                    picks == null -> Res.string.curio_build_failed
+                                    contentType != CurioContentType.All -> Res.string.curio_empty_type
+                                    else -> Res.string.curio_empty_matches
+                                },
+                            ),
                             color = MaterialTheme.nuvio.colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
+                        if (picks == null) {
+                            Text(
+                                text = stringResource(Res.string.curio_build_retry),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .clickable { CurioPicksStore.requestRebuild() }
+                                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                            )
+                        }
                     }
                 }
             }
         }
 
         if (shelf.isNotEmpty()) {
-            CurioShelfRails(
-                sections = shelfSections.take(1),
-                focusedKey = focusedItem?.let { curioKeyOf(it) },
+            CurioShelfRail(
+                key = "${contentType.name}_${mood.name}",
+                title = shelfTitle,
+                subtitle = chosenShelf?.subtitle?.takeIf { picks?.coldStart == true },
+                picks = shelf,
+                onShown = { key -> if (shownThisVisit.add(key)) CurioPicksStore.reportShown(listOf(key)) },
+                focusedKey = focused?.key,
                 glow = curioMoodColor(displayMood, 0.8f, 0.6f, 0.55f),
                 ratingOf = { curioRatingFor(stored, it) },
                 onSelect = { pick ->
-                    focusedKey = curioKeyOf(pick.item)
+                    focusedKey = pick.key
                     scope.launch { listState.animateScrollToItem(0) }
                 },
                 onLongPress = { pick -> menuTarget = pick.item },
@@ -702,13 +627,17 @@ fun CurioScreen(
         if (showDice) {
             CurioDiceScreen(
                 model = diceModel,
-                loading = diceLoading,
-                empty = diceEmpty,
+                loading = picks == null && buildState != CurioBuildState.Failed,
+                empty = picks == null && buildState == CurioBuildState.Failed,
                 onClose = { showDice = false },
                 onPlay = { item ->
+                    opened(item)
                     if (item.isMovieType() && onPlaySources != null) onPlaySources(item) else onPosterClick?.invoke(item)
                 },
-                onDetails = { item -> onPosterClick?.invoke(item) },
+                onDetails = { item ->
+                    opened(item)
+                    onPosterClick?.invoke(item)
+                },
                 onNotForMe = { item -> rate(item, CurioReaction.Hidden) },
             )
         }
@@ -731,6 +660,7 @@ fun CurioScreen(
             onDismiss = { menuTarget = null },
             onDetails = {
                 menuTarget = null
+                opened(target)
                 onPosterClick?.invoke(target)
             },
             onToggleLibrary = {
@@ -749,9 +679,6 @@ fun CurioScreen(
         )
     }
 }
-
-/** Why the shelf is empty, so the page can say so. */
-private enum class CurioEmpty { NoHistory, NoMatches }
 
 private fun MetaPreview.isMovieType(): Boolean = type.trim().lowercase() in setOf("movie", "film")
 
@@ -1191,92 +1118,74 @@ private fun curioKindLabel(item: MetaPreview): String =
 private fun genreLabel(genre: String): String =
     genre.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
 
-/** One titled rail of posters. */
-private data class CurioShelfSection(val key: String, val title: String, val picks: List<CurioPick>)
-
 /**
- * Splits the picks into rails the way the mockup does, each title appearing once: Picked for you, Because you watched
- * the title that produced the most picks, Hidden gems, New for you, then whatever is left under More to try.
+ * The shelf: every pick for the chosen type and mood in one rail that scrolls sideways. The poster of the title in the
+ * hero is lifted and ringed in white with the mood glow. Tap selects a title; long-press opens its menu. A poster that
+ * stays in view for a second is reported through [onShown], so Curio can rest titles that are passed over.
  */
-@Composable
-private fun rememberCurioSections(picks: List<CurioPick>): List<CurioShelfSection> {
-    val forYou = stringResource(Res.string.curio_row_for_you)
-    val hiddenGems = stringResource(Res.string.curio_row_hidden_gems)
-    val newForYou = stringResource(Res.string.curio_row_new)
-    val more = stringResource(Res.string.curio_row_more)
-    val bestSeed = remember(picks) {
-        picks.groupBy { pick -> pick.taste?.seeds?.maxByOrNull { it.strength }?.name }
-            .filterKeys { it != null }
-            .maxByOrNull { it.value.size }
-            ?.key
-    }
-    val because = bestSeed?.let { stringResource(Res.string.curio_row_because, it) }
-    return remember(picks, forYou, hiddenGems, newForYou, more, bestSeed, because) {
-        val used = HashSet<String>()
-        val out = ArrayList<CurioShelfSection>()
-        fun take(key: String, title: String, source: List<CurioPick>) {
-            // A rail needs at least two titles that no earlier rail has shown.
-            val chosen = source.filter { it.item.id !in used }.take(CURIO_RAIL_MAX)
-            if (chosen.size < 2) return
-            chosen.forEach { used += it.item.id }
-            out += CurioShelfSection(key, title, chosen)
-        }
-        take("for_you", forYou, picks)
-        if (bestSeed != null && because != null) {
-            take("because", because, picks.filter { p -> p.taste?.seeds?.maxByOrNull { it.strength }?.name == bestSeed })
-        }
-        take("gems", hiddenGems, picks.filter { it.reason == CurioReason.HiddenGem })
-        take("new", newForYou, picks.filter { it.reason == CurioReason.NewRelease })
-        take("more", more, picks)
-        out
-    }
-}
-
-private const val CURIO_RAIL_MAX = 12
-
-/**
- * The shelf: titled rails of posters that scroll sideways, as in the mockup. The poster of the title in the hero is
- * lifted and ringed in white with the mood glow. Tap selects a title; long-press opens its menu.
- */
-private fun LazyListScope.CurioShelfRails(
-    sections: List<CurioShelfSection>,
+private fun LazyListScope.CurioShelfRail(
+    key: String,
+    title: String,
+    subtitle: String?,
+    picks: List<CurioPick>,
+    onShown: (String) -> Unit,
     focusedKey: String?,
     glow: Color,
     ratingOf: (MetaPreview) -> CurioReaction?,
     onSelect: (CurioPick) -> Unit,
     onLongPress: (CurioPick) -> Unit,
 ) {
-    sections.forEach { section ->
-        item(key = "curio_shelf_${section.key}") {
-            Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+    item(key = "curio_shelf") {
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = curioButtonFontFamily()),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.nuvio.colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = if (subtitle == null) 10.dp else 2.dp),
+            )
+            if (subtitle != null) {
                 Text(
-                    text = section.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = curioButtonFontFamily()),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.nuvio.colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.nuvio.colors.textSecondary,
                     modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
                 )
-                LazyRow(
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(11.dp),
-                ) {
-                    items(section.picks, key = { it.item.id }) { pick ->
-                        CurioShelfCard(
-                            pick = pick,
-                            selected = curioKeyOf(pick.item) == focusedKey,
-                            glow = glow,
-                            rating = ratingOf(pick.item),
-                            onClick = { onSelect(pick) },
-                            onLongClick = { onLongPress(pick) },
-                        )
+            }
+            // A new choice starts its rail from the first poster.
+            val railState = androidx.compose.runtime.key(key) { rememberLazyListState() }
+            LaunchedEffect(railState, picks) {
+                snapshotFlow { railState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+                    .distinctUntilChanged()
+                    .collectLatest { visible ->
+                        delay(SHOWN_AFTER_MS)
+                        visible.forEach(onShown)
                     }
+            }
+            LazyRow(
+                state = railState,
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                items(picks, key = { it.key }) { pick ->
+                    CurioShelfCard(
+                        pick = pick,
+                        selected = pick.key == focusedKey,
+                        glow = glow,
+                        rating = ratingOf(pick.item),
+                        onClick = { onSelect(pick) },
+                        onLongClick = { onLongPress(pick) },
+                    )
                 }
             }
         }
     }
 }
+
+/** How long a poster must be in view before it counts as shown. */
+private const val SHOWN_AFTER_MS = 1_000L
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

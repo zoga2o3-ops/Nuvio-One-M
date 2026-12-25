@@ -81,6 +81,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.nuvio.app.features.player.OrientationClaims
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -270,17 +271,9 @@ internal fun YouTubeWatchPage(
     // Inline stays portrait while this page is on screen; the full player sets landscape when it opens.
     DisposableEffect(activity, screenActive) {
         if (!screenActive) return@DisposableEffect onDispose { }
-        val previous = activity?.requestedOrientation
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        onDispose { activity?.requestedOrientation = previous ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-    }
-    // The full player unlocks its landscape orientation while it leaves; make sure the portrait
-    // watch page wins once it is back on screen.
-    LaunchedEffect(activity, screenActive) {
-        if (!screenActive || activity == null) return@LaunchedEffect
-        if (activity.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        val owner = Any()
+        activity?.let { OrientationClaims.claim(it, owner, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) }
+        onDispose { activity?.let { OrientationClaims.release(it, owner) } }
     }
     DisposableEffect(activity, playable.videoId, screenActive) {
         if (!screenActive) return@DisposableEffect onDispose { }

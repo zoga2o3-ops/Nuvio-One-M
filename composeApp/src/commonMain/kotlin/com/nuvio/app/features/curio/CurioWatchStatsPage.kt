@@ -30,6 +30,35 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.nuvio.app.features.curio.engine.CurioHealth
+import com.nuvio.app.features.curio.engine.CurioPicksStore
+import com.nuvio.app.features.curio.engine.CurioRatedTitle
+import com.nuvio.app.features.curio.engine.CurioTasteBar
+import com.nuvio.app.features.curio.engine.CurioTasteSummary
+import nuvio.composeapp.generated.resources.curio_health_finished
+import nuvio.composeapp.generated.resources.curio_health_hidden
+import nuvio.composeapp.generated.resources.curio_health_none
+import nuvio.composeapp.generated.resources.curio_health_opened
+import nuvio.composeapp.generated.resources.curio_health_played
+import nuvio.composeapp.generated.resources.curio_health_rated
+import nuvio.composeapp.generated.resources.curio_health_shown
+import nuvio.composeapp.generated.resources.curio_health_sub
+import nuvio.composeapp.generated.resources.curio_stats_range_all
+import nuvio.composeapp.generated.resources.curio_stats_range_month
+import nuvio.composeapp.generated.resources.curio_stats_range_week
+import nuvio.composeapp.generated.resources.curio_stats_rated_empty
+import nuvio.composeapp.generated.resources.curio_stats_rated_unknown
+import nuvio.composeapp.generated.resources.curio_taste_decades
+import nuvio.composeapp.generated.resources.curio_taste_genres
+import nuvio.composeapp.generated.resources.curio_taste_languages
+import nuvio.composeapp.generated.resources.curio_taste_learning
+import nuvio.composeapp.generated.resources.curio_taste_title
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +111,6 @@ import nuvio.composeapp.generated.resources.curio_stats_hours_unit
 import nuvio.composeapp.generated.resources.curio_stats_level_word
 import nuvio.composeapp.generated.resources.curio_stats_loading
 import nuvio.composeapp.generated.resources.curio_stats_page_title
-import nuvio.composeapp.generated.resources.curio_stats_genres_known
 import nuvio.composeapp.generated.resources.curio_stats_rated_liked
 import nuvio.composeapp.generated.resources.curio_stats_rated_loved
 import nuvio.composeapp.generated.resources.curio_stats_rated_not_for_me
@@ -92,7 +120,6 @@ import nuvio.composeapp.generated.resources.curio_stats_taste_none
 import nuvio.composeapp.generated.resources.curio_stats_taste_sub
 import nuvio.composeapp.generated.resources.curio_stats_taste_title
 import nuvio.composeapp.generated.resources.curio_stats_titles_count
-import nuvio.composeapp.generated.resources.curio_stats_titles_watched_label
 import nuvio.composeapp.generated.resources.curio_stats_watch_time
 import nuvio.composeapp.generated.resources.curio_stats_xp_next
 import nuvio.composeapp.generated.resources.curio_stats_xp_progress
@@ -140,17 +167,22 @@ private val CardShape = RoundedCornerShape(30.dp)
  */
 @Composable
 internal fun CurioWatchStatsPage(
+    /** Everything ever watched: the level and XP. */
     stats: CurioWatchStats?,
+    /** The numbers for the chosen [range]. */
+    shown: CurioWatchStats?,
+    range: CurioStatsRange,
+    onRange: (CurioStatsRange) -> Unit,
     loading: Boolean,
     profileName: String?,
     avatarColorHex: String?,
-    loved: Int = 0,
-    liked: Int = 0,
-    notForMe: Int = 0,
+    stored: CurioStoredState,
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onRollGenre: ((String) -> Unit)? = null,
     onClose: () -> Unit,
 ) {
+    val taste by CurioPicksStore.taste.collectAsStateWithLifecycle(initialValue = null)
+    val health by CurioPicksStore.health.collectAsStateWithLifecycle(initialValue = null)
     val backdrop = rememberNuvioBackdrop()
     val pageColor = MaterialTheme.nuvio.colors.background
     Box(Modifier.fillMaxSize()) {
@@ -209,22 +241,25 @@ internal fun CurioWatchStatsPage(
                     CenteredMessage(stringResource(Res.string.curio_stats_empty))
                 else -> {
                     LevelCard(stats, backdrop)
+                    RangeSwitch(range, onRange)
+                    val span = shown ?: stats
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         GlassCard(backdrop, Modifier.weight(1f)) {
                             CardLabel(stringResource(Res.string.curio_stats_watch_time))
-                            BigNumber(value = hoursOf(stats.totalWatchedMs), unit = stringResource(Res.string.curio_stats_hours_unit))
-                            SubLine(stringResource(Res.string.curio_stats_titles_count, stats.titlesWatched))
+                            BigNumber(value = hoursOf(span.totalWatchedMs), unit = stringResource(Res.string.curio_stats_hours_unit))
+                            SubLine(stringResource(Res.string.curio_stats_titles_count, span.titlesWatched))
                         }
                         GlassCard(backdrop, Modifier.weight(1f)) {
                             CardLabel(stringResource(Res.string.curio_stats_episodes_label))
-                            BigNumber(value = stats.episodesWatched.toString(), unit = null)
-                            SubLine(stringResource(Res.string.curio_stats_films_hours, hoursOf(stats.movieWatchedMs)))
+                            BigNumber(value = span.episodesWatched.toString(), unit = null)
+                            SubLine(stringResource(Res.string.curio_stats_films_hours, hoursOf(span.movieWatchedMs)))
                         }
                     }
-                    BalanceCard(stats, backdrop)
-                    TasteCard(stats, backdrop, onRollGenre)
-                    RatingsCard(loved, liked, notForMe, backdrop)
-                    HealthCard(stats, backdrop)
+                    BalanceCard(span, backdrop)
+                    TasteCard(span, backdrop, onRollGenre)
+                    YourTasteCard(taste, backdrop)
+                    RatingsCard(stored, backdrop, onPosterClick)
+                    HealthCard(health, backdrop)
                 }
             }
         }
@@ -576,24 +611,100 @@ private fun TraitChip(trait: CurioTrait) {
 
 // ── Ratings and health ─────────────────────────────────────────────────────────────────────────────────
 
+/** How many titles are loved, liked and marked Not for me. Tapping one lists its titles, newest first. */
 @Composable
-private fun RatingsCard(loved: Int, liked: Int, notForMe: Int, backdrop: NuvioBackdrop) {
+private fun RatingsCard(stored: CurioStoredState, backdrop: NuvioBackdrop, onPosterClick: ((MetaPreview) -> Unit)?) {
+    var open by remember { mutableStateOf<CurioReaction?>(null) }
+    fun keysOf(reaction: CurioReaction?): List<String> = when (reaction) {
+        CurioReaction.Loved -> stored.loved
+        CurioReaction.Liked -> stored.liked
+        CurioReaction.Hidden -> stored.dismissed
+        else -> emptyList()
+    }
     GlassCard(backdrop, Modifier.fillMaxWidth()) {
         CardLabel(stringResource(Res.string.curio_stats_ratings_title))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RatingTile(CurioReaction.Loved, loved, stringResource(Res.string.curio_stats_rated_loved), Modifier.weight(1f))
-            RatingTile(CurioReaction.Liked, liked, stringResource(Res.string.curio_stats_rated_liked), Modifier.weight(1f))
-            RatingTile(CurioReaction.Hidden, notForMe, stringResource(Res.string.curio_stats_rated_not_for_me), Modifier.weight(1f))
+            listOf(
+                CurioReaction.Loved to Res.string.curio_stats_rated_loved,
+                CurioReaction.Liked to Res.string.curio_stats_rated_liked,
+                CurioReaction.Hidden to Res.string.curio_stats_rated_not_for_me,
+            ).forEach { (reaction, label) ->
+                RatingTile(reaction, keysOf(reaction).size, stringResource(label), selected = open == reaction, Modifier.weight(1f)) {
+                    open = if (open == reaction) null else reaction
+                }
+            }
+        }
+        if (open != null) {
+            val keys = keysOf(open)
+            val titles = remember(keys, stored.ratedAt) {
+                val times = stored.ratedAt.orEmpty()
+                CurioPicksStore.ratedTitles(keys.asReversed().sortedByDescending { times[it] ?: 0L })
+            }
+            Spacer(Modifier.height(14.dp))
+            if (titles.isEmpty()) {
+                Text(
+                    stringResource(if (keys.isEmpty()) Res.string.curio_stats_rated_empty else Res.string.curio_stats_rated_unknown),
+                    color = Ink2,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(titles, key = { it.key }) { title -> RatedPoster(title, onPosterClick) }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun RatingTile(reaction: CurioReaction, count: Int, label: String, modifier: Modifier) {
+private fun RatedPoster(title: CurioRatedTitle, onPosterClick: ((MetaPreview) -> Unit)?) {
+    Column(
+        Modifier.width(92.dp).clickable(enabled = onPosterClick != null, role = Role.Button) {
+            onPosterClick?.invoke(
+                MetaPreview(
+                    id = title.key.substringAfter(':'),
+                    type = title.key.substringBefore(':'),
+                    name = title.name,
+                    poster = title.poster,
+                ),
+            )
+        },
+    ) {
+        AsyncImage(
+            model = title.poster,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.08f)),
+        )
+        Text(
+            title.name,
+            color = Ink2,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun RatingTile(
+    reaction: CurioReaction,
+    count: Int,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     Column(
         modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.07f))
+            .background(Color.White.copy(alpha = if (selected) 0.18f else 0.07f))
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -609,21 +720,122 @@ private fun RatingTile(reaction: CurioReaction, count: Int, label: String, modif
     }
 }
 
-/** How much of what you have watched Curio can read the genres of, which is what its picks are built from. */
+/** What the last 30 days of Curio's picks came to, as plain counts. */
 @Composable
-private fun HealthCard(stats: CurioWatchStats, backdrop: NuvioBackdrop) {
+private fun HealthCard(health: CurioHealth?, backdrop: NuvioBackdrop) {
     GlassCard(backdrop, Modifier.fillMaxWidth()) {
         CardLabel(stringResource(Res.string.curio_stats_health_title))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(Res.string.curio_stats_titles_watched_label), color = Ink2, style = MaterialTheme.typography.bodyMedium)
-            Text(stats.titlesWatched.toString(), color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        if (health == null || health.shown == 0) {
+            Text(stringResource(Res.string.curio_health_none), color = Ink2, style = MaterialTheme.typography.bodyMedium)
+            return@GlassCard
         }
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(0.75.dp).background(Color.White.copy(alpha = 0.1f)))
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(Res.string.curio_stats_genres_known), color = Ink2, style = MaterialTheme.typography.bodyMedium)
-            Text(stats.titlesWithGenres.toString(), color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.curio_health_sub), color = Ink2, style = MaterialTheme.typography.labelMedium)
+        listOf(
+            Res.string.curio_health_shown to health.shown,
+            Res.string.curio_health_opened to health.opened,
+            Res.string.curio_health_played to health.played,
+            Res.string.curio_health_finished to health.finished,
+            Res.string.curio_health_rated to health.rated,
+            Res.string.curio_health_hidden to health.hidden,
+        ).chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (label, value) ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(value.toString(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(label), color = Ink2, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Last 7 days, Last 30 days or All time: what the cards under the level cover. */
+@Composable
+private fun RangeSwitch(selected: CurioStatsRange, onSelect: (CurioStatsRange) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CurioStatsRange.entries.forEach { range ->
+            val on = range == selected
+            Text(
+                text = stringResource(
+                    when (range) {
+                        CurioStatsRange.Week -> Res.string.curio_stats_range_week
+                        CurioStatsRange.Month -> Res.string.curio_stats_range_month
+                        CurioStatsRange.All -> Res.string.curio_stats_range_all
+                    },
+                ),
+                color = if (on) InkDark else Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(if (on) Color.White else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelect(range) }
+                    .padding(vertical = 12.dp),
+            )
+        }
+    }
+}
+
+/** What Curio has learned from the profile's history and ratings, and what it has been into lately. */
+@Composable
+private fun YourTasteCard(taste: CurioTasteSummary?, backdrop: NuvioBackdrop) {
+    GlassCard(backdrop, Modifier.fillMaxWidth()) {
+        CardLabel(stringResource(Res.string.curio_taste_title))
+        if (taste == null) {
+            Text(stringResource(Res.string.curio_taste_learning), color = Ink2, style = MaterialTheme.typography.bodyMedium)
+            return@GlassCard
+        }
+        taste.lately?.let {
+            Text(it, color = RingStart, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+        TasteBars(stringResource(Res.string.curio_taste_genres), taste.genres)
+        TasteBars(stringResource(Res.string.curio_taste_decades), taste.decades)
+        TasteBars(stringResource(Res.string.curio_taste_languages), taste.languages)
+    }
+}
+
+@Composable
+private fun TasteBars(title: String, bars: List<CurioTasteBar>) {
+    if (bars.isEmpty()) return
+    Text(title, color = Ink3, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+    val top = bars.maxOf { it.share }.coerceAtLeast(0.001f)
+    bars.take(4).forEach { bar ->
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                bar.label,
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(100.dp),
+            )
+            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+                Box(Modifier.fillMaxWidth((bar.share / top).coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(RingEnd))
+            }
+            Text(
+                "${percentOf(bar.share)}%",
+                color = Ink2,
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(38.dp),
+            )
         }
     }
 }

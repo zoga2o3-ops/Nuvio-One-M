@@ -269,7 +269,7 @@ internal object MusicInnertubeXStreams {
             withContext(Dispatchers.IO) {
                 val context = appContext ?: return@withContext null
                 // the engine has to be set up before it can run its web view
-                runCatching { LegacyAccountScopes.engine(context, LegacyAccountScope.MUSIC) }
+                runCatching { com.nuvio.app.youtube.YouTubeAccountScopes.rawEngine(context) }
                 if (!PoTokenBridge.isSupported() || visitorData.isBlank()) return@withContext null
                 // the request token is tied to the visitor and the stream token to the video
                 val request = PoTokenBridge.mint(visitorData) ?: return@withContext null

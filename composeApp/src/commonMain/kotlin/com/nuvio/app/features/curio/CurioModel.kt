@@ -1,11 +1,9 @@
 package com.nuvio.app.features.curio
 
+import com.nuvio.app.features.curio.engine.CurioPick as EnginePick
+import com.nuvio.app.features.curio.engine.TitleKeys
+import com.nuvio.app.features.curio.engine.curioOneDecimal
 import com.nuvio.app.features.home.MetaPreview
-
-/**
- * Curio's types, ported from the TV app (core/curio/CurioEngine.kt). Everything here is pure: the engine has no
- * network, no storage and no UI, so it can be unit tested and stays identical to the TV ranking.
- */
 
 /** Which half of the shelf a title belongs to. An anime is a series as far as the shelf is concerned. */
 enum class CurioKind(val key: String) {
@@ -49,85 +47,34 @@ enum class CurioMood(val storageKey: String) {
     }
 }
 
-/** Why a title is on the shelf, so the row can say it in plain words. */
-sealed interface CurioReason {
-    /** The row itself is a taste, so no per-title reason is needed. */
-    data class Taste(val cluster: String) : CurioReason
-    data class Genre(val genre: String) : CurioReason
-    data object HiddenGem : CurioReason
-    data object NewRelease : CurioReason
-    data object Popular : CurioReason
-}
-
-/** One watched title, weighted by how it was watched and how it was rated. */
-data class CurioSeed(
-    val id: String,
-    val name: String,
-    val kind: CurioKind,
-    val genres: Set<String>,
-    val weight: Double,
-    /** Position in the history, 0 being the most recent. Recency decays the weight. */
-    val recency: Int,
-) {
-    /** A recent, finished, loved title pulls much harder than an old one abandoned early. */
-    val strength: Double get() = weight / (recency.coerceAtLeast(0) + 1.0)
-}
-
-/** Watched titles that belong together, with a name built from what they share. */
-data class CurioTaste(
-    val name: String,
-    val seeds: List<CurioSeed>,
-    val genres: Set<String>,
-)
-
-data class CurioCandidate(
-    val item: MetaPreview,
-    val kind: CurioKind,
-    /** Names of the seeds this title was recommended from, where the source said so. */
-    val relatedTo: Set<String> = emptySet(),
-)
-
+/** One title Curio picked, as the page and Home draw it. */
 data class CurioPick(
     val item: MetaPreview,
-    val reason: CurioReason,
-    /** The taste the title was ranked under, so the page can say which watched titles it came from. */
-    val taste: CurioTaste? = null,
+    /** Why it was picked, in one line: "Because you loved Arrival", "Hidden gem · 7.9". */
+    val reason: String,
+    /** The engine's own key for the title, which ratings and reports are filed under. */
+    val key: String,
 )
 
-data class CurioRow(
-    val taste: CurioTaste?,
-    val kind: CurioKind?,
-    val picks: List<CurioPick>,
-)
-
-/** The whole shelf: rows for films and rows for series, built once per refresh. */
-data class CurioDeck(
-    val movieRows: List<CurioRow> = emptyList(),
-    val seriesRows: List<CurioRow> = emptyList(),
-) {
-    val isEmpty: Boolean get() = movieRows.isEmpty() && seriesRows.isEmpty()
-
-    fun rowsFor(kind: CurioKind?): List<CurioRow> = when (kind) {
-        CurioKind.Movie -> movieRows
-        CurioKind.Series -> seriesRows
-        null -> movieRows + seriesRows
-    }
-}
-
-/** One entry of the profile's watch history, as the engine reads it. */
-data class CurioHistoryEntry(
-    val contentId: String,
-    val name: String,
-    val contentType: String,
-    val season: Int?,
-    val episode: Int?,
-    val lastWatched: Long,
-    /** Share of the title watched, 0..1. */
-    val progressFraction: Float,
-    /** Playback position in ms; anything above zero means it was started. */
-    val position: Long,
-    /** Whether the title was marked finished. */
-    val completed: Boolean,
+/** An engine pick as the rest of the app shows a title. */
+internal fun EnginePick.toPhonePick(): CurioPick = CurioPick(
+    item = MetaPreview(
+        id = metaId,
+        type = metaType,
+        name = title,
+        poster = poster,
+        banner = backdrop,
+        logo = logo,
+        landscapePoster = backdrop,
+        description = overview,
+        releaseInfo = year?.toString(),
+        imdbRating = rating?.takeIf { it > 0f }?.let(::curioOneDecimal),
+        genres = genres,
+        runtime = runtimeMinutes?.takeIf { it > 0 }?.let { if (it >= 60) "${it / 60}h ${it % 60}m" else "${it}m" },
+        ageRating = certification,
+    ),
+    reason = reason,
+    key = key,
 )
 
 /** What this profile has said about titles: loved, liked, or never show me this again. */
@@ -137,34 +84,6 @@ data class CurioReactions(
     val hidden: Set<String> = emptySet(),
 ) {
     fun isHidden(key: String): Boolean = key in hidden
-
-    /** How much a reaction lifts a title in the ranking. Hidden titles are never scored. */
-    fun strength(key: String): Double = when (key) {
-        in loved -> 1.5
-        in liked -> 0.8
-        else -> 0.0
-    }
-
-    /**
-     * Genres this profile has turned down, counted from the titles it hid. A lean rather than a rule: a few
-     * rejected films say "not this one", not "never this kind".
-     */
-    fun dislikedGenres(titles: Collection<List<String>>): Map<String, Int> {
-        val counts = HashMap<String, Int>()
-        titles.forEach { genres ->
-            genres.map(::normalize).distinct().forEach { genre ->
-                counts[genre] = (counts[genre] ?: 0) + 1
-            }
-        }
-        return counts
-    }
-
-    /** How much a title is held back for the genres this profile turned down, 0 down to -1. */
-    fun dislikePenalty(genres: Collection<String>, disliked: Map<String, Int>): Double {
-        if (disliked.isEmpty()) return 0.0
-        val hits = genres.map(::normalize).distinct().sumOf { disliked[it] ?: 0 }
-        return -(hits.coerceAtMost(CURIO_DISLIKE_MAX_HITS) * CURIO_DISLIKE_PER_HIT)
-    }
 
     /**
      * Applies a reaction, clearing any opposing one: a title cannot be both loved and liked, and hiding it
@@ -180,14 +99,12 @@ data class CurioReactions(
 
 enum class CurioReaction { Loved, Liked, Hidden, Cleared }
 
-/** One rejection is worth this much against a title of the same genre. Small on purpose: it reorders, not excludes. */
-internal const val CURIO_DISLIKE_PER_HIT = 0.22
-
-/** Rejections stop counting past this many, so a whole genre cannot be buried by sheer volume. */
-internal const val CURIO_DISLIKE_MAX_HITS = 4
-
 /** The stable identity of a title across sources: kind plus id, lowercased. */
-internal fun curioKeyFor(kind: CurioKind, id: String): String = "${kind.key}:${id.trim().lowercase()}"
+internal fun curioKeyFor(kind: CurioKind, id: String): String = "${kind.key}:${TitleKeys.normalizeId(id)}"
+
+/** The key for a title of any addon's [type], so "tv" and "anime" are filed with series. */
+internal fun curioKeyFor(type: String, id: String): String =
+    curioKindOf(type)?.let { curioKeyFor(it, id) } ?: "${type.trim().lowercase()}:${id.trim().lowercase()}"
 
 /** The key a title is remembered under, or null when Curio does not rank it (only films and series are). */
 internal fun curioKeyOf(item: MetaPreview): String? = curioKindOf(item.type)?.let { curioKeyFor(it, item.id) }

@@ -245,11 +245,14 @@ internal fun MainTabsDestination(
                     val pillBottom = if (navBarNew) newPillBottom else classicPillBottom
                     // The Music tab's own mini player rises with the bar the same way, so an open bar never covers it.
                     val musicMiniRise by animateDpAsState(
-                        targetValue = if (navBarNew && newBarShown) 56.dp else 0.dp,
+                        targetValue = if (newBarShown) 56.dp else 0.dp,
                         animationSpec = tween(260),
                         label = "musicMiniRise",
                     )
-                    androidx.compose.runtime.SideEffect { MusicHost.miniRise = musicMiniRise }
+                    // The older floating bars never tuck away, so the mini player always clears them and their labels.
+                    val miniRise = if (navBarNew) musicMiniRise else 56.dp + navLabelHeight * navLabelFraction
+                    androidx.compose.runtime.SideEffect { MusicHost.miniRise = miniRise }
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { MusicHost.miniRise = 0.dp } }
                     // The Music tab draws its own mini player, so the shared pill is for the other tabs only.
                     if (sections.music && selectedTab != AppScreenTab.Music) {
                         MusicHost.nowPlayingPill?.invoke(

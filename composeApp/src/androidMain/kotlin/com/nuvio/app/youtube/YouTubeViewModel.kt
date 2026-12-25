@@ -9,8 +9,6 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions
-import com.liskovsoft.sharedutils.prefs.GlobalPreferences
-import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.resume
@@ -29,7 +27,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import com.nuvio.app.music.MusicAccountRepository
 
 enum class YtKind { VIDEO, CHANNEL, PLAYLIST }
 
@@ -149,11 +146,8 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private val service by lazy {
-        // MediaServiceCore reads its prefs through this singleton, so it must exist first.
-        GlobalPreferences.instance(context)
-        YouTubeServiceManager.instance()
-    }
+    /** The YouTube engine, using OneTube's own sign-in. Off the main thread: it may have to change accounts first. */
+    private val service get() = YouTubeAccountScopes.engine(context, AccountScope.ONETUBE)
     private val content: ContentService get() = service.contentService
 
     /** The page being shown: pages opened from it go on top, and Back takes them off. */
@@ -169,13 +163,13 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
         // The engine keeps the last video's links too; drop both, or the next lookup gets them back.
         override fun forget(videoId: String) {
             resolved.remove(videoId)
-            runCatching { service.invalidatePlaybackCache() }
+            runCatching { YouTubeAccountScopes.rawEngine(context).invalidatePlaybackCache() }
         }
 
         override suspend fun refresh(videoId: String): YtPlayable? {
             val old = resolved.remove(videoId)
             inflight.remove(videoId)?.cancel()
-            runCatching { service.invalidatePlaybackCache() }
+            runCatching { YouTubeAccountScopes.rawEngine(context).invalidatePlaybackCache() }
             return withContext(Dispatchers.IO) {
                 runCatching { resolveBlocking(videoId, old?.title.orEmpty(), old?.poster) }
                     .onFailure { Log.w(TAG, "refresh $videoId failed", it) }
@@ -188,8 +182,8 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
         OneTubeStreamRefresh.register(streamRefreshSource)
         selectTab(YouTubeSettings.lastTab())
         viewModelScope.launch {
-            // Whoever switched the account (this page, its settings or Music), the feeds are the new account's.
-            MusicAccountRepository.activeAccountChanges.collect {
+            // Wherever OneTube's account was switched (this page or its settings), the feeds are the new account's.
+            OneTubeAccountData.changes.collect {
                 resolved.clear()
                 selectTab(_state.value.tab)
             }
@@ -499,6 +493,7 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
                     var lastError: Throwable? = null
                     for (attempt in 0 until 3) {
                         if (generation != feedGeneration) return@runCatching
+                        val mark = YouTubeAccountScopes.mark(context, AccountScope.ONETUBE)
                         try {
                             collectObservable(source()) { groups ->
                                 if (generation != feedGeneration) return@collectObservable
@@ -522,6 +517,11 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
                                 }
                             }
                             lastError = null
+                            // Music used the engine meanwhile, so some rows may be its account's: read them again.
+                            if (attempt < 2 && !YouTubeAccountScopes.stillHeld(context, mark)) {
+                                got = false
+                                continue
+                            }
                             break
                         } catch (e: CancellationException) {
                             throw e
@@ -580,7 +580,9 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
         currentGroup = null
         val generation = ++feedGeneration
         loadJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { fetch() } }
+            val result = withContext(Dispatchers.IO) {
+                runCatching { YouTubeAccountScopes.reading(context, AccountScope.ONETUBE, fetch) }
+            }
             if (generation != feedGeneration) return@launch
             result.fold(
                 onSuccess = { feed ->
@@ -1017,7 +1019,7 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
     /** Turns YouTube's reason for refusing a video into something that says what to do. */
     private fun friendlyReason(reason: String?): String {
         val r = reason.orEmpty().lowercase()
-        val signedIn = runCatching { service.signInService.isSigned }.getOrDefault(false)
+        val signedIn = _state.value.signedIn
         return when {
             "age" in r || "confirm your age" in r || "inappropriate" in r ->
                 if (signedIn) "This video is age-restricted, and your account can't play it."
@@ -1085,7 +1087,9 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
 
     fun clearSearchHistory() {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { content.clearSearchHistory() }
+            runCatching {
+                YouTubeAccountScopes.holding(context, AccountScope.ONETUBE) { it.contentService.clearSearchHistory() }
+            }
             _suggestions.value = emptyList()
         }
     }

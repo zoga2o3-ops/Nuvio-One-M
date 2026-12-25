@@ -1,12 +1,15 @@
 package com.nuvio.app.music
 
 import android.app.Application
+import com.liskovsoft.mediaserviceinterfaces.oauth.Account
 import com.nuvio.app.music.engine.data.model.Song
+import com.nuvio.app.youtube.OneTubeAccountData
 import com.nuvio.app.youtube.YouTubeProgress
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -116,11 +119,30 @@ class MusicAccountDataTest {
     }
 
     @Test
-    fun watchProgressIsPerAccount() {
+    fun watchProgressFollowsOneTubesAccountOnly() {
         initStores()
+        val first = account("first@example.test")
+        val second = account("second@example.test")
+        OneTubeAccountData.follow(context, first)
         YouTubeProgress.record("youtube:abc", 30_000L, 60_000L)
         assertEquals(50, YouTubeProgress.localPercent("abc"))
         switchTo("a5")
+        assertEquals(50, YouTubeProgress.localPercent("abc"), "Music's account is not OneTube's")
+        OneTubeAccountData.follow(context, null)
+        assertEquals(50, YouTubeProgress.localPercent("abc"), "signing out keeps the place")
+        OneTubeAccountData.follow(context, second)
         assertEquals(0, YouTubeProgress.localPercent("abc"))
+        OneTubeAccountData.follow(context, first)
+        assertEquals(50, YouTubeProgress.localPercent("abc"))
     }
+
+    private fun account(email: String): Account = Proxy.newProxyInstance(
+        Account::class.java.classLoader, arrayOf(Account::class.java)
+    ) { _, method, _ ->
+        when (method.name) {
+            "getEmail" -> email
+            "isSelected" -> true
+            else -> null
+        }
+    } as Account
 }

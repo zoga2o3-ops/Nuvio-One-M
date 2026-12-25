@@ -2,25 +2,9 @@ package com.nuvio.app.music
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import com.liskovsoft.mediaserviceinterfaces.ServiceManager
-import com.liskovsoft.sharedutils.prefs.GlobalPreferences
-import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.net.Inet4Address
 import java.net.NetworkInterface
-
-/**
- * Music and the YouTube tab share the phone's one YouTube sign-in. The TV app keeps separate
- * account sets; the mobile app does not, so this is a thin adapter over the same engine.
- */
-enum class LegacyAccountScope { MUSIC }
-
-object LegacyAccountScopes {
-    fun engine(context: Context, scope: LegacyAccountScope): ServiceManager {
-        GlobalPreferences.instance(context.applicationContext)
-        return YouTubeServiceManager.instance()
-    }
-}
 
 object DeviceIpAddress {
     fun get(context: Context): String? {

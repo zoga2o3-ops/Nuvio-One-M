@@ -23,8 +23,8 @@ actual object YouTubePrefs {
 
     actual fun accountName(base: String): String {
         val ctx = appContext ?: return base
-        com.nuvio.app.music.MusicAccountData.init(ctx)
-        return com.nuvio.app.music.MusicAccountData.name(base)
+        OneTubeAccountData.init(ctx)
+        return OneTubeAccountData.name(base)
     }
 
     private fun prefs(name: String): SharedPreferences? {

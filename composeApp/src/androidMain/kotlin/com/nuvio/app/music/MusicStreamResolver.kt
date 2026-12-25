@@ -8,8 +8,8 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData
-import com.nuvio.app.music.LegacyAccountScope
-import com.nuvio.app.music.LegacyAccountScopes
+import com.nuvio.app.youtube.AccountScope
+import com.nuvio.app.youtube.YouTubeAccountScopes
 import com.nuvio.app.music.engine.data.YtMusicRepository
 import com.nuvio.app.music.engine.data.model.Song
 import com.nuvio.app.youtube.OneTubeStreamRefresh
@@ -393,7 +393,7 @@ object MusicStreamResolver {
         }
         // Music has its own YouTube sign-in. Make the engine hold Music's profiles before asking
         // for the stream; otherwise it resolves with whichever profile OneTube used last.
-        val manager = LegacyAccountScopes.engine(context, LegacyAccountScope.MUSIC)
+        val manager = YouTubeAccountScopes.engine(context, AccountScope.MUSIC)
 
         // The engine keeps the last video's links too; after a refusal they must not come back.
         if (forgotten.remove(videoId) || (withVideo && known != null)) runCatching { manager.invalidatePlaybackCache() }
@@ -501,7 +501,7 @@ object MusicStreamResolver {
             )
         }
         val context = appContext ?: return null
-        val manager = LegacyAccountScopes.engine(context, LegacyAccountScope.MUSIC)
+        val manager = YouTubeAccountScopes.engine(context, AccountScope.MUSIC)
         runCatching { manager.resetPlaybackClient() }
         var info = manager.mediaItemService.getFormatInfoObserve(videoId).blockingFirst()
         var attempts = 0

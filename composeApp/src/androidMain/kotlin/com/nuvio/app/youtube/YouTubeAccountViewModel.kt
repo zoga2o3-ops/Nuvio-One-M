@@ -4,8 +4,6 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account
-import com.liskovsoft.sharedutils.prefs.GlobalPreferences
-import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import com.nuvio.app.core.sync.ProfileSettingsSync
 import com.nuvio.app.music.MusicAccountRepository
 import io.reactivex.disposables.Disposable
@@ -19,8 +17,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Signs in to YouTube with the TV device-code flow, switches between accounts and profiles, and signs out. */
-class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
+/**
+ * Signs in to YouTube with the TV device-code flow, switches between accounts and profiles, and signs out, all for one
+ * part of the app: OneTube and Music each have their own sign-in.
+ */
+class YouTubeAccountViewModel(
+    private val context: Context,
+    private val part: AccountScope = AccountScope.ONETUBE,
+) : ViewModel() {
     private companion object {
         const val TAG = "YouTubeAccount"
         const val RECHECKS = 2
@@ -31,14 +35,10 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
     val state: StateFlow<YouTubeAccountState> = _state.asStateFlow()
 
     private var signIn: Disposable? = null
-    private var rawAccounts: List<Account> = emptyList()
+    /** The list's ids are made from each account's key, since the engine's own account id is the same for every profile. */
+    private var keyById: Map<Int, String> = emptyMap()
     private var autoOpenedCode: String? = null
     private val linkSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    private val signInService by lazy {
-        GlobalPreferences.instance(context)
-        YouTubeServiceManager.instance().signInService
-    }
 
     private fun label(a: Account): String =
         a.name?.takeIf(String::isNotBlank) ?: a.email?.takeIf(String::isNotBlank) ?: "Account"
@@ -52,21 +52,32 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
     private fun check(attempt: Int) {
         // Reading accounts touches storage, so keep it off the main thread.
         Schedulers.io().scheduleDirect {
-            val signed = runCatching { signInService.isSigned }.getOrDefault(false)
+            var list = runCatching { YouTubeAccountScopes.accounts(context, part) }.getOrDefault(emptyList())
+            var signed = list.any { it.isSelected }
             if (!signed && attempt < RECHECKS) {
                 Schedulers.io().scheduleDirect({ check(attempt + 1) }, RECHECK_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
                 return@scheduleDirect
             }
-            val list = runCatching { signInService.accounts.orEmpty() }.getOrDefault(emptyList())
-            rawAccounts = list
-            // Songs, picks and watch progress belong to one account: they move with it, also when Music is never opened.
+            if (!signed && runCatching { YouTubeAccountScopes.recover(context, part) }.getOrDefault(false)) {
+                list = runCatching { YouTubeAccountScopes.accounts(context, part) }.getOrDefault(emptyList())
+                signed = list.any { it.isSelected }
+            }
+            // Keep the saved copy current after a token refresh or a change of name or picture.
+            if (signed) runCatching { YouTubeAccountScopes.save(context, part) }
+            keyById = list.associate { account -> YouTubeAccountScopes.keyOf(account).let { it.hashCode() to it } }
+            val current = list.firstOrNull { it.isSelected }
+            // What belongs to one account moves with it: watch progress in OneTube; songs and picks in Music.
             runCatching {
-                MusicAccountRepository.init(context)
-                MusicAccountRepository.reconcile()
+                if (part == AccountScope.MUSIC) {
+                    MusicAccountRepository.init(context)
+                    MusicAccountRepository.reconcile()
+                } else {
+                    OneTubeAccountData.follow(context, current)
+                }
             }.onFailure { Log.w(TAG, "couldn't bring the account's data in line", it) }
-            val items = list.mapIndexed { index, it ->
+            val items = list.map {
                 YtAccount(
-                    id = index,
+                    id = YouTubeAccountScopes.keyOf(it).hashCode(),
                     name = label(it),
                     // Only worth showing the email when the name is something else.
                     detail = it.email?.takeIf { e -> e.isNotBlank() && e != label(it) },
@@ -74,8 +85,7 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
                     selected = it.isSelected
                 )
             }
-            val current = runCatching { signInService.selectedAccount }.getOrNull()
-            val linked = YouTubeAccountLink.load(context)
+            val linked = if (part == AccountScope.ONETUBE) YouTubeAccountLink.load(context) else null
             _state.update {
                 it.copy(
                     signedIn = signed,
@@ -92,7 +102,7 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
         signIn?.dispose()
         autoOpenedCode = null
         _state.update { it.copy(error = null, code = null) }
-        signIn = signInService.signInObserve()
+        signIn = YouTubeAccountScopes.signIn(context, part)
             .subscribeOn(Schedulers.io())
             .subscribe(
                 { code ->
@@ -136,7 +146,7 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
             _state.update { it.copy(error = "Sign in to YouTube first.") }
             return
         }
-        linkCurrentAccount()
+        Schedulers.io().scheduleDirect { linkCurrentAccount() }
     }
 
     /**
@@ -144,7 +154,9 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
      * times for the account that is now in use, then remember it.
      */
     private fun linkCurrentAccount(attempt: Int = 0) {
-        val account = runCatching { signInService.selectedAccount }.getOrNull()
+        // The link is OneTube's. Music's account stays with Music.
+        if (part != AccountScope.ONETUBE) return
+        val account = selectedAccount()
         if (account == null) {
             if (attempt < RECHECKS) {
                 Schedulers.io().scheduleDirect(
@@ -160,6 +172,9 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
         pushLinkedAccount()
     }
 
+    private fun selectedAccount(): Account? =
+        runCatching { YouTubeAccountScopes.accounts(context, part) }.getOrDefault(emptyList()).firstOrNull { it.isSelected }
+
     private fun pushLinkedAccount() {
         linkSyncScope.launch {
             runCatching { ProfileSettingsSync.pushCurrentProfileToRemote() }
@@ -170,16 +185,10 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
     /** Switches to another account or profile. [onDone] runs once it has taken effect. */
     fun selectAccount(id: Int, onDone: () -> Unit = {}) {
         Schedulers.io().scheduleDirect {
-            val account = rawAccounts.getOrNull(id)
-            runCatching { account?.let(signInService::selectAccount) }
+            val selected = runCatching { keyById[id]?.let { YouTubeAccountScopes.select(context, part, it) } }
                 .onFailure { Log.e(TAG, "couldn't switch account", it) }
-            // The feeds and stream lookups belong to the account that was in use.
-            runCatching { YouTubeServiceManager.instance().invalidateCache() }
-            if (account != null) {
-                val linked = YouTubeAccountLink.save(context, account)
-                _state.update { it.copy(linkedAccount = linked) }
-                pushLinkedAccount()
-            }
+                .getOrNull() == true
+            if (selected) linkCurrentAccount(RECHECKS)
             refresh()
             onDone()
         }
@@ -187,12 +196,19 @@ class YouTubeAccountViewModel (private val context: Context) : ViewModel() {
 
     fun signOut(onDone: () -> Unit = {}) {
         Schedulers.io().scheduleDirect {
-            runCatching { signInService.selectedAccount?.let(signInService::removeAccount) }
-                .onFailure { Log.e(TAG, "sign-out failed", it) }
-            runCatching { YouTubeServiceManager.instance().invalidateCache() }
-            YouTubeAccountLink.clear(context)
-            _state.update { it.copy(linkedAccount = null) }
-            pushLinkedAccount()
+            runCatching {
+                selectedAccount()?.let {
+                    // Music goes back to the account used last; its own list knows which that is.
+                    YouTubeAccountScopes.remove(
+                        context, part, YouTubeAccountScopes.keyOf(it), selectNext = part == AccountScope.ONETUBE,
+                    )
+                }
+            }.onFailure { Log.e(TAG, "sign-out failed", it) }
+            if (part == AccountScope.ONETUBE) {
+                YouTubeAccountLink.clear(context)
+                _state.update { it.copy(linkedAccount = null) }
+                if (selectedAccount() != null) linkCurrentAccount(RECHECKS) else pushLinkedAccount()
+            }
             refresh()
             onDone()
         }
