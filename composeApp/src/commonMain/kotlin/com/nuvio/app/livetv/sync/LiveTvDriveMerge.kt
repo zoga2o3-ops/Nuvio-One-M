@@ -8,6 +8,7 @@ import com.nuvio.app.livetv.data.AddonMergeReport
 import com.nuvio.app.livetv.data.SyncManifest
 import com.nuvio.app.livetv.data.TvAddonEnabled
 import com.nuvio.app.livetv.record.RecordingResumeCodec
+import com.nuvio.app.features.usenet.USENET_SYNC_KEYS
 import com.nuvio.app.music.MusicSyncBridge
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -535,7 +536,7 @@ private fun combineMusic(out: MutableMap<String, JsonElement>, local: JsonObject
 }
 
 /** Settings that are lists of sources, merged source by source. */
-private val SOURCE_LISTS = setOf("playlists", "epg_sources", "custom_channels", "music_liked", "music_playlists", "music_addons")
+private val SOURCE_LISTS = setOf("playlists", "epg_sources", "custom_channels", "music_liked", "music_playlists", "music_addons") + USENET_SYNC_KEYS
 
 /** Personal choices that combine between devices instead of one side overwriting the other. */
 private val PERSONAL_UNION_KEYS = setOf("favorites", "hidden_channels", "hidden_groups", "hidden_playlists")

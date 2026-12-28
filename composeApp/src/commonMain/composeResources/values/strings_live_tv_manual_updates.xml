@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Update playlists automatically</string>
+    <string name="live_tv_updates_auto_playlists_desc">Turn this off to update playlists only when you choose Update all. New playlists still load when you add them</string>
+    <string name="live_tv_updates_only_when_asked">Only when I ask</string>
+</resources>

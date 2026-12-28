@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">プレイリストを自動更新</string>
+    <string name="live_tv_updates_auto_playlists_desc">オフにすると、手動で更新したときだけプレイリストを更新します。新しいプレイリストは追加時に読み込まれます</string>
+    <string name="live_tv_updates_only_when_asked">手動のみ</string>
+</resources>

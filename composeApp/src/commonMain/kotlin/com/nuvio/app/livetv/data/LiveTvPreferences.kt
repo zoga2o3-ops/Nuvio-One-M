@@ -26,6 +26,7 @@ import com.nuvio.app.livetv.platform.remove
 import com.nuvio.app.livetv.platform.set
 import com.nuvio.app.livetv.platform.stringKey
 import com.nuvio.app.livetv.platform.stringSetKey
+import com.nuvio.app.features.usenet.USENET_SYNC_KEYS
 import com.nuvio.app.music.MusicSyncBridge
 import com.nuvio.app.music.engine.data.musicIoDispatcher
 import com.nuvio.app.music.musicRandomId
@@ -1900,6 +1901,8 @@ class LiveTvPreferences(
             val localPlaylists = decodePlaylists(p[Keys.playlists]).associateBy { it.id }
             val localEpgs = decodeEpgs(p[Keys.epgs]).associateBy { it.id }
             val manifest = SyncManifest.parse(data)
+            // An older version kept the Usenet sources it didn't know here, readable: they have their own store.
+            p.keys.filter { it.replace(PROFILE_SUFFIX, "") in USENET_SYNC_KEYS }.forEach { p.remove(stringKey(it)) }
             // Remove synced keys the other TV doesn't have — but only keys that TV's build
             // knew about (its manifest): a snapshot from an older build must not delete
             // keys it never had. No manifest = delete nothing.
@@ -2200,7 +2203,9 @@ class LiveTvPreferences(
     private companion object {
         const val EPG_SEP = "\u0001"
         /** Per-TV keys that Google Drive sync never copies. */
-        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled", "addon_channels", "custom_channels_wake")
+        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled", "addon_channels", "custom_channels_wake") +
+            // Written by the Drive sync itself, to their own encrypted store (UsenetSync).
+            USENET_SYNC_KEYS
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
         /** Also matches each profile's own copy ("recent_p2"). */
         val SYNC_EXCLUDED = object : AbstractSet<String>() {

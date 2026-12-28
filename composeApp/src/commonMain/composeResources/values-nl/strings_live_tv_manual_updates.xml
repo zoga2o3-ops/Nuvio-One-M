@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Playlists automatisch bijwerken</string>
+    <string name="live_tv_updates_auto_playlists_desc">Zet uit om playlists alleen op verzoek bij te werken. Nieuwe playlists worden geladen wanneer je ze toevoegt</string>
+    <string name="live_tv_updates_only_when_asked">Alleen op verzoek</string>
+</resources>

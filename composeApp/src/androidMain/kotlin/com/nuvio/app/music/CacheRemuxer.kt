@@ -10,7 +10,9 @@ import androidx.media3.common.util.Clock
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.DefaultAssetLoaderFactory
+import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.DefaultDecoderFactory
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -40,11 +42,15 @@ import kotlin.coroutines.resumeWithException
  * succeeded.
  */
 internal object CacheRemuxer {
+    private const val AAC_BITRATE = 256_000
+
     suspend fun remuxToM4a(
         context: Context,
         request: DownloadRequest,
         output: File,
         expectedBytes: Long = 0L,
+        /** Sound that isn't AAC is converted: other players skip an M4A with anything else inside. */
+        toAac: Boolean = true,
         onProgress: (Float) -> Unit = {},
     ): String = withContext(Dispatchers.Main.immediate) {
         val cacheStats = CacheStats()
@@ -74,11 +80,46 @@ internal object CacheRemuxer {
             sourceFactory,
             NoArtworkLoader,
         )
-        val transformer = Transformer.Builder(context)
+        val transformer = transformer(context, toAac)
             .setAssetLoaderFactory(assetLoaderFactory)
             .build()
 
-        return@withContext suspendCancellableCoroutine { continuation ->
+        run(transformer, edited, output, expectedBytes, cacheStats, onProgress)
+    }
+
+    /** Rewrites a file already on this phone as an M4A with AAC inside. */
+    suspend fun fileToM4a(
+        context: Context,
+        input: File,
+        output: File,
+        onProgress: (Float) -> Unit = {},
+    ): String = withContext(Dispatchers.Main.immediate) {
+        val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(input))).setRemoveVideo(true).build()
+        run(transformer(context, toAac = true).build(), edited, output, input.length(), CacheStats(), onProgress)
+    }
+
+    private fun transformer(context: Context, toAac: Boolean): Transformer.Builder {
+        val builder = Transformer.Builder(context)
+        if (toAac) {
+            // AAC that is already there is copied as it is; only other formats are encoded again.
+            builder.setAudioMimeType(MimeTypes.AUDIO_AAC).setEncoderFactory(
+                DefaultEncoderFactory.Builder(context)
+                    .setRequestedAudioEncoderSettings(AudioEncoderSettings.Builder().setBitrate(AAC_BITRATE).build())
+                    .build()
+            )
+        }
+        return builder
+    }
+
+    private suspend fun run(
+        transformer: Transformer,
+        edited: EditedMediaItem,
+        output: File,
+        expectedBytes: Long,
+        cacheStats: CacheStats,
+        onProgress: (Float) -> Unit,
+    ): String {
+        return suspendCancellableCoroutine { continuation ->
             val holder = ProgressHolder()
             val poller = android.os.Handler(android.os.Looper.getMainLooper())
             var lastState = Int.MIN_VALUE

@@ -28,9 +28,6 @@ internal object Mp3Encoder {
         input: File,
         output: File,
         bitrateKbps: Int,
-        title: String?,
-        artist: String?,
-        album: String?,
         onProgress: (Float) -> Unit = {},
     ) {
         val extractor = MediaExtractor()
@@ -55,10 +52,8 @@ internal object Mp3Encoder {
                     .setOutSampleRate(sampleRate)
                     .setOutChannels(channels)
                     .setOutBitrate(bitrateKbps)
-                    .setQuality(LAME_QUALITY)
-                    .setId3tagTitle(title.orEmpty())
-                    .setId3tagArtist(artist.orEmpty())
-                    .setId3tagAlbum(album.orEmpty()),
+                    // The tags are written afterwards, by SongFileTags: LAME's break on other alphabets.
+                    .setQuality(LAME_QUALITY),
             )
             lame = mp3
 

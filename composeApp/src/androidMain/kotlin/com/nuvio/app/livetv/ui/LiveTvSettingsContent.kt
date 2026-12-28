@@ -1,5 +1,7 @@
 package com.nuvio.app.livetv.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.nuvio.app.livetv.data.UpdateInterval
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -331,15 +333,23 @@ fun LiveTvSettingsContent() {
             SwitchRow(stringResource(Res.string.live_tv_ui_show_start_and_end_times), "Both times under each show, in taller rows.", settings.showProgramTimes) { v -> change { it.copy(showProgramTimes = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_show_episode_numbers), "\"S2 E5\" under a show's name.", settings.showEpisodeNumbers) { v -> change { it.copy(showEpisodeNumbers = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_line_for_the_current_time), null, settings.showNowLine) { v -> change { it.copy(showNowLine = v) } }
+            val onlyWhenAsked = stringResource(Res.string.live_tv_updates_only_when_asked)
             ChoiceRow(
                 stringResource(Res.string.live_tv_ui_refresh_the_guide),
-                "Every ${settings.epgRefreshHours} hours",
-                listOf(6, 12, 24, 48).map { "Every $it hours" to it },
+                if (UpdateInterval.isAutomatic(settings.epgRefreshHours)) "Every ${settings.epgRefreshHours} hours" else onlyWhenAsked,
+                listOf(6, 12, 24, 48).map { "Every $it hours" to it } + (onlyWhenAsked to UpdateInterval.MANUAL),
             ) { v -> change { it.copy(epgRefreshHours = v) } }
+            // The same choice as "Only when I ask" below. Back on: as often as before, or once a day.
+            val autoPlaylists = UpdateInterval.isAutomatic(settings.playlistRefreshHours)
+            var hoursBefore by rememberSaveable { mutableStateOf(UpdateInterval.DEFAULT_PLAYLIST_HOURS) }
+            SwitchRow(stringResource(Res.string.live_tv_updates_auto_playlists), stringResource(Res.string.live_tv_updates_auto_playlists_desc), autoPlaylists) { v ->
+                if (!v && autoPlaylists) hoursBefore = settings.playlistRefreshHours
+                change { it.copy(playlistRefreshHours = if (v) hoursBefore else UpdateInterval.MANUAL) }
+            }
             ChoiceRow(
                 stringResource(Res.string.live_tv_ui_refresh_playlists),
-                "Every ${settings.playlistRefreshHours} hours",
-                listOf(6, 12, 24, 48, 168).map { "Every $it hours" to it },
+                if (autoPlaylists) "Every ${settings.playlistRefreshHours} hours" else onlyWhenAsked,
+                listOf(6, 12, 24, 48, 168).map { "Every $it hours" to it } + (onlyWhenAsked to UpdateInterval.MANUAL),
             ) { v -> change { it.copy(playlistRefreshHours = v) } }
 
             }
@@ -1120,6 +1130,10 @@ private fun DriveSyncSection(live: LiveTv) {
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
         SwitchRow(stringResource(Res.string.live_tv_ui_sync_automatically), stringResource(Res.string.live_tv_ui_backup_soon), state.autoSync) { sync.setAutoSync(it) }
+        if (com.nuvio.app.features.usenet.UsenetRepository.isSupported) {
+            val usenet by sync.usenetSync.collectAsStateWithLifecycle()
+            SwitchRow(stringResource(Res.string.live_tv_ui_sync_usenet), stringResource(Res.string.live_tv_ui_sync_usenet_description), usenet) { sync.setUsenetSync(it) }
+        }
         ActionLine(stringResource(Res.string.live_tv_ui_back_up_now), stringResource(Res.string.live_tv_ui_save_setup_to_drive)) { sync.backUpNow() }
         ActionLine(stringResource(Res.string.live_tv_ui_restore_from_google_drive), stringResource(Res.string.live_tv_ui_replace_with_saved)) {
             scope.launch {

@@ -26,6 +26,18 @@ import org.jetbrains.compose.resources.getString
 internal actual object UsenetPlatform {
     private lateinit var appContext: Context
     private val sourceStorage by lazy { UsenetSourceStorage(appContext) }
+    private val syncState by lazy { UsenetSyncState.get(appContext) }
+
+    /** Google Drive sync of the sources, off until switched on. */
+    val sync by lazy {
+        UsenetSync(syncState, object : UsenetSync.Store {
+            override fun read(profileId: Int) = sourceStorage.read(profileId)
+            override fun write(profileId: Int, value: UsenetSourceConfiguration) {
+                sourceStorage.update(profileId, value)
+                sourceStats.knowProviders(value.providers)
+            }
+        })
+    }
     private val engineStorage by lazy { UsenetEngineSettingsStorage(appContext) }
     private val indexerStateStorage by lazy { SharedPreferencesNewznabStateStorage(appContext) }
     private val unplayableStorage by lazy { SharedPreferencesUnplayableReleaseStorage(appContext) }
@@ -63,14 +75,20 @@ internal actual object UsenetPlatform {
         sourceStorage.read(profileId).also { sourceStats.knowProviders(it.providers) }
 
     actual fun saveSources(profileId: Int, value: UsenetSourceConfiguration) {
+        val before = runCatching { sourceStorage.read(profileId) }.getOrNull()
         sourceStorage.update(profileId, value)
         sourceStats.knowProviders(value.providers)
+        syncState.edited(profileId, before, value)
     }
 
-    actual fun removeProfile(profileId: Int) = sourceStorage.removeProfile(profileId)
+    actual fun removeProfile(profileId: Int) {
+        syncState.forgetProfile(profileId)
+        sourceStorage.removeProfile(profileId)
+    }
 
     actual fun clearAll() {
         if (!ready) return
+        syncState.clear()
         sourceStorage.clear()
         indexerStateStorage.clear()
         unplayableStorage.clear()

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">עדכון אוטומטי של רשימות השמעה</string>
+    <string name="live_tv_updates_auto_playlists_desc">כבו כדי לעדכן רשימות השמעה רק לפי בקשה. רשימות חדשות נטענות כשמוסיפים אותן</string>
+    <string name="live_tv_updates_only_when_asked">רק לפי בקשה</string>
+</resources>

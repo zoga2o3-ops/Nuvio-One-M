@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">自动更新播放列表</string>
+    <string name="live_tv_updates_auto_playlists_desc">关闭后,仅在您手动更新时才更新播放列表。新播放列表会在添加时加载</string>
+    <string name="live_tv_updates_only_when_asked">仅手动更新</string>
+</resources>

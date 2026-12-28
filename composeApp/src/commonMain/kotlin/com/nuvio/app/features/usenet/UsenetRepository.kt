@@ -18,7 +18,7 @@ data class UsenetUiState(
 
 /**
  * The active profile's Usenet sources and the device's engine settings. Sources hold provider
- * passwords and indexer keys: they stay on the device, encrypted, and are never synced.
+ * passwords and indexer keys: they stay on the device, encrypted, unless their Google Drive sync is switched on.
  */
 object UsenetRepository {
     private val log = Logger.withTag("UsenetRepository")
@@ -91,6 +91,11 @@ object UsenetRepository {
             _uiState.value = current.copy(sources = updated, error = false)
             updated
         }
+    }
+
+    /** The Google Drive sync wrote sources: show the active profile's as they are now. */
+    internal fun reloadAfterSync() {
+        if (hasLoaded) load()
     }
 
     fun updateEngineSettings(change: (UsenetConfiguration) -> UsenetConfiguration) {

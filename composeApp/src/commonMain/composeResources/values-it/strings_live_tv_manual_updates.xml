@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Aggiorna le playlist automaticamente</string>
+    <string name="live_tv_updates_auto_playlists_desc">Disattiva per aggiornare le playlist solo quando lo chiedi. Le nuove playlist si caricano quando le aggiungi</string>
+    <string name="live_tv_updates_only_when_asked">Solo quando lo chiedo</string>
+</resources>

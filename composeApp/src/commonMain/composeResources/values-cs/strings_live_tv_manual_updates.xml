@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Aktualizovat playlisty automaticky</string>
+    <string name="live_tv_updates_auto_playlists_desc">Vypněte, aby se playlisty aktualizovaly jen na vaši žádost. Nové playlisty se po přidání načtou</string>
+    <string name="live_tv_updates_only_when_asked">Jen na požádání</string>
+</resources>

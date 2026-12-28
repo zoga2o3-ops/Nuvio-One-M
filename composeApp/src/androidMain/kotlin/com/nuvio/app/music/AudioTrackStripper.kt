@@ -30,7 +30,7 @@ internal object AudioTrackStripper {
             muxer.start()
             extractor.selectTrack(audioTrack)
 
-            val maxChunk = (format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).takeIf { it > 0 }
+            val maxChunk = (format.takeIf { it.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE) }?.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)?.takeIf { it > 0 }
                 ?: (256 * 1024)).coerceAtLeast(64 * 1024)
             val buffer = java.nio.ByteBuffer.allocateDirect(maxChunk)
             val info = MediaCodec.BufferInfo()

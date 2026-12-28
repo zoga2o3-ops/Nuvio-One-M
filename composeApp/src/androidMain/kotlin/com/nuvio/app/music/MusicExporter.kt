@@ -1,11 +1,8 @@
 package com.nuvio.app.music
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
 import androidx.media3.exoplayer.offline.DownloadRequest
 import com.nuvio.app.music.engine.data.model.Song
@@ -14,11 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.InputStream
-import java.util.concurrent.TimeUnit
 
 /** Result of an export attempt, so the UI can show something specific. */
 enum class MusicExportResult {
@@ -30,8 +24,8 @@ enum class MusicExportResult {
 
 /** File format for an export. */
 enum class MusicExportFormat(val label: String, val extension: String) {
-    /** Straight copy of the stream: no re-encode, best quality, fastest. */
-    M4a("M4A (original quality)", "m4a"),
+    /** A copy where the sound is AAC already, otherwise converted to AAC, which every player reads. */
+    M4a("M4A (best quality)", "m4a"),
 
     /** Re-encoded to MP3 for players that don't accept AAC/Opus. */
     Mp3("MP3 (compatible)", "mp3"),
@@ -48,16 +42,10 @@ internal data class MusicExportUpdate(val phase: String, val fraction: Float?)
  * goes through the same data source the download used: googlevideo ties a URL to the client that
  * asked for it, and any other client is answered with 403 even while the URL keeps playing.
  *
- * On Android 10+ the file is published through MediaStore, which needs no permission and makes it
- * visible to file managers and other players. Older releases fall back to a plain file under
- * Music/Nuvio.
+ * The file goes to the folder the user picked, with the song's details and cover inside, and the phone is
+ * then asked to read it, which is what makes it show up in other players and file managers.
  */
 internal object MusicExporter {
-
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
 
     private val unsafeNameCharacters = Regex("""[\\/:*?"<>|\u0000-\u001F]""")
 
@@ -147,6 +135,8 @@ internal object MusicExporter {
                 download,
                 m4a,
                 expectedBytes = MusicDownloads.downloadedBytes(song.videoId),
+                // An MP3 is made from the original sound: converting it twice would only lose quality.
+                toAac = format == MusicExportFormat.M4a,
             ) { fraction ->
                 if (fraction > lastReported) {
                     lastReported = fraction
@@ -160,9 +150,7 @@ internal object MusicExporter {
             when (format) {
                 MusicExportFormat.M4a -> {
                     onUpdate(MusicExportUpdate("Saving", 0.97f))
-                    m4a.inputStream().use {
-                        store(context, fileName(song, "m4a"), "audio/mp4", it)
-                    }
+                    save(context, song, m4a)
                     onUpdate(MusicExportUpdate("Saving", 1f))
                 }
                 MusicExportFormat.Mp3 -> {
@@ -174,9 +162,6 @@ internal object MusicExporter {
                             input = m4a,
                             output = mp3,
                             bitrateKbps = MP3_BITRATE_KBPS,
-                            title = song.title,
-                            artist = song.artist,
-                            album = song.albumName,
                             onProgress = { fraction ->
                                 onUpdate(
                                     MusicExportUpdate(
@@ -191,9 +176,7 @@ internal object MusicExporter {
                                 "${android.os.SystemClock.elapsedRealtime() - encodeStarted}ms"
                         )
                         onUpdate(MusicExportUpdate("Saving", 0.95f))
-                        mp3.inputStream().use {
-                            store(context, fileName(song, "mp3"), "audio/mpeg", it)
-                        }
+                        save(context, song, mp3)
                         onUpdate(MusicExportUpdate("Saving", 1f))
                     } finally {
                         mp3.delete()
@@ -253,7 +236,7 @@ internal object MusicExporter {
      * encoded with LAME. This is lossy-to-lossy and slower than the copy, which is why M4A stays
      * the default.
      */
-    private fun exportMp3(
+    private suspend fun exportMp3(
         context: Context,
         song: Song,
         stream: ResolvedMusicStream,
@@ -269,13 +252,10 @@ internal object MusicExporter {
                 input = temp,
                 output = mp3,
                 bitrateKbps = MP3_BITRATE_KBPS,
-                title = song.title,
-                artist = song.artist,
-                album = song.albumName,
                 onProgress = { fraction -> onUpdate(MusicExportUpdate("Converting to MP3", fraction)) },
             )
             onUpdate(MusicExportUpdate("Saving", 1f))
-            mp3.inputStream().use { store(context, fileName(song, "mp3"), "audio/mpeg", it) }
+            save(context, song, mp3)
         } finally {
             temp.delete()
             mp3.delete()
@@ -383,44 +363,77 @@ internal object MusicExporter {
         ExportAttempt.note("fetched ${target.length()} bytes via player data source")
     }
 
-    private fun download(context: Context, song: Song, stream: ResolvedMusicStream) {
-        val container = stream.mimeType?.takeIf { it.startsWith("audio/") || it.startsWith("video/") }
-        // The engine's only fetchable stream is the combined muxed one, so pull a temp copy and
-        // keep just the audio track when it also carries video.
-        if (stream.carriesVideo || container == null) {
-            val temp = File.createTempFile("nuvio-export-", ".bin", context.cacheDir)
-            try {
-                downloadToFile(song, stream, temp)
-                ExportAttempt.note("downloaded ${temp.length()} bytes, stripping video")
+    private suspend fun download(context: Context, song: Song, stream: ResolvedMusicStream) {
+        val temp = File.createTempFile("nuvio-export-", ".bin", context.cacheDir)
+        try {
+            downloadToFile(song, stream, temp)
+            // The combined stream also has the video: keep just the sound.
+            if (stream.carriesVideo || stream.mimeType?.startsWith("audio/") != true) {
                 val audioOnly = File.createTempFile("nuvio-audio-", ".m4a", context.cacheDir)
                 try {
-                    val mime = AudioTrackStripper.stripToAudio(temp, audioOnly)
-                    ExportAttempt.note("stripped audio: $mime ${audioOnly.length()} bytes")
-                    audioOnly.inputStream().use {
-                        store(context, fileName(song, extensionFor(mime)), mime, it)
-                    }
+                    ExportAttempt.note("stripped audio: ${AudioTrackStripper.stripToAudio(temp, audioOnly)} ${audioOnly.length()} bytes")
+                    save(context, song, audioOnly)
                 } finally {
                     audioOnly.delete()
                 }
-            } finally {
-                temp.delete()
+            } else {
+                save(context, song, temp)
             }
-            return
-        }
-        val mimeType = container
-        val name = fileName(song, extensionFor(mimeType))
-        val cached = openCachedStream(stream)
-        if (cached != null) {
-            cached.use { store(context, name, mimeType, it) }
-            return
-        }
-        val temp = File.createTempFile("nuvio-export-", ".bin", context.cacheDir)
-        try {
-            fetchToFile(stream, temp)
-            temp.inputStream().use { store(context, name, mimeType, it) }
         } finally {
             temp.delete()
         }
+    }
+
+    /**
+     * Saves [file] so any player can list it: in a format they know, with the song's details and
+     * cover inside, and named for what it really is rather than what its server called it.
+     */
+    private suspend fun save(context: Context, song: Song, file: File) {
+        val temporary = mutableListOf<File>()
+        fun temp(extension: String) = File.createTempFile("nuvio-save-", extension, context.cacheDir).also { temporary += it }
+        try {
+            var ready = file
+            var container = SongFileTags.containerOf(ready)
+            val codec = audioCodec(ready)
+            ExportAttempt.note("made $container with $codec inside")
+            if (needsConverting(container, codec)) {
+                ready = temp(".m4a").also { CacheRemuxer.fileToM4a(context, file, it) }
+                container = SongFileTags.containerOf(ready)
+            } else if (container == SongContainer.MP4 && SongFileTags.isFragmented(ready)) {
+                ready = temp(".m4a").also { AudioTrackStripper.stripToAudio(file, it) }
+            }
+            val kind = container ?: error("This song's format isn't known")
+            val tags = SongTags(song.title.ifBlank { song.videoId }, song.artist, song.albumName, SongCover.jpeg(song.thumbnailUrl))
+            when (kind) {
+                SongContainer.MP4 -> {
+                    // On a copy: a file that can't take the details is still worth saving without them.
+                    val tagged = temp(".m4a")
+                    runCatching { ready.copyTo(tagged, overwrite = true); SongFileTags.writeMp4(tagged, tags) }
+                        .onSuccess { ready = tagged }
+                        .onFailure { ExportAttempt.note("no details written: ${it.message}") }
+                }
+                SongContainer.MP3 -> ready = temp(".mp3").also { SongFileTags.writeMp3(ready, it, tags) }
+                else -> Unit
+            }
+            ready.inputStream().use { store(context, fileName(song, kind.extension), kind.mimeType, it) }
+        } finally {
+            temporary.forEach { it.delete() }
+        }
+    }
+
+    /** Opus and Vorbis, and AAC without a proper file around it, are what other music apps leave out. */
+    internal fun needsConverting(container: SongContainer?, codec: String?): Boolean =
+        container == null || container == SongContainer.WEBM || container == SongContainer.OGG ||
+            container == SongContainer.ADTS || codec == "audio/opus" || codec == "audio/vorbis"
+
+    private fun audioCodec(file: File): String? {
+        val extractor = android.media.MediaExtractor()
+        return runCatching {
+            extractor.setDataSource(file.absolutePath)
+            (0 until extractor.trackCount).firstNotNullOfOrNull { index ->
+                extractor.getTrackFormat(index).getString(android.media.MediaFormat.KEY_MIME)?.takeIf { it.startsWith("audio/") }
+            }
+        }.getOrNull().also { extractor.release() }
     }
 
     private fun store(context: Context, fileName: String, mimeType: String, source: InputStream) {
@@ -455,13 +468,24 @@ internal object MusicExporter {
             runCatching { target.delete() }
             throw error
         }
+        listForOtherApps(context, target.uri)
         return "${folder.name ?: "Chosen folder"}/${target.name ?: fileName}"
     }
 
-    internal fun extensionFor(mimeType: String): String = when {
-        mimeType.contains("webm", ignoreCase = true) -> "webm"
-        mimeType.contains("mpeg", ignoreCase = true) -> "mp3"
-        else -> "m4a"
+    /** Has the phone read the finished file, so Samsung Music, Spotify and Files list it right away. */
+    private fun listForOtherApps(context: Context, file: Uri) {
+        if (file.authority != "com.android.externalstorage.documents") return
+        val id = runCatching { android.provider.DocumentsContract.getDocumentId(file) }.getOrNull() ?: return
+        @Suppress("DEPRECATION")
+        val path = pathOf(id, Environment.getExternalStorageDirectory().path) ?: return
+        android.media.MediaScannerConnection.scanFile(context.applicationContext, arrayOf(path), null, null)
+    }
+
+    /** "primary:Music/Song.m4a" as a path on the phone, or on its memory card for any other name. */
+    internal fun pathOf(documentId: String, primary: String): String? {
+        val volume = documentId.substringBefore(':', "").ifBlank { return null }
+        val inside = documentId.substringAfter(':').ifBlank { return null }
+        return if (volume == "primary") "$primary/$inside" else "/storage/$volume/$inside"
     }
 
     internal fun fileName(song: Song, extension: String): String {
