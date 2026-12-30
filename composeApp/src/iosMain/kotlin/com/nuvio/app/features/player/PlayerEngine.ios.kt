@@ -26,9 +26,11 @@ import androidx.compose.ui.interop.UIKitViewController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.ui.AppImageCache
 import com.nuvio.app.features.autosync.AutoSyncMpvCoordinator
 import com.nuvio.app.features.autosync.AutoSyncMpvEngineController
 import com.nuvio.app.features.autosync.IosAutoSyncMpvPlatform
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.delay
@@ -401,6 +403,11 @@ actual fun PlatformPlayerSurface(
         onDispose {
             bridge.setSubtitleTextHandler(null)
             bridge.destroy()
+            // After playback on a 2 GB iPad, let MPV buffers and decoded artwork go before Home draws.
+            if (LiveTvPlatform.isLowMemoryTier) {
+                AppImageCache.trimMemory()
+                LiveTvPlatform.collectGarbage()
+            }
         }
     }
 

@@ -1,5 +1,7 @@
 package com.nuvio.app.livetv.platform
 
+import android.app.ActivityManager
+import android.content.Context
 import com.nuvio.app.livetv.data.BackgroundWork
 import com.nuvio.app.music.MusicPrefs
 import java.io.File
@@ -10,6 +12,17 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+
+private const val LOW_MEMORY_TIER_MAX_BYTES = 2L * 1024 * 1024 * 1024
+
+private fun detectLowMemoryTier(): Boolean = runCatching {
+    val context = MusicPrefs.applicationContext() ?: return@runCatching false
+    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    if (manager?.isLowRamDevice == true) return@runCatching true
+    val info = ActivityManager.MemoryInfo()
+    manager?.getMemoryInfo(info)
+    info.totalMem in 1L..LOW_MEMORY_TIER_MAX_BYTES
+}.getOrDefault(false)
 
 actual object LiveTvPlatform {
     actual fun sha256Hex(bytes: ByteArray): String =
@@ -152,6 +165,8 @@ actual object LiveTvPlatform {
     actual fun gunzipBytes(bytes: ByteArray): ByteArray? = runCatching {
         GZIPInputStream(bytes.inputStream(), 64 * 1024).use { it.readBytes() }
     }.getOrNull()
+
+    actual val isLowMemoryTier: Boolean by lazy { detectLowMemoryTier() }
 
     actual fun memoryUsedBytes(): Long = runCatching {
         val runtime = Runtime.getRuntime()

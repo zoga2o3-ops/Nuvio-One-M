@@ -74,6 +74,9 @@ expect object LiveTvPlatform {
     /** Gzip-decompresses [bytes] (RFC 1952); null on failure. */
     fun gunzipBytes(bytes: ByteArray): ByteArray?
 
+    /** True on 2 GB-class devices (the iPad 6 / 1.5 GB Fire TV class). */
+    val isLowMemoryTier: Boolean
+
     /** Bytes of memory in use by the app, or 0 when the platform does not report it. */
     fun memoryUsedBytes(): Long
 

@@ -1,3 +1,4 @@
+import Foundation
 import UIKit
 import UserNotifications
 import ComposeApp
@@ -78,6 +79,12 @@ final class OrientationLockCoordinator {
         observers.append(
             center.addObserver(forName: unlockPlayerOrientationNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.setLandscapeLock(enabled: false)
+            }
+        )
+        observers.append(
+            center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+                URLCache.shared.removeAllCachedResponses()
+                MainViewControllerKt.handleIosMemoryPressure()
             }
         )
     }

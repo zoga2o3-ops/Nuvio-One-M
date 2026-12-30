@@ -15,7 +15,10 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import platform.Foundation.NSCachesDirectory
@@ -55,6 +58,8 @@ import platform.zlib.inflate
 import platform.zlib.inflateEnd
 import platform.zlib.inflateInit2
 import platform.zlib.z_stream
+
+private const val LOW_MEMORY_TIER_MAX_BYTES = 2L * 1024 * 1024 * 1024
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 actual object LiveTvPlatform {
@@ -204,7 +209,11 @@ actual object LiveTvPlatform {
 
     actual fun gunzipBytes(bytes: ByteArray): ByteArray? = runCatching {
         if (bytes.isEmpty()) return@runCatching null
-        val chunks = ArrayList<ByteArray>()
+        // Grow one output buffer instead of holding 64 KB chunks plus a second full copy
+        // (the old path nearly doubled the peak on a 50-200 MB guide). Gzip's trailer carries
+        // the uncompressed size, so the usual case allocates the right size once.
+        val expected = expectedGunzipSize(bytes)
+        var out = ByteArray(if (expected > 0) expected else 64 * 1024)
         var total = 0
         memScoped {
             val stream = alloc<z_stream>()
@@ -224,16 +233,15 @@ actual object LiveTvPlatform {
                     stream.avail_in = bytes.size.toUInt()
                     var status: Int = Z_OK
                     while (status == Z_OK) {
-                        val chunk = ByteArray(64 * 1024)
-                        chunk.usePinned { pinOut ->
-                            stream.next_out = pinOut.addressOf(0).reinterpret()
-                            stream.avail_out = chunk.size.toUInt()
+                        if (total == out.size) out = out.copyOf(out.size * 2)
+                        val buf = out
+                        val space = (buf.size - total).coerceAtMost(1 shl 20)
+                        buf.usePinned { pinOut ->
+                            stream.next_out = pinOut.addressOf(total).reinterpret()
+                            stream.avail_out = space.toUInt()
                             status = inflate(stream.ptr, Z_NO_FLUSH)
-                            val produced = chunk.size - stream.avail_out.toInt()
-                            if (produced > 0) {
-                                chunks.add(chunk.copyOf(produced))
-                                total += produced
-                            }
+                            val produced = space - stream.avail_out.toInt()
+                            total += produced
                             if (status == Z_OK && produced == 0 && stream.avail_in == 0u) {
                                 // Truncated stream: zlib should report Z_BUF_ERROR here, but never
                                 // risk spinning forever if inflate keeps saying Z_OK without progress.
@@ -247,14 +255,13 @@ actual object LiveTvPlatform {
                 inflateEnd(stream.ptr)
             }
         }
-        val result = ByteArray(total)
-        var pos = 0
-        chunks.forEach { chunk ->
-            chunk.copyInto(result, pos)
-            pos += chunk.size
-        }
-        result
+        if (total == out.size) out else out.copyOf(total)
     }.getOrNull()
+
+    actual val isLowMemoryTier: Boolean by lazy {
+        runCatching { NSProcessInfo.processInfo.physicalMemory <= LOW_MEMORY_TIER_MAX_BYTES.toULong() }
+            .getOrDefault(false)
+    }
 
     actual fun memoryUsedBytes(): Long = runCatching {
         memScoped {
@@ -314,10 +321,28 @@ private fun writeBytes(path: String, bytes: ByteArray): Boolean {
     }
 }
 
+private fun expectedGunzipSize(bytes: ByteArray): Int {
+    if (bytes.size < 18) return 0
+    if ((bytes[0].toInt() and 0xFF) != 0x1F || (bytes[1].toInt() and 0xFF) != 0x8B) return 0
+    val n = bytes.size
+    val size = (bytes[n - 4].toLong() and 0xFFL) or
+        ((bytes[n - 3].toLong() and 0xFFL) shl 8) or
+        ((bytes[n - 2].toLong() and 0xFFL) shl 16) or
+        ((bytes[n - 1].toLong() and 0xFFL) shl 24)
+    return if (size in 1L..(256L * 1024 * 1024)) size.toInt() else 0
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 actual object LiveTvBackground {
+    private val lowMemory = LiveTvPlatform.isLowMemoryTier
+    private val heavyLock = Mutex()
+
     // On Native, kotlinx.coroutines.IO is a separate extension property on Dispatchers.
-    actual val quiet: CoroutineDispatcher = Dispatchers.IO
-    actual val reads: CoroutineDispatcher = Dispatchers.IO
+    // On 2 GB-class iPads one worker at a time keeps guide reads/downloads from stacking up.
+    actual val quiet: CoroutineDispatcher =
+        if (lowMemory) Dispatchers.IO.limitedParallelism(1) else Dispatchers.IO
+    actual val reads: CoroutineDispatcher =
+        if (lowMemory) Dispatchers.IO.limitedParallelism(1) else Dispatchers.IO
     actual val nuvioPlaying: MutableStateFlow<Boolean> = MutableStateFlow(false)
     actual val guideBuilding: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
@@ -325,7 +350,8 @@ actual object LiveTvBackground {
         if (nuvioPlaying.value) nuvioPlaying.first { !it }
     }
 
-    actual suspend fun <T> heavy(block: suspend () -> T): T = block()
+    actual suspend fun <T> heavy(block: suspend () -> T): T =
+        if (lowMemory) heavyLock.withLock { block() } else block()
 }
 
 actual fun showLiveTvNotice(text: String) = Unit

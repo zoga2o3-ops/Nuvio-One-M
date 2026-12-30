@@ -16,7 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.interop.UIKitViewController
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import com.nuvio.app.core.ui.AppImageCache
 import com.nuvio.app.features.player.NuvioPlayerBridgeFactory
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
@@ -130,6 +132,10 @@ actual fun OneTubeVideoSurface(
             controller.seekTo = null
             controller.restart = null
             bridge.destroy()
+            if (LiveTvPlatform.isLowMemoryTier) {
+                AppImageCache.trimMemory()
+                LiveTvPlatform.collectGarbage()
+            }
         }
     }
 

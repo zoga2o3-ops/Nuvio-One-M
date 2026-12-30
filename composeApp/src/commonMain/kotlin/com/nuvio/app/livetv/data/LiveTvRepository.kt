@@ -1161,7 +1161,7 @@ class LiveTvRepository(
             val channels: Map<String, XmltvChannel> = try {
                 // Channel lists are only needed until the first programme; stop there (the parser
                 // rethrows ChannelListRead instead of swallowing it) and reuse its map as-is.
-                XmltvParser.parse(readTextMaybeGzip(file), 0L, 0L) { xc -> throw ChannelListRead(xc) }
+                XmltvParser.parse(readGuideText(file), 0L, 0L) { xc -> throw ChannelListRead(xc) }
                 emptyMap()
             } catch (e: ChannelListRead) {
                 e.channels
@@ -2631,6 +2631,25 @@ class LiveTvRepository(
         LIVE_REPORT.add("Guide matched and stored: ${_programs.value.size} channels in ${nowMs() - t0} ms (memory ${memoryLabel()})")
     }
 
+    /** A guide channel's matches merged from more than one index list (never one of those lists). */
+    private class MergedHits(first: Collection<LiveChannel>) : LinkedHashSet<LiveChannel>(first)
+
+    /**
+     * Adds [chans] to a guide channel's matches. The first match keeps the index's own list as
+     * it is (on huge playlists, copying it for every guide channel ran the app out of memory);
+     * a second one merges both into a set of its own, so the index lists are never changed.
+     */
+    private fun addHit(hits: HashMap<String, Collection<LiveChannel>>, id: String, chans: Collection<LiveChannel>) {
+        if (chans.isEmpty()) return
+        val cur = hits[id]
+        when {
+            cur == null -> hits[id] = chans
+            cur === chans -> Unit
+            cur is MergedHits -> cur.addAll(chans)
+            else -> hits[id] = MergedHits(cur).apply { addAll(chans) }
+        }
+    }
+
     private suspend fun buildProgramsInner(settings: LiveTvSettings, targets: List<EpgTarget>) = withContext(musicIoDispatcher) {
         val all = _channels.value
         if (all.isEmpty()) {
@@ -2671,12 +2690,14 @@ class LiveTvRepository(
         matchChannels.forEach { c ->
             if (c.key in overrides) return@forEach
             c.tvgId?.lowercase()?.let { byTvgId.getOrPut(it) { ArrayList() }.add(c) }
-            normalize(c.tvgName ?: "").takeIf { it.isNotEmpty() }?.let { byName.getOrPut(it) { ArrayList() }.add(c) }
-            normalize(c.name).takeIf { it.isNotEmpty() }?.let { byName.getOrPut(it) { ArrayList() }.add(c) }
+            // Each channel goes into a name's list once, even when both names read the same.
+            val tvgKey = normalize(c.tvgName ?: "")
+            if (tvgKey.isNotEmpty()) byName.getOrPut(tvgKey) { ArrayList() }.add(c)
+            val nameKey = if (c.name == c.tvgName) tvgKey else normalize(c.name)
+            if (nameKey.isNotEmpty() && nameKey != tvgKey) byName.getOrPut(nameKey) { ArrayList() }.add(c)
             // The tvg-id read as a name ("GloboSP.br" ~ a guide channel called "Globo SP").
-            c.tvgId?.let { idName(it) }?.takeIf { it.length >= 3 }?.let { k ->
-                val l = byName.getOrPut(k) { ArrayList() }
-                if (c !in l) l.add(c)
+            c.tvgId?.let { idName(it) }?.takeIf { it.length >= 3 && it != tvgKey && it != nameKey }?.let { k ->
+                byName.getOrPut(k) { ArrayList() }.add(c)
             }
         }
 
@@ -2718,13 +2739,15 @@ class LiveTvRepository(
             val reuse = false
             val step = if (targets.size > 1) " (${order + 1} of ${targets.size})" else ""
             val pinnedHere = overrides.filterValues { it.sourceId == target.fileId }
-            val idHits = HashMap<String, MutableSet<LiveChannel>>()
-            val nameHits = HashMap<String, MutableSet<LiveChannel>>()
+            // A guide channel's matches point at the playlist index's own lists (no copy each);
+            // only a guide channel matched through more than one list gets a merged set.
+            val idHits = HashMap<String, Collection<LiveChannel>>()
+            val nameHits = HashMap<String, Collection<LiveChannel>>()
             fun matchList(xmlChannels: Collection<Pair<String, List<String>>>) {
                 xmlChannels.forEach { (id, names) ->
-                    byTvgId[id.lowercase()]?.let { idHits.getOrPut(id) { LinkedHashSet() }.addAll(it) }
+                    byTvgId[id.lowercase()]?.let { addHit(idHits, id, it) }
                     (names.map { normalize(it) } + normalize(id) + idName(id)).distinct().forEach { k ->
-                        byName[k]?.let { nameHits.getOrPut(id) { LinkedHashSet() }.addAll(it) }
+                        byName[k]?.let { l -> addHit(nameHits, id, l) }
                     }
                 }
             }
@@ -2743,9 +2766,10 @@ class LiveTvRepository(
                 if (order > 0) {
                     val max = LiveTvPlatform.memoryMaxBytes()
                     if (max > 0L) {
-                        if (LiveTvPlatform.memoryUsedBytes() > max * 0.85) LiveTvPlatform.collectGarbage()
+                        val limit = if (LiveTvPlatform.isLowMemoryTier) 0.78 else 0.85
+                        if (LiveTvPlatform.memoryUsedBytes() > max * limit) LiveTvPlatform.collectGarbage()
                         val used = LiveTvPlatform.memoryUsedBytes()
-                        if (used > max * 0.85) {
+                        if (used > max * limit) {
                             LIVE_REPORT.add("Guide \"${target.name}\" skipped: memory nearly full (${memoryLabel()})")
                             setStatus(loading = true, message = getString(Res.string.live_tv_ui_status_too_little_memory, target.name))
                             continue
@@ -2767,9 +2791,8 @@ class LiveTvRepository(
                     .onFailure { InAppLogger.warn(TAG, "Couldn't start storing ${target.name}: ${it.message}") }.getOrNull()
                 if (writer == null) { LIVE_REPORT.add("Guide \"${target.name}\": couldn't be stored"); continue }
                 val parsed = runCatching {
-                    val text = readTextMaybeGzip(file, showProgress)
                     XmltvParser.parse(
-                        text, windowStart, windowEnd,
+                        readGuideText(file, showProgress), windowStart, windowEnd,
                         // No channel list in this guide: keep only shows for channels the matching
                         // below can use (the same id / name test) or picked by hand.
                         keepUnlisted = { id ->
@@ -2796,6 +2819,7 @@ class LiveTvRepository(
                     }.getOrDefault("").replace(Regex("\\s+"), " ").trim()
                     LIVE_REPORT.add("Guide \"${target.name}\" couldn't be read (${it.message?.take(140) ?: it::class.simpleName}); ${LiveTvFiles.length(file) / 1024} KB starting \"$start\"")
                 }.getOrNull() ?: continue
+                if (LiveTvPlatform.isLowMemoryTier) LiveTvPlatform.collectGarbage()
                 parsed.error?.let { err ->
                     LIVE_REPORT.add("Guide \"${target.name}\" is broken at $err. Kept what was read before that.")
                 }
@@ -2849,12 +2873,12 @@ class LiveTvRepository(
             if (idHits.isEmpty() && nameHits.isEmpty()) {
                 // Guide had no <channel> list before programs: match program channel ids directly.
                 meta.keys.forEach { id ->
-                    byTvgId[id.lowercase()]?.let { idHits.getOrPut(id) { LinkedHashSet() }.addAll(it) }
-                    (byName[normalize(id)] ?: byName[idName(id)])?.let { nameHits.getOrPut(id) { LinkedHashSet() }.addAll(it) }
+                    byTvgId[id.lowercase()]?.let { addHit(idHits, id, it) }
+                    (byName[normalize(id)] ?: byName[idName(id)])?.let { l -> addHit(nameHits, id, l) }
                 }
             }
             var count = 0
-            fun offer(xmlId: String, chans: Set<LiveChannel>, idMatch: Boolean) {
+            fun offer(xmlId: String, chans: Collection<LiveChannel>, idMatch: Boolean) {
                 val m = meta[xmlId] ?: return
                 if (m.count <= 0) return
                 count += m.count
@@ -2874,7 +2898,10 @@ class LiveTvRepository(
             run {
                 LIVE_REPORT.add("  memory after reading \"${target.name}\": ${memoryLabel()}")
             }
-            val matchedChannels = (idHits.values.flatten() + nameHits.values.flatten()).mapTo(HashSet()) { it.key }.size
+            val matchedChannels = HashSet<String>().also { keys ->
+                idHits.values.forEach { l -> l.forEach { keys += it.key } }
+                nameHits.values.forEach { l -> l.forEach { keys += it.key } }
+            }.size
             LIVE_REPORT.add(
                 "Guide \"${target.name}\": ${entries.size} guide channels, ${meta.size} with listings kept; " +
                     "matched ${idHits.size} by id, ${nameHits.size} by name → $matchedChannels channels, $count listings"
@@ -2902,6 +2929,9 @@ class LiveTvRepository(
 
         val auto = HashMap<String, EpgAssignment>()
         best.forEach { (key, c) -> auto[key] = EpgAssignment(c.sourceId, c.xmltvId) }
+        best.clear()
+        byTvgId.clear()
+        byName.clear()
         // Unassigned in Assign EPG: no guide for these channels, automatic match included.
         val unassigned = overrides.filterValues { it.isNone }.keys
         unassigned.forEach { key -> auto.remove(key); pinned.remove(key) }
@@ -2957,6 +2987,7 @@ class LiveTvRepository(
         }
         windowCopies.clear()
         _programs.value = mergeSeriesPrograms(window, winFrom, winTo)
+        if (LiveTvPlatform.isLowMemoryTier) LiveTvPlatform.collectGarbage()
         if (stored) {
             lightPrograms = true
             fullRangeChannels.clear(); _guideGeneration.value++
@@ -3135,7 +3166,7 @@ class LiveTvRepository(
             val file = epgFile(target.fileId)
             if (!LiveTvFiles.exists(file)) continue
             setStatus(loading = true, message = getString(Res.string.live_tv_ui_status_reading_guide, target.name))
-            val parsed = XmltvParser.parse(readTextMaybeGzip(file), windowStart, windowEnd) { wanted }
+            val parsed = XmltvParser.parse(readGuideText(file), windowStart, windowEnd) { wanted }
             programsBySource[sourceId] = parsed.programs
             iconsBySource[sourceId] = parsed.channels.mapNotNull { (id, ch) -> ch.icon?.takeIf { it.isNotBlank() }?.let { id to it } }.toMap()
         }
@@ -4001,13 +4032,23 @@ class LiveTvRepository(
     }
 
     /** Reads a saved guide or playlist file as UTF-8 text, unzipping it when it is gzip-compressed. */
-    private fun readTextMaybeGzip(file: String, onProgress: ((Long) -> Unit)? = null): String {
+    private fun readTextMaybeGzip(file: String, onProgress: ((Long) -> Unit)? = null): String =
+        readBytesMaybeGzip(file, onProgress).decodeToString()
+
+    /**
+     * Guides are parsed straight from their bytes where possible: on a 2 GB-class iPad decoding
+     * a 50-200 MB guide into a String before reading it added a full second copy at peak.
+     */
+    private fun readGuideText(file: String, onProgress: ((Long) -> Unit)? = null): CharSequence =
+        readBytesMaybeGzip(file, onProgress).asUtf8CharSequence()
+
+    private fun readBytesMaybeGzip(file: String, onProgress: ((Long) -> Unit)? = null): ByteArray {
         val raw = LiveTvFiles.readBytes(file) ?: throw IOException("Couldn't read ${file.substringAfterLast('/')}")
         onProgress?.invoke(raw.size.toLong())
-        val bytes = if (isGzipBytes(raw)) {
-            LiveTvPlatform.gunzipBytes(raw) ?: throw IOException("Couldn't unzip ${file.substringAfterLast('/')}")
-        } else raw
-        return bytes.decodeToString()
+        if (!isGzipBytes(raw)) return raw
+        val decoded = LiveTvPlatform.gunzipBytes(raw) ?: throw IOException("Couldn't unzip ${file.substringAfterLast('/')}")
+        if (LiveTvPlatform.isLowMemoryTier) LiveTvPlatform.collectGarbage()
+        return decoded
     }
 
     private fun sizeLabel(bytes: Long): String = when {

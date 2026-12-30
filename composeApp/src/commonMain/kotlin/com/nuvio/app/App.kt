@@ -12,10 +12,12 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import com.nuvio.app.core.poster.CustomPosterFallbackInterceptor
+import com.nuvio.app.core.ui.AppImageCache
 import com.nuvio.app.core.ui.NativeProfileSwitcherController
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.configurePlatformImageLoader
 import com.nuvio.app.core.ui.platformProvidesImageLoader
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.features.servers.plex.PlexArtworkInterceptor
 import com.nuvio.app.features.servers.silo.SiloArtworkInterceptor
 import com.nuvio.app.features.settings.ThemeSettingsRepository
@@ -70,6 +72,7 @@ fun App(
     }
 }
 
+@OptIn(ExperimentalCoilApi::class)
 @Composable
 internal fun AppEnvironment(content: @Composable () -> Unit) {
     if (!platformProvidesImageLoader) {
@@ -77,6 +80,12 @@ internal fun AppEnvironment(content: @Composable () -> Unit) {
             ImageLoader.Builder(context)
                 .crossfade(true)
                 .diskCachePolicy(CachePolicy.ENABLED)
+                // 2 GB-class iPads keep a smaller artwork cache so playback + Home + guide data fit.
+                .memoryCache {
+                    coil3.memory.MemoryCache.Builder()
+                        .maxSizePercent(context, if (LiveTvPlatform.isLowMemoryTier) 0.06 else 0.15)
+                        .build()
+                }
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .components {
                     add(CustomPosterFallbackInterceptor())
@@ -91,6 +100,7 @@ internal fun AppEnvironment(content: @Composable () -> Unit) {
                 }
                 .configurePlatformImageLoader()
                 .build()
+                .also { AppImageCache.attach(it) }
         }
     }
     val selectedTheme by remember {

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.core.ui.AppImageCache
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.features.cast.CastHost
 import com.nuvio.app.features.cast.CastLoad
@@ -66,6 +67,8 @@ import com.nuvio.app.features.cast.CastUi
 import com.nuvio.app.livetv.data.StalkerLinks
 import com.nuvio.app.livetv.model.LiveChannel
 import com.nuvio.app.livetv.ondemand.VodResume
+import com.nuvio.app.livetv.platform.LiveTvBackground
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.livetv.record.RecordingResume
 import com.nuvio.app.youtube.iosapp.OneTubePlayerController
 import com.nuvio.app.youtube.iosapp.OneTubePlayerState
@@ -109,6 +112,16 @@ internal fun IosLiveTvPlayerView(
     captionsPreference: String? = null,
 ) {
     PlatformBackHandler(enabled = true) { onClose() }
+    DisposableEffect(Unit) {
+        LiveTvBackground.nuvioPlaying.value = true
+        onDispose {
+            LiveTvBackground.nuvioPlaying.value = false
+            if (LiveTvPlatform.isLowMemoryTier) {
+                AppImageCache.trimMemory()
+                LiveTvPlatform.collectGarbage()
+            }
+        }
+    }
 
     val session = remember { IosLiveTvSession }
     val toggleFavorite = onToggleFavorite
