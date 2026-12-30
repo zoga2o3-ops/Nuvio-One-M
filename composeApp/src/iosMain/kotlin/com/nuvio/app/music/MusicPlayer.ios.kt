@@ -159,7 +159,7 @@ object MusicPlayer {
 
     // ---- queue and transport ----
 
-    fun playQueue(songs: List<Song>, startIndex: Int) {
+    fun playQueue(songs: List<Song>, startIndex: Int = 0) {
         ensureInitialized()
         MusicSettings.init()
         val withIds = songs.filter { it.videoId.isNotBlank() }
@@ -338,7 +338,7 @@ object MusicPlayer {
         persistQueue()
     }
 
-    fun next(auto: Boolean) {
+    fun next(auto: Boolean = false) {
         val current = pruneDislikedQueue() ?: return
         if (current.queue.isEmpty()) return
         val p = avPlayer
@@ -405,7 +405,7 @@ object MusicPlayer {
         }
     }
 
-    fun jumpTo(index: Int, startPositionMs: Long) {
+    fun jumpTo(index: Int, startPositionMs: Long = 0L) {
         val current = _state.value
         if (index !in current.queue.indices) return
         val song = current.queue[index]

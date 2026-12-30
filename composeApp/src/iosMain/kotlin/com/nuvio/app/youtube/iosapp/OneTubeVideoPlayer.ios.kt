@@ -74,11 +74,11 @@ fun OneTubeVideoSurface(
     controller: OneTubePlayerController,
     onState: (OneTubePlayerState) -> Unit,
     onEnded: () -> Unit,
-    subtitles: List<OneTubeSubtitleTrack>,
-    preferredAudioLanguages: List<String>,
-    captionsPreference: String?,
-    clientName: String?,
-    modifier: Modifier,
+    subtitles: List<OneTubeSubtitleTrack> = emptyList(),
+    preferredAudioLanguages: List<String> = emptyList(),
+    captionsPreference: String? = null,
+    clientName: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val latestOnState = rememberUpdatedState(onState)
     val latestOnEnded = rememberUpdatedState(onEnded)
