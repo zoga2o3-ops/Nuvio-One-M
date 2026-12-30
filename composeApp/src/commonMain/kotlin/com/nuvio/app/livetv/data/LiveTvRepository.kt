@@ -2632,7 +2632,15 @@ class LiveTvRepository(
     }
 
     /** A guide channel's matches merged from more than one index list (never one of those lists). */
-    private class MergedHits(first: Collection<LiveChannel>) : LinkedHashSet<LiveChannel>(first)
+    private class MergedHits(first: Collection<LiveChannel>) : Collection<LiveChannel> {
+        private val items = LinkedHashSet<LiveChannel>(first)
+        fun addAll(chans: Collection<LiveChannel>) { items.addAll(chans) }
+        override val size: Int get() = items.size
+        override fun isEmpty(): Boolean = items.isEmpty()
+        override fun iterator(): Iterator<LiveChannel> = items.iterator()
+        override fun contains(element: LiveChannel): Boolean = items.contains(element)
+        override fun containsAll(elements: Collection<LiveChannel>): Boolean = items.containsAll(elements)
+    }
 
     /**
      * Adds [chans] to a guide channel's matches. The first match keeps the index's own list as
