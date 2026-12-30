@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Perbarui playlist otomatis</string>
+    <string name="live_tv_updates_auto_playlists_desc">Matikan agar playlist hanya diperbarui saat Anda meminta. Playlist baru tetap dimuat saat ditambahkan</string>
+    <string name="live_tv_updates_only_when_asked">Hanya saat saya minta</string>
+</resources>

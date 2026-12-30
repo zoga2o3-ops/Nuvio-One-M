@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Tự động cập nhật danh sách phát</string>
+    <string name="live_tv_updates_auto_playlists_desc">Tắt để chỉ cập nhật danh sách phát khi bạn yêu cầu. Danh sách mới vẫn được tải khi thêm</string>
+    <string name="live_tv_updates_only_when_asked">Chỉ khi tôi yêu cầu</string>
+</resources>

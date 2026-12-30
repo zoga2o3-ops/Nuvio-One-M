@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.json.Json
 
-/** Profile-local sources. Keystore ciphertext is never part of profile or cloud sync. */
+/** Profile-local sources. Never part of profile or cloud sync; in the Google Drive sync only when switched on (UsenetSync). */
 internal class UsenetSourceStorage(context: Context) {
     private val preferences = context.getSharedPreferences("usenet_sources", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }

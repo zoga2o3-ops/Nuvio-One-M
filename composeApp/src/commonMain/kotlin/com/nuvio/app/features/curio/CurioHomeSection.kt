@@ -5,132 +5,54 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioShelfSection
 import com.nuvio.app.core.ui.NuvioToastController
-import com.nuvio.app.features.home.HomeCatalogSection
+import com.nuvio.app.features.curio.engine.CurioPicks
+import com.nuvio.app.features.curio.engine.CurioPicksStore
+import com.nuvio.app.features.curio.engine.CurioTitleKind
+import com.nuvio.app.features.curio.engine.CurioView
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.profiles.ProfileRepository
-import com.nuvio.app.features.watched.WatchedItem
-import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.curio_dismissed
 import org.jetbrains.compose.resources.stringResource
 
+/** How many titles a Curio row on Home holds, as on TV. */
+private const val CURIO_HOME_PICK_LIMIT = 15
+
 /**
  * The Curio rows on Home, one for each Movies, Series, Documentaries or Anime row switched on in Curio settings.
- * Ported from the TV app (core/curio/CurioHomePicks.kt): each row is that mood's shelf from the Curio page, built from
- * the catalogs Home has loaded and this profile's history.
+ * Ported from the TV app (core/curio/CurioHomePicks.kt): each row is a shelf of the saved picks, the same ones the Curio
+ * page shows, so nothing is ranked or fetched here.
  */
 @Composable
 fun CurioHomeSection(
-    sections: List<HomeCatalogSection>,
-    watchedItems: List<WatchedItem>,
-    watchedKeys: Set<String>,
-    fullyWatchedSeriesKeys: Set<String>,
     sectionPadding: Dp,
     onPosterClick: ((MetaPreview) -> Unit)?,
     modifier: Modifier = Modifier,
-    progressEntries: List<WatchProgressEntry> = emptyList(),
     onSeeAllClick: (() -> Unit)? = null,
 ) {
-    val profileId = ProfileRepository.activeProfileId
+    val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
+    val profileId = remember(profileState) { ProfileRepository.activeProfileId }
     val revision by CurioStateRepository.revision.collectAsStateWithLifecycle()
     val stored = remember(profileId, revision) { CurioStateRepository.current(profileId) }
-    var rows by remember(profileId) { mutableStateOf<List<CurioHomeRow>>(emptyList()) }
-
-    LaunchedEffect(
-        profileId,
-        sections,
-        watchedItems,
-        watchedKeys,
-        fullyWatchedSeriesKeys,
-        progressEntries,
-        stored,
-    ) {
-        val keys = stored.homeRowKeys()
-        val catalog = curioCatalogOf(sections)
-        if (keys.isEmpty() || (catalog.isEmpty() && watchedItems.isEmpty())) {
-            rows = emptyList()
-            return@LaunchedEffect
-        }
-        val history = curioHistoryOf(progressEntries, watchedItems)
-        val watchedCurioKeys = curioWatchedKeysOf(catalog, watchedKeys, fullyWatchedSeriesKeys)
-        val recommendations = if (history.isEmpty()) emptyMap() else CurioTmdb.recommendationsFor(history)
-        val pools = CurioMoodLists.pools()
-        val episodes = curioEpisodesWatchedOf(watchedItems)
-        val nowYear = curioCurrentYear()
-        val seed = curioDayRotationSeed()
-
-        // Movies and Series rows come from the mood shelves; Documentaries and Anime have their own filtered shelves.
-        val moodShelves = CurioEngine.buildShelves(
-            catalog = catalog,
-            history = history,
-            watchedKeys = watchedCurioKeys,
-            reactions = stored.reactions(),
-            dismissed = stored.dismissedKeys(),
-            rotationSeed = seed,
-            nowYear = nowYear,
-            episodesWatched = episodes,
-            recommendations = recommendations,
-            moodPools = pools,
-        )
-        val filterShelf: suspend (CurioFilter) -> CurioDeck = { filter ->
-            val filterItems = CurioGenreCatalogs.fetch(filter)
-            CurioEngine.build(
-                catalog = filterItems + catalog,
-                history = history,
-                watchedKeys = watchedCurioKeys,
-                reactions = stored.reactions(),
-                dismissed = stored.dismissedKeys(),
-                mood = CurioMood.ForYou,
-                rotationSeed = seed,
-                nowYear = nowYear,
-                filter = filter,
-                episodesWatched = episodes,
-                recommendations = recommendations,
-                moodPools = pools,
-            )
-        }
-
-        val built = mutableListOf<CurioHomeRow>()
-        for (section in CurioHomeType.entries) {
-            if (section.hasMoods) {
-                for (mood in CurioMood.entries) {
-                    if (curioRowHomeKey(section, mood) !in keys) continue
-                    val deck = moodShelves[mood] ?: continue
-                    val rowsForKind = deck.rowsFor(if (section == CurioHomeType.Movie) CurioKind.Movie else CurioKind.Series)
-                    val picks = rowsForKind.flatMap { it.picks }.distinctBy { curioKeyOf(it.item) }
-                    if (picks.isNotEmpty()) built += CurioHomeRow("Curio - ${mood.homeRowTitle()}", picks)
-                }
-            } else {
-                val key = curioRowHomeKey(section, CurioMood.ForYou)
-                if (key !in keys) continue
-                val filter = if (section == CurioHomeType.Documentary) CurioFilter.Documentary else CurioFilter.Anime
-                val picks = filterShelf(filter).rowsFor(null).flatMap { it.picks }.distinctBy { curioKeyOf(it.item) }
-                if (picks.isNotEmpty()) built += CurioHomeRow("Curio - ${section.homeRowTitle()}", picks)
-            }
-        }
-        rows = built
+    val saved by CurioPicksStore.picks.collectAsStateWithLifecycle(initialValue = null)
+    val rows = remember(saved, stored.homeRows, profileId) {
+        curioHomeRowsOf(saved?.takeIf { it.profileId == profileId }, stored.homeRowKeys())
     }
 
     if (rows.isEmpty()) return
 
     val dismissedMessage = stringResource(Res.string.curio_dismissed)
     val onHide: (CurioPick) -> Unit = { pick ->
-        val key = curioKeyOf(pick.item)
-        if (key != null) {
-            CurioStateRepository.save(profileId, stored.copy(dismissed = (stored.dismissed + key).distinct()))
-        }
+        CurioStateRepository.react(profileId, pick.key, CurioReaction.Hidden)
         NuvioToastController.show(dismissedMessage)
     }
 
@@ -159,4 +81,31 @@ fun CurioHomeSection(
 }
 
 /** One Curio row on Home: its name and its picks. */
-private data class CurioHomeRow(val title: String, val picks: List<CurioPick>)
+internal data class CurioHomeRow(val title: String, val picks: List<CurioPick>)
+
+/** The rows for the switched-on [keys], in the order Curio settings lists them. A row with nothing in it is left out. */
+internal fun curioHomeRowsOf(saved: CurioPicks?, keys: List<String>): List<CurioHomeRow> {
+    if (saved == null || keys.isEmpty()) return emptyList()
+    return CurioHomeType.entries.flatMap { section ->
+        val moods = if (section.hasMoods) CurioMood.entries else listOf(CurioMood.ForYou)
+        moods.filter { curioRowHomeKey(section, it) in keys }.mapNotNull { mood ->
+            val shelf = when (section) {
+                CurioHomeType.Movie, CurioHomeType.Series ->
+                    saved.shelves.firstOrNull { it.view == CurioView.General && it.mood?.name == mood.name }
+                CurioHomeType.Documentary -> saved.shelves.firstOrNull { it.view == CurioView.Documentary }
+                CurioHomeType.Anime -> saved.shelves.firstOrNull { it.view == CurioView.Anime }
+            } ?: return@mapNotNull null
+            val wanted = when (section) {
+                CurioHomeType.Movie -> CurioTitleKind.Movie
+                CurioHomeType.Series -> CurioTitleKind.Series
+                else -> null
+            }
+            val picks = shelf.picks
+                .filter { wanted == null || it.kind == wanted }
+                .take(CURIO_HOME_PICK_LIMIT)
+                .map { it.toPhonePick() }
+            val name = if (section.hasMoods) mood.homeRowTitle() else section.homeRowTitle()
+            if (picks.isEmpty()) null else CurioHomeRow("Curio - $name", picks)
+        }
+    }
+}

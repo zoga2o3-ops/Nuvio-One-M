@@ -7,8 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.liskovsoft.mediaserviceinterfaces.data.CommentItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata
 import com.liskovsoft.mediaserviceinterfaces.data.NotificationState
-import com.liskovsoft.sharedutils.prefs.GlobalPreferences
-import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem
 import io.reactivex.Observable
 import io.reactivex.disposables.Disposable
@@ -100,6 +98,7 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
     private companion object {
         const val TAG = "YouTubePlayerVM"
         const val CHAT_LINES = 40
+        const val CHANGE_SECONDS = 15L
     }
 
     private val _state = MutableStateFlow(YtPlayerState())
@@ -109,11 +108,15 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
     val chat: StateFlow<List<YtChatLine>> = _chat.asStateFlow()
     private var chatSubscription: Disposable? = null
 
-    private val service by lazy {
-        GlobalPreferences.instance(context)
-        YouTubeServiceManager.instance()
-    }
+    private val service get() = YouTubeAccountScopes.engine(context, AccountScope.ONETUBE)
     private val media get() = service.mediaItemService
+
+    /** Sends one change to YouTube. Music cannot take the engine in the middle of it, so it lands on OneTube's account. */
+    private fun send(call: () -> Observable<Void>) {
+        YouTubeAccountScopes.holding(context, AccountScope.ONETUBE) {
+            call().timeout(CHANGE_SECONDS, java.util.concurrent.TimeUnit.SECONDS).ignoreElements().blockingAwait()
+        }
+    }
 
     private var videoId: String? = null
     private var nextCommentsKey: String? = null
@@ -133,8 +136,11 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val signed = service.signInService.isSigned
-                    media.getMetadataObserve(id).blockingFirst() to signed
+                    // Whether it is liked or subscribed to depends on the account, so all of it is read as OneTube's.
+                    YouTubeAccountScopes.reading(context, AccountScope.ONETUBE) {
+                        val signed = service.signInService.isSigned
+                        media.getMetadataObserve(id).blockingFirst() to signed
+                    }
                 }
             }
             result.fold(
@@ -184,7 +190,7 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
             return
         }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { call(info).ignoreElements().blockingAwait() } }
+            val result = withContext(Dispatchers.IO) { runCatching { send { call(info) } } }
             result.fold(
                 onSuccess = { _state.update { s -> s.copy(info = s.info?.let(apply), message = okMessage) } },
                 onFailure = {
@@ -253,7 +259,13 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
         }
         _state.update { it.copy(playlists = null, loading = true, message = null) }
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { media.getPlaylistsInfoObserve(info.videoId).blockingFirst() } }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    YouTubeAccountScopes.reading(context, AccountScope.ONETUBE) {
+                        media.getPlaylistsInfoObserve(info.videoId).blockingFirst()
+                    }
+                }
+            }
             _state.update { s ->
                 s.copy(
                     loading = false,
@@ -269,9 +281,10 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val call = if (row.contains) media.removeFromPlaylistObserve(row.id, info.videoId)
-                    else media.addToPlaylistObserve(row.id, info.videoId)
-                    call.ignoreElements().blockingAwait()
+                    send {
+                        if (row.contains) media.removeFromPlaylistObserve(row.id, info.videoId)
+                        else media.addToPlaylistObserve(row.id, info.videoId)
+                    }
                 }
             }
             _state.update { s ->
@@ -314,7 +327,7 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
         }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { service.commentsService.toggleLikeObserve(key).ignoreElements().blockingAwait() }
+                runCatching { send { service.commentsService.toggleLikeObserve(key) } }
             }
             result.fold(
                 onSuccess = {
@@ -438,7 +451,7 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
     fun startChat() {
         val key = _state.value.info?.liveChatKey ?: return
         if (chatSubscription?.isDisposed == false) return
-        chatSubscription = service.liveChatService.openLiveChatObserve(key)
+        chatSubscription = io.reactivex.Observable.defer { service.liveChatService.openLiveChatObserve(key) }
             .subscribeOn(Schedulers.io())
             .subscribe(
                 { item ->

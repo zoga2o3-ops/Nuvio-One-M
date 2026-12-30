@@ -2,6 +2,7 @@ package com.nuvio.app.features.player
 
 import com.nuvio.app.features.curio.CurioRatingTarget
 import com.nuvio.app.features.curio.CurioStateRepository
+import com.nuvio.app.features.curio.curioKeyFor
 import com.nuvio.app.features.curio.curioRatingAtSeasonBoundary
 import com.nuvio.app.features.curio.isCurioPromptNearEnd
 import com.nuvio.app.features.curio.shouldOfferCurioRating
@@ -89,7 +90,7 @@ internal fun PlayerScreenRuntime.finishCurioExitPrompt() {
 }
 
 private fun PlayerScreenRuntime.curioReactionKey(): String =
-    "${parentMetaType.trim().lowercase()}:${parentMetaId.trim().lowercase()}"
+    curioKeyFor(parentMetaType, parentMetaId)
 
 private fun PlayerScreenRuntime.curioPromptKey(): String {
     val reactionKey = curioReactionKey()

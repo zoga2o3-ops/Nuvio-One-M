@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Обновлять плейлисты автоматически</string>
+    <string name="live_tv_updates_auto_playlists_desc">Отключите, чтобы плейлисты обновлялись только по запросу. Новые плейлисты загружаются при добавлении</string>
+    <string name="live_tv_updates_only_when_asked">Только по запросу</string>
+</resources>

@@ -1295,8 +1295,7 @@ class LiveTvRepository(
             if (pl.isAddon) continue
             outOfTheWay()
             val file = playlistFile(pl.id)
-            val stale = !LiveTvFiles.exists(file) ||
-                now - LiveTvFiles.lastModified(file) > settings.playlistRefreshHours.coerceAtLeast(1) * HOUR
+            val stale = UpdateInterval.due(settings.playlistRefreshHours, if (LiveTvFiles.exists(file)) LiveTvFiles.lastModified(file) else null, now)
             // 24/7 series playlists are generated on this device: they are only re-read when
             // forced by id (create/remove) or first created, never on the automatic cycle.
             if ((forcePlaylists || stale || pl.id in forceIds) &&
@@ -1361,7 +1360,7 @@ class LiveTvRepository(
             buildChannels()
             saveChannels() // so the next start uses it straight away
         }
-        loadAddonChannels(force = false)
+        loadAddonChannels(force = forcePlaylists)
 
         val epgTargets = collectEpgTargets()
         // Files saved by earlier versions, unzipped: zipped once (see download()).
@@ -1369,11 +1368,12 @@ class LiveTvRepository(
         for (target in epgTargets) {
             outOfTheWay()
             val file = epgFile(target.fileId)
-            val stale = !LiveTvFiles.exists(file) ||
-                now - LiveTvFiles.lastModified(file) > settings.epgRefreshHours.coerceAtLeast(1) * HOUR
+            val stale = UpdateInterval.due(settings.epgRefreshHours, if (LiveTvFiles.exists(file)) LiveTvFiles.lastModified(file) else null, now)
+            // Guides updated only by hand: gaps in one don't download it again either.
+            val fillGaps = guideHoles && (!automatic || UpdateInterval.isAutomatic(settings.epgRefreshHours))
             // A playlist saved again (its login, user agent…): its own guide is downloaded again too.
             val forcedHere = target.sourceId in forceIds || target.playlistId in forceIds
-            if (forceEpg || stale || forcedHere || guideHoles || (target.sourceId == null && changed && !LiveTvFiles.exists(file))) {
+            if (forceEpg || stale || forcedHere || fillGaps || (target.sourceId == null && changed && !LiveTvFiles.exists(file))) {
                 setStatus(loading = true, message = getString(Res.string.live_tv_ui_status_downloading_guide, target.name))
                 LIVE_REPORT.add("Downloading guide \"${target.name}\" (user agent: ${target.userAgent.ifBlank { "app default" }})")
                 val result = runCatching {
@@ -1500,6 +1500,7 @@ class LiveTvRepository(
                 })
             },
             savedFileName = "addon_channels.json",
+            refreshHours = prefs.currentSettings().playlistRefreshHours,
         )
         showAddonChannels(imported.channels)
         if (lists.isNotEmpty()) {

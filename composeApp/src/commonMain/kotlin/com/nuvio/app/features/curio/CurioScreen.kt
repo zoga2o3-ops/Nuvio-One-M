@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -76,6 +78,16 @@ import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.nuvio.app.features.curio.engine.CurioBuildState
+import com.nuvio.app.features.curio.engine.CurioPicksStore
+import com.nuvio.app.features.curio.engine.CurioTitleKind
+import com.nuvio.app.features.curio.engine.CurioView
+import nuvio.composeapp.generated.resources.curio_build_failed
+import nuvio.composeapp.generated.resources.curio_build_retry
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaExternalRating
 import com.nuvio.app.features.details.components.HeroTrailerPlayerSurface
@@ -83,7 +95,6 @@ import com.nuvio.app.features.details.selectHeroTrailer
 import com.nuvio.app.features.details.youtubePlaybackUrl
 import com.nuvio.app.features.trailer.TrailerPlaybackResolver
 import com.nuvio.app.features.trailer.TrailerPlaybackSource
-import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.library.LibraryRepository
@@ -97,12 +108,12 @@ import com.nuvio.app.features.watching.application.WatchingActions
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_back
-import nuvio.composeapp.generated.resources.curio_empty
-import nuvio.composeapp.generated.resources.curio_empty_history
 import nuvio.composeapp.generated.resources.curio_empty_matches
 import nuvio.composeapp.generated.resources.curio_empty_type
 import nuvio.composeapp.generated.resources.channel_add_to_menu
@@ -127,21 +138,70 @@ import nuvio.composeapp.generated.resources.curio_title
 import nuvio.composeapp.generated.resources.curio_what_did_you_think
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.random.Random
 import kotlin.time.Clock
-import kotlinx.coroutines.async
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import com.nuvio.app.core.ui.LocalDynamicArtworkBackgroundActive
+import com.nuvio.app.core.ui.glass.NuvioBackdrop
+import com.nuvio.app.core.ui.glass.nuvioBackdropSource
+import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
+import nuvio.composeapp.generated.resources.curio_row_for_you
+import nuvio.composeapp.generated.resources.curio_hero_info
+import nuvio.composeapp.generated.resources.curio_hero_mute
+import nuvio.composeapp.generated.resources.curio_hero_unmute
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.Dp
+import nuvio.composeapp.generated.resources.curio_fact_awards
+import nuvio.composeapp.generated.resources.curio_fact_cast
+import nuvio.composeapp.generated.resources.curio_fact_country
+import nuvio.composeapp.generated.resources.curio_fact_director
+import nuvio.composeapp.generated.resources.curio_fact_genres
+import nuvio.composeapp.generated.resources.curio_fact_language
+import nuvio.composeapp.generated.resources.curio_fact_writer
 
 /** How long focus rests on a title before its trailer starts, so moving through posters does not start one for each. */
 private const val TRAILER_FOCUS_DELAY_MS = 3500L
 
 /** Posters per row on the phone shelf. */
-private const val CURIO_SHELF_COLUMNS = 2
+/** Width of a poster on a shelf rail. */
+private val CURIO_POSTER_WIDTH = 112.dp
 
 /** The artwork Curio shows for a title: its logo and backdrop, from the catalogue or TMDB. */
 internal data class CurioArtwork(val logo: String?, val backdrop: String?)
 
-/** The trailer and MDBList ratings for a title, from its details. */
-internal data class CurioDetails(val trailer: TrailerPlaybackSource?, val ratings: List<MetaExternalRating>)
+/** What a title's full details add to the page: the whole synopsis and the people, places and honours behind it. */
+internal data class CurioFacts(
+    val description: String? = null,
+    val genres: List<String> = emptyList(),
+    val ageRating: String? = null,
+    val runtime: String? = null,
+    val director: List<String> = emptyList(),
+    val writer: List<String> = emptyList(),
+    val cast: List<String> = emptyList(),
+    val country: String? = null,
+    val language: String? = null,
+    val awards: String? = null,
+)
+
+/** The trailer, MDBList ratings and full details for a title, from its details. */
+internal data class CurioDetails(
+    val trailer: TrailerPlaybackSource?,
+    val ratings: List<MetaExternalRating>,
+    val facts: CurioFacts = CurioFacts(),
+)
 
 /** Artwork and details lookups, kept per title for the session, as on TV. */
 private object CurioArtworkCache {
@@ -199,7 +259,21 @@ private object CurioArtworkCache {
         } catch (_: Exception) {
             emptyList()
         }
-        return CurioDetails(trailer, ratings).also { details[key] = it }
+        val facts = meta?.let { m ->
+            CurioFacts(
+                description = m.description,
+                genres = m.genres,
+                ageRating = m.ageRating,
+                runtime = m.runtime,
+                director = m.director,
+                writer = m.writer,
+                cast = m.cast.map { it.name }.take(8),
+                country = m.country,
+                language = m.language,
+                awards = m.awards,
+            )
+        } ?: CurioFacts()
+        return CurioDetails(trailer, ratings, facts).also { details[key] = it }
     }
 }
 
@@ -212,10 +286,8 @@ fun CurioScreen(
     onPlaySources: ((MetaPreview) -> Unit)? = null,
 ) {
     val profileId = ProfileRepository.activeProfileId
-    val homeUiState by HomeRepository.uiState.collectAsStateWithLifecycle()
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
-    val progressUiState by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
     val libraryUiState by LibraryRepository.uiState.collectAsStateWithLifecycle()
 
     val revision by CurioStateRepository.revision.collectAsStateWithLifecycle()
@@ -224,91 +296,47 @@ fun CurioScreen(
     val scope = rememberCoroutineScope()
 
     var contentType by remember { mutableStateOf(CurioContentType.All) }
-    // A fresh seed for every visit, so the shelf reshuffles its near-equal picks on each return, as on TV.
-    val visitSeed = remember { Random.nextInt(1, Int.MAX_VALUE) }
+    val saved by CurioPicksStore.picks.collectAsStateWithLifecycle(initialValue = null)
+    val buildState by CurioPicksStore.buildState.collectAsStateWithLifecycle(initialValue = CurioBuildState.Idle)
+    val picks = saved?.takeIf { it.profileId == profileId }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     var menuTarget by remember { mutableStateOf<MetaPreview?>(null) }
     var showStats by remember { mutableStateOf(false) }
-    var filterItems by remember { mutableStateOf<List<MetaPreview>>(emptyList()) }
-    var filterLoading by remember { mutableStateOf(false) }
-    var moodRevision by remember { mutableStateOf(0) }
-    var deck by remember { mutableStateOf<CurioDeck?>(null) }
-    var deckLoading by remember { mutableStateOf(true) }
-    var emptyReason by remember { mutableStateOf<CurioEmpty?>(null) }
-
+    var showDice by remember { mutableStateOf(false) }
+    val diceModel = remember { CurioDiceModel(scope) }
     LaunchedEffect(Unit) {
         WatchedRepository.ensureLoaded()
         WatchProgressRepository.ensureLoaded()
-        // The mood lists are fetched once a week; the shelf is ranked again as soon as a new list is saved.
-        if (CurioMoodLists.refreshIfDue()) moodRevision += 1
     }
 
-    // Documentary and Anime ask the installed addons (and Kitsu for anime) for their titles, as on TV.
-    LaunchedEffect(contentType) {
-        val filter = contentType.filter
-        if (filter == null) {
-            filterItems = emptyList()
-            filterLoading = false
-        } else {
-            filterLoading = true
-            filterItems = CurioGenreCatalogs.fetch(filter)
-            filterLoading = false
-        }
-        focusedKey = null
-    }
+    LaunchedEffect(contentType) { focusedKey = null }
 
     // Quick (Under 100 min) is no longer offered as a mood, so a stored choice of it falls back to For you.
     val mood = stored.mood().takeIf { it != CurioMood.Quick } ?: CurioMood.ForYou
-    LaunchedEffect(
-        profileId,
-        homeUiState.sections,
-        watchedUiState.items,
-        watchedUiState.watchedKeys,
-        fullyWatchedSeriesKeys,
-        progressUiState.entries,
-        stored,
-        contentType,
-        filterItems,
-        filterLoading,
-        moodRevision,
-    ) {
-        if (filterLoading) {
-            deckLoading = true
-            return@LaunchedEffect
-        }
-        deckLoading = true
-        val catalog = filterItems + curioCatalogOf(homeUiState.sections)
-        val history = curioHistoryOf(progressUiState.entries, watchedUiState.items)
-        val recommendations = if (history.isEmpty()) emptyMap() else CurioTmdb.recommendationsFor(history)
-        val built = CurioEngine.build(
-            catalog = catalog,
-            history = history,
-            recommendations = recommendations,
-            watchedKeys = curioWatchedKeysOf(catalog, watchedUiState.watchedKeys, fullyWatchedSeriesKeys),
-            reactions = stored.reactions(),
-            dismissed = stored.dismissedKeys(),
-            mood = if (contentType.filter != null) CurioMood.ForYou else mood,
-            rotationSeed = visitSeed,
-            nowYear = curioCurrentYear(),
-            filter = contentType.filter,
-            episodesWatched = curioEpisodesWatchedOf(watchedUiState.items),
-            moodPools = CurioMoodLists.pools(),
-        )
-        deck = built
-        emptyReason = when {
-            history.isEmpty() -> CurioEmpty.NoHistory
-            built.isEmpty -> CurioEmpty.NoMatches
-            else -> null
-        }
-        deckLoading = false
-    }
 
-    // One flat shelf for the chosen type, each title once, as the TV page draws it.
-    val shelf: List<CurioPick> = remember(deck, contentType) {
-        val rows = deck?.rowsFor(contentType.kind)?.flatMap { it.picks }.orEmpty()
-        rows.distinctBy { curioKeyOf(it.item) }
+    // Roll the dice draws from the same saved candidates, so it is ready as soon as there are picks.
+    LaunchedEffect(showDice) { if (showDice) diceModel.open() }
+    LaunchedEffect(picks != null) { if (picks != null) diceModel.load() }
+
+    // The shelf for the chosen type and mood, in the engine's order. Every one is saved, so switching is instant.
+    val chosenShelf = remember(picks, contentType, mood) {
+        val view = when (contentType.filter) {
+            CurioFilter.Documentary -> CurioView.Documentary
+            CurioFilter.Anime -> CurioView.Anime
+            null -> CurioView.General
+        }
+        picks?.shelves?.firstOrNull { it.view == view && (view != CurioView.General || it.mood?.name == mood.name) }
     }
-    val focused: CurioPick? = shelf.firstOrNull { curioKeyOf(it.item) == focusedKey } ?: shelf.firstOrNull()
+    val shelf: List<CurioPick> = remember(chosenShelf, contentType) {
+        val kind = when (contentType.kind) {
+            CurioKind.Movie -> CurioTitleKind.Movie
+            CurioKind.Series -> CurioTitleKind.Series
+            null -> null
+        }
+        chosenShelf?.picks.orEmpty().filter { kind == null || it.kind == kind }.map { it.toPhonePick() }
+    }
+    val shownThisVisit = remember { HashSet<String>() }
+    val focused: CurioPick? = shelf.firstOrNull { it.key == focusedKey } ?: shelf.firstOrNull()
     val focusedItem = focused?.item
 
     // The focused title's artwork and details, looked up once per title and kept for the session.
@@ -345,104 +373,139 @@ fun CurioScreen(
 
     fun rate(item: MetaPreview, reaction: CurioReaction) {
         val key = curioKeyOf(item) ?: return
-        CurioStateRepository.save(profileId, stored.withRating(key, reaction))
+        CurioStateRepository.react(profileId, key, reaction)
     }
 
-    val shelfEmptyText = when {
-        emptyReason == CurioEmpty.NoHistory -> stringResource(Res.string.curio_empty_history)
-        contentType != CurioContentType.All -> stringResource(Res.string.curio_empty_type)
-        else -> stringResource(Res.string.curio_empty_matches)
+    /** Opens a title from the page, and notes that a pick was opened. */
+    fun opened(item: MetaPreview) {
+        curioKeyOf(item)?.let(CurioPicksStore::reportOpened)
     }
 
-    val statsEntries = remember(progressUiState.entries) { curioWatchEntriesOf(progressUiState.entries) }
-    val genresById = remember(homeUiState.sections, filterItems) {
-        val map = HashMap<String, List<String>>()
-        (filterItems + curioCatalogOf(homeUiState.sections)).forEach { item ->
-            if (item.genres.isNotEmpty()) map.getOrPut(item.id.trim().lowercase()) { item.genres }
-        }
-        map
+    var statsRange by remember { mutableStateOf(CurioStatsRange.All) }
+    val statsInputs = rememberCurioStatsInputs(hydrate = showStats)
+    val allStats by produceState<CurioWatchStats?>(null, statsInputs) {
+        value = statsInputs?.let { inputs -> withContext(Dispatchers.Default) { inputs.build(CurioStatsRange.All) } }
     }
-    val stats = remember(statsEntries, genresById, watchedUiState.items, stored) {
-        buildCurioWatchStats(
-            statsEntries,
-            genresById,
-            watchedItems = watchedUiState.items,
-            ratedKeys = stored.reactions().loved + stored.reactions().liked,
-        )
+    val rangeStats by produceState<CurioWatchStats?>(null, statsInputs, statsRange) {
+        value = null
+        value = statsInputs?.takeIf { statsRange != CurioStatsRange.All }
+            ?.let { inputs -> withContext(Dispatchers.Default) { inputs.build(statsRange) } }
     }
+    val level = allStats?.level ?: 1
+    val levelProgress = allStats?.levelProgress ?: 0f
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val profile = profileState.profiles.firstOrNull { it.profileIndex == profileId }
 
     if (showStats) {
         PlatformBackHandler(enabled = true) { showStats = false }
         CurioWatchStatsPage(
-            stats = stats,
-            loading = false,
+            stats = allStats,
+            shown = rangeStats ?: allStats,
+            range = statsRange,
+            onRange = { statsRange = it },
+            loading = allStats == null,
             profileName = profile?.name,
             avatarColorHex = profile?.avatarColorHex,
+            stored = stored,
             onPosterClick = onPosterClick,
+            onRollGenre = { genre ->
+                diceModel.openWithGenre(genre)
+                showStats = false
+                showDice = true
+            },
             onClose = { showStats = false },
         )
         return
     }
 
-    NuvioScreen(modifier = modifier, listState = listState, topPadding = 0.dp) {
-        item(key = "curio_header") {
-            CurioHeader(
-                onBack = onBack,
-                onStats = { showStats = true },
-            )
-        }
+    // The page sits on a fixed layer: the page colour with a glow in the chosen mood's hue. The glass controls read from
+    // it, and the hero has a layer of its own for the artwork.
+    val pageBackdrop = rememberNuvioBackdrop()
+    val displayMood = if (contentType.filter != null) CurioMood.ForYou else mood
+    val moodGlow by animateColorAsState(
+        targetValue = curioMoodColor(displayMood, 0.75f, 0.45f, 0.42f),
+        animationSpec = tween(durationMillis = 600),
+        label = "curio-mood-glow",
+    )
+    val pageBackground = MaterialTheme.nuvio.colors.background
+    val reasonText = focused?.reason
+    val shelfTitle = stringResource(Res.string.curio_row_for_you)
+    var showInfo by remember { mutableStateOf(false) }
+    // The speaker button on the trailer overrides the saved "mute trailers" setting for this visit.
+    var muteOverride by remember { mutableStateOf<Boolean?>(null) }
+    val trailerMuted = muteOverride ?: (stored.trailersMuted == true)
 
-        item(key = "curio_types") {
-            CurioTypeRow(
-                selected = contentType,
-                onSelect = { contentType = it },
-            )
-        }
-
-        if (contentType.filter == null) {
-            item(key = "curio_moods") {
-                CurioMoodRow(
-                    selected = mood,
-                    onSelect = { chosen ->
-                        focusedKey = null
-                        scope.launch { CurioStateRepository.save(profileId, stored.copy(mood = chosen.storageKey)) }
-                    },
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    // Landscape is short and wide: the artwork fills the whole screen and the details sit over its left side, as on
+    // TV. The filters and the rails of posters are below it, a scroll away.
+    val landscape = maxWidth > maxHeight
+    val artHeight = if (landscape) {
+        maxHeight
+    } else {
+        (maxHeight - CURIO_BELOW_ART_HEIGHT).coerceIn(CURIO_ART_MIN_HEIGHT, CURIO_ART_MAX_HEIGHT)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .nuvioBackdropSource(pageBackdrop)
+            .background(pageBackground)
+            .drawBehind {
+                // The glow starts at nothing on the foot of the artwork, so the artwork's fade meets plain page colour
+                // and leaves no edge. It builds up behind the filters, where the glass has something to pick up.
+                val top = artHeight.toPx()
+                drawRect(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to moodGlow.copy(alpha = 0f),
+                            0.35f to moodGlow,
+                            1f to moodGlow.copy(alpha = 0f),
+                        ),
+                        startY = top,
+                        endY = top + 760.dp.toPx(),
+                    ),
                 )
-            }
-        }
-
+            },
+    )
+    CompositionLocalProvider(LocalDynamicArtworkBackgroundActive provides true) {
+    NuvioScreen(horizontalPadding = 0.dp, listState = listState, topPadding = 0.dp) {
         if (focusedItem == null) {
-            item(key = "curio_state") {
-                if (deckLoading || filterLoading) {
-                    Box(modifier = Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
-                        NuvioLoadingIndicator()
-                    }
-                } else {
-                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (emptyReason == null) stringResource(Res.string.curio_empty) else shelfEmptyText,
-                            color = MaterialTheme.nuvio.colors.textSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
+            item(key = "curio_header") {
+                CurioTopBar(
+                    backdrop = pageBackdrop,
+                    level = level,
+                    levelProgress = levelProgress,
+                    onBack = onBack,
+                    onStats = { showStats = true },
+                    onRoll = { showDice = true },
+                )
             }
         } else {
             item(key = "curio_hero") {
                 CurioHero(
                     item = focusedItem,
+                    reason = reasonText,
+                    level = level,
+                    levelProgress = levelProgress,
+                    onBack = onBack,
+                    onStats = { showStats = true },
+                    onRoll = { showDice = true },
                     artwork = artwork,
-                    ratings = details?.ratings.orEmpty(),
+                    details = details,
+                    artHeight = artHeight,
+                    infoOverArt = landscape,
+                    onInfo = { showInfo = true },
+                    pageBackdrop = pageBackdrop,
                     trailerSource = if (stored.trailers != false) trailerSource else null,
+                    trailerPlaying = !showDice,
                     onTrailerEnded = { trailerEnded = true },
                     trailerEnded = trailerEnded,
-                    trailersMuted = stored.trailersMuted == true,
+                    trailersMuted = trailerMuted,
+                    onToggleMute = { muteOverride = !trailerMuted },
                     inLibrary = inLibrary,
                     watched = watched,
                     rating = rating,
                     onPlay = {
+                        opened(focusedItem)
                         if (focusedItem.isMovieType() && onPlaySources != null) {
                             onPlaySources(focusedItem)
                         } else {
@@ -472,18 +535,116 @@ fun CurioScreen(
             }
         }
 
+        item(key = "curio_types") {
+            CurioTypeSegmented(
+                selected = contentType,
+                onSelect = { contentType = it },
+                mood = displayMood,
+                backdrop = pageBackdrop,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+
+        if (contentType.filter == null) {
+            item(key = "curio_moods") {
+                CurioMoodRow(
+                    selected = mood,
+                    onSelect = { chosen ->
+                        focusedKey = null
+                        scope.launch {
+                            CurioStateRepository.update(profileId) { it.copy(mood = chosen.storageKey) }
+                        }
+                    },
+                    backdrop = pageBackdrop,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
+        }
+
+        if (focusedItem == null) {
+            item(key = "curio_state") {
+                if (picks == null && buildState != CurioBuildState.Failed) {
+                    Box(modifier = Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
+                        NuvioLoadingIndicator()
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when {
+                                    picks == null -> Res.string.curio_build_failed
+                                    contentType != CurioContentType.All -> Res.string.curio_empty_type
+                                    else -> Res.string.curio_empty_matches
+                                },
+                            ),
+                            color = MaterialTheme.nuvio.colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (picks == null) {
+                            Text(
+                                text = stringResource(Res.string.curio_build_retry),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .clickable { CurioPicksStore.requestRebuild() }
+                                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (shelf.isNotEmpty()) {
-            CurioShelfGrid(
+            CurioShelfRail(
+                key = "${contentType.name}_${mood.name}",
+                title = shelfTitle,
+                subtitle = chosenShelf?.subtitle?.takeIf { picks?.coldStart == true },
                 picks = shelf,
-                focusedKey = focusedItem?.let { curioKeyOf(it) },
-                portrait = contentType == CurioContentType.Anime,
+                onShown = { key -> if (shownThisVisit.add(key)) CurioPicksStore.reportShown(listOf(key)) },
+                focusedKey = focused?.key,
+                glow = curioMoodColor(displayMood, 0.8f, 0.6f, 0.55f),
+                ratingOf = { curioRatingFor(stored, it) },
                 onSelect = { pick ->
-                    focusedKey = curioKeyOf(pick.item)
+                    focusedKey = pick.key
                     scope.launch { listState.animateScrollToItem(0) }
                 },
                 onLongPress = { pick -> menuTarget = pick.item },
             )
+            if (landscape) {
+                // Room under the last rail so the posters and their titles can scroll up clear of the navigation bar.
+                item(key = "curio_landscape_tail") { Spacer(Modifier.height(32.dp)) }
+            }
         }
+    }
+    }
+        if (showDice) {
+            CurioDiceScreen(
+                model = diceModel,
+                loading = picks == null && buildState != CurioBuildState.Failed,
+                empty = picks == null && buildState == CurioBuildState.Failed,
+                onClose = { showDice = false },
+                onPlay = { item ->
+                    opened(item)
+                    if (item.isMovieType() && onPlaySources != null) onPlaySources(item) else onPosterClick?.invoke(item)
+                },
+                onDetails = { item ->
+                    opened(item)
+                    onPosterClick?.invoke(item)
+                },
+                onNotForMe = { item -> rate(item, CurioReaction.Hidden) },
+            )
+        }
+    }
+
+    if (showInfo && focusedItem != null) {
+        CurioInfoSheet(item = focusedItem, details = details, reason = reasonText, onDismiss = { showInfo = false })
     }
 
     menuTarget?.let { target ->
@@ -499,6 +660,7 @@ fun CurioScreen(
             onDismiss = { menuTarget = null },
             onDetails = {
                 menuTarget = null
+                opened(target)
                 onPosterClick?.invoke(target)
             },
             onToggleLibrary = {
@@ -518,9 +680,6 @@ fun CurioScreen(
     }
 }
 
-/** Why the shelf is empty, so the page can say so. */
-private enum class CurioEmpty { NoHistory, NoMatches }
-
 private fun MetaPreview.isMovieType(): Boolean = type.trim().lowercase() in setOf("movie", "film")
 
 private fun curioRatingFor(stored: CurioStoredState, item: MetaPreview): CurioReaction? {
@@ -534,126 +693,45 @@ private fun curioRatingFor(stored: CurioStoredState, item: MetaPreview): CurioRe
     }
 }
 
-@Composable
-private fun CurioHeader(onBack: () -> Unit, onStats: () -> Unit) {
-    val tokens = MaterialTheme.nuvio
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 4.dp, vertical = 4.dp)
-            .height(60.dp),
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = stringResource(Res.string.action_back),
-                tint = tokens.colors.textPrimary,
-            )
-        }
-        Image(
-            painter = painterResource(Res.drawable.curio_logo),
-            contentDescription = stringResource(Res.string.curio_title),
-            modifier = Modifier.align(Alignment.Center).height(52.dp),
-            contentScale = ContentScale.Fit,
-        )
-        CurioGlassChip(
-            label = stringResource(Res.string.curio_stats_button),
-            selected = false,
-            onClick = onStats,
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-        )
-    }
-}
-
-/** The type choices, on one centred row (wrapping onto a second only on a very narrow screen). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CurioTypeRow(selected: CurioContentType, onSelect: (CurioContentType) -> Unit) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        CurioContentType.entries.forEach { type ->
-            CurioGlassChip(
-                label = curioTypeLabel(type),
-                selected = selected == type,
-                onClick = { onSelect(type) },
-            )
-        }
-    }
-}
-
 /**
- * The mood picker: the chosen mood sits in a glass rectangle, the others are plain text on the same line. The row
- * scrolls to keep the chosen mood in view.
+ * The artwork and trailer take whatever height the screen has left once the details, filters and first rail of posters
+ * are in, so the page fits one screen without scrolling. These bound that height.
  */
-@Composable
-private fun CurioMoodRow(selected: CurioMood, onSelect: (CurioMood) -> Unit) {
-    val moods = CurioMood.entries.filterNot { it == CurioMood.Quick }
-    val buttonFont = curioButtonFontFamily()
-    val listState = rememberLazyListState()
-    LaunchedEffect(selected) {
-        listState.animateScrollToItem(moods.indexOf(selected).coerceAtLeast(0))
-    }
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        itemsIndexed(moods) { _, mood ->
-            val isSelected = mood == selected
-            Box(
-                Modifier
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .then(
-                        if (isSelected) {
-                            Modifier
-                                .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable(onClick = { onSelect(mood) })
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = curioMoodLabel(mood),
-                    color = Color.White.copy(alpha = if (isSelected) 1f else 0.6f),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = buttonFont,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
+private val CURIO_ART_MIN_HEIGHT = 260.dp
+private val CURIO_ART_MAX_HEIGHT = 460.dp
+
+/** Room the page needs below the artwork: details, filters, one rail of posters and the floating navigation bar. */
+private val CURIO_BELOW_ART_HEIGHT = 750.dp
 
 /**
- * The hero for the focused title: backdrop with the trailer over it once it resolves, the logo or title, the IMDb
- * rating and MDBList ratings, the action row, the description and the meta line.
+ * The top of the page for the focused title. The artwork and trailer take the top of the screen with the back button and
+ * level chip floating over them. Below come the title, the ratings, the actions, the full synopsis, the details and,
+ * last, why Curio picked it.
  */
 @Composable
 private fun CurioHero(
     item: MetaPreview,
+    details: CurioDetails?,
+    reason: String?,
     artwork: CurioArtwork?,
-    ratings: List<MetaExternalRating>,
+    trailerPlaying: Boolean,
+    artHeight: Dp,
+    infoOverArt: Boolean,
+    onInfo: () -> Unit,
     trailerSource: TrailerPlaybackSource?,
     trailerEnded: Boolean,
     onTrailerEnded: () -> Unit,
     trailersMuted: Boolean,
+    onToggleMute: () -> Unit,
     inLibrary: Boolean,
     watched: Boolean,
     rating: CurioReaction?,
+    level: Int,
+    levelProgress: Float,
+    pageBackdrop: NuvioBackdrop,
+    onBack: () -> Unit,
+    onStats: () -> Unit,
+    onRoll: () -> Unit,
     onPlay: () -> Unit,
     onToggleLibrary: () -> Unit,
     onToggleWatched: (() -> Unit)?,
@@ -661,181 +739,166 @@ private fun CurioHero(
     onOpenMenu: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    val heroBackdrop = rememberNuvioBackdrop()
     var trailerReady by remember(trailerSource) { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(230.dp)
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-        ) {
-            val backdrop = artwork?.backdrop ?: item.banner ?: item.poster
-            if (backdrop != null) {
+    val dark = Color(0xFF111111)
+    val facts = details?.facts ?: CurioFacts()
+
+    val logoImage = artwork?.logo ?: item.logo
+    val logoBlock: @Composable (Modifier) -> Unit = { blockModifier ->
+        Box(modifier = blockModifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            if (logoImage != null) {
                 AsyncImage(
-                    model = backdrop,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+                    model = logoImage,
+                    contentDescription = item.name,
+                    modifier = Modifier.height(64.dp).widthIn(max = 260.dp),
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomStart,
                 )
-            }
-            if (trailerSource != null && !trailerEnded) {
-                HeroTrailerPlayerSurface(
-                    sourceUrl = trailerSource.videoUrl,
-                    sourceAudioUrl = trailerSource.audioUrl,
-                    playWhenReady = true,
-                    muted = trailersMuted,
-                    modifier = Modifier.fillMaxSize().alpha(if (trailerReady) 1f else 0f),
-                    onReady = { trailerReady = true },
-                    onEnded = onTrailerEnded,
-                    onError = onTrailerEnded,
+            } else {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = curioButtonFontFamily()),
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, tokens.colors.background))),
-            )
-            val logo = artwork?.logo ?: item.logo
-            // While the trailer plays, the logo eases down to the bottom right and shrinks, so it stays visible over the video.
-            val trailerPlaying = trailerSource != null && !trailerEnded && trailerReady
-            val moved by animateFloatAsState(
-                targetValue = if (trailerPlaying) 1f else 0f,
-                animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-                label = "curio-logo-move",
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        // Resting: centred at the bottom edge. Playing: pushed into the bottom-right corner.
-                        .align(BiasAlignment(horizontalBias = lerp(0f, 1f, moved), verticalBias = 1f))
-                        .graphicsLayer {
-                            val scale = lerp(1f, 0.5f, moved)
-                            scaleX = scale
-                            scaleY = scale
-                            // Scaling pivots on the same corner the logo is pushed to, so it shrinks into place.
-                            val pivot = lerp(0.5f, 1f, moved)
-                            transformOrigin = TransformOrigin(pivot, pivot)
-                        }
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.35f * moved))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    if (logo != null) {
-                        AsyncImage(
-                            model = logo,
-                            contentDescription = item.name,
-                            modifier = Modifier.height(64.dp).widthIn(max = 260.dp),
-                            contentScale = ContentScale.Fit,
-                        )
-                    } else {
-                        Text(
-                            text = item.name,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = tokens.colors.textPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(max = 260.dp),
-                        )
-                    }
-                }
             }
         }
-
+    }
+    val infoBlock: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (ratings.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ratings.forEach { ratingItem ->
-                        Text(
-                            text = "${ratingItem.source} ${ratingItem.value}",
-                            color = tokens.colors.textPrimary,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            } else {
+
+            val meta = listOfNotNull(
+                item.releaseInfo?.take(4),
+                curioKindLabel(item),
+                (facts.runtime ?: item.runtime)?.takeIf { it.isNotBlank() },
+                (facts.ageRating ?: item.ageRating)?.takeIf { it.isNotBlank() },
+            ).joinToString("  •  ")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 item.imdbRating?.let { score ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFF5C518))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(text = "IMDb", color = Color.Black, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                        }
-                        Text(text = score, color = tokens.colors.textPrimary, style = MaterialTheme.typography.labelLarge)
-                    }
+                    Text(
+                        text = "★ $score",
+                        color = Color(0xFFFFD24D),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CurioGlassChip(
+                CurioPlayPill(
                     label = stringResource(Res.string.curio_hero_play),
-                    selected = false,
                     onClick = onPlay,
-                    icon = Icons.Rounded.PlayArrow,
+                    modifier = Modifier.weight(1f),
                 )
-                CurioGlassChip(
-                    label = "",
-                    selected = inLibrary,
+                CurioGlassCircle(
+                    backdrop = pageBackdrop,
+                    size = 44.dp,
                     onClick = onToggleLibrary,
-                    icon = if (inLibrary) Icons.Rounded.Check else Icons.Rounded.Add,
-                    iconOnly = true,
                     contentDescription = stringResource(
                         if (inLibrary) Res.string.curio_hero_library_remove else Res.string.curio_hero_library_add,
                     ),
-                )
+                    lit = inLibrary,
+                ) {
+                    Icon(
+                        imageVector = if (inLibrary) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = if (inLibrary) dark else Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
                 if (onToggleWatched != null) {
-                    CurioGlassChip(
-                        label = "",
-                        selected = watched,
+                    CurioGlassCircle(
+                        backdrop = pageBackdrop,
+                    size = 44.dp,
                         onClick = onToggleWatched,
-                        icon = if (watched) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        iconOnly = true,
                         contentDescription = stringResource(
                             if (watched) Res.string.curio_hero_mark_unwatched else Res.string.curio_hero_mark_watched,
                         ),
+                        lit = watched,
+                    ) {
+                        Icon(
+                            imageVector = if (watched) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            tint = if (watched) dark else Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                CurioGlassCircle(
+                    backdrop = pageBackdrop,
+                    size = 44.dp,
+                    onClick = onTrailer,
+                    contentDescription = stringResource(Res.string.curio_hero_trailer),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayCircle,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-                CurioGlassChip(
-                    label = "",
-                    selected = false,
-                    onClick = onTrailer,
-                    icon = Icons.Rounded.PlayCircle,
-                    iconOnly = true,
-                    contentDescription = stringResource(Res.string.curio_hero_trailer),
-                )
-                CurioGlassChip(
-                    label = rating?.let { ratingLabel(it) } ?: stringResource(Res.string.curio_hero_rate),
-                    selected = rating != null,
+                val rated = rating?.takeIf { it != CurioReaction.Cleared }
+                CurioGlassCircle(
+                    backdrop = pageBackdrop,
+                    size = 44.dp,
                     onClick = onOpenMenu,
-                    iconSlot = rating?.takeIf { it != CurioReaction.Cleared }?.let { r -> { CurioRatingIcon(r) } },
-                )
+                    contentDescription = rating?.let { ratingLabel(it) } ?: stringResource(Res.string.curio_hero_rate),
+                    lit = rated != null,
+                ) {
+                    if (rated != null) {
+                        CurioRatingIcon(rated, tint = dark)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.ThumbUp,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                CurioGlassCircle(
+                    backdrop = pageBackdrop,
+                    onClick = onInfo,
+                    size = 44.dp,
+                    contentDescription = stringResource(Res.string.curio_hero_info),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
 
-            item.description?.takeIf { it.isNotBlank() }?.let { text ->
+            // The whole synopsis: the one from the full details where we have it, the catalogue's otherwise.
+            (facts.description ?: item.description)?.takeIf { it.isNotBlank() }?.let { text ->
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,
@@ -845,16 +908,196 @@ private fun CurioHero(
                 )
             }
 
-            val meta = listOfNotNull(
-                curioKindLabel(item),
-                item.genres.take(2).takeIf { it.isNotEmpty() }?.joinToString("  •  ") { genreLabel(it) },
-                item.runtime,
-                item.releaseInfo?.take(4),
-            ).joinToString("  •  ")
-            if (meta.isNotBlank()) {
-                Text(text = meta, style = MaterialTheme.typography.labelMedium, color = tokens.colors.textSecondary)
+            if (!reason.isNullOrBlank()) {
+                CurioReasonChip(text = reason, backdrop = pageBackdrop)
             }
             Spacer(modifier = Modifier.height(4.dp))
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().height(artHeight)) {
+            // The layer the glass reads from: the artwork, the trailer and the fade into the page.
+            Box(modifier = Modifier.fillMaxSize().nuvioBackdropSource(heroBackdrop)) {
+                val backdrop = artwork?.backdrop ?: item.banner ?: item.poster
+                if (backdrop != null) {
+                    AsyncImage(
+                        model = backdrop,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                if (trailerSource != null && !trailerEnded) {
+                    HeroTrailerPlayerSurface(
+                        sourceUrl = trailerSource.videoUrl,
+                        sourceAudioUrl = trailerSource.audioUrl,
+                        playWhenReady = trailerPlaying,
+                        muted = trailersMuted,
+                        modifier = Modifier.fillMaxSize().alpha(if (trailerReady) 1f else 0f),
+                        onReady = { trailerReady = true },
+                        onEnded = onTrailerEnded,
+                        onError = onTrailerEnded,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            // Eased fade into the page: clear over the picture, then a long soft blend so the
+                            // title at the foot reads cleanly and there is no visible edge where the art ends.
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.38f),
+                                0.20f to Color.Transparent,
+                                0.48f to Color.Transparent,
+                                0.62f to tokens.colors.background.copy(alpha = 0.22f),
+                                0.76f to tokens.colors.background.copy(alpha = 0.58f),
+                                0.89f to tokens.colors.background.copy(alpha = 0.88f),
+                                1f to tokens.colors.background,
+                            ),
+                        ),
+                )
+            }
+            CurioTopBar(
+                backdrop = heroBackdrop,
+                level = level,
+                levelProgress = levelProgress,
+                onBack = onBack,
+                onStats = onStats,
+                onRoll = onRoll,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+            if (trailerSource != null && !trailerEnded && trailerReady) {
+                // Bottom right of the trailer, clear of the title and, in landscape, of the navigation bar.
+                CurioGlassCircle(
+                    backdrop = heroBackdrop,
+                    size = 40.dp,
+                    onClick = onToggleMute,
+                    contentDescription = stringResource(
+                        if (trailersMuted) Res.string.curio_hero_unmute else Res.string.curio_hero_mute,
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = if (infoOverArt) 92.dp else 14.dp),
+                ) {
+                    Icon(
+                        imageVector = if (trailersMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            if (infoOverArt) {
+                // Landscape: a scrim down the left, and the title and details over it, clear of the navigation bar.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0f to tokens.colors.background.copy(alpha = 0.92f),
+                                0.42f to tokens.colors.background.copy(alpha = 0.55f),
+                                0.62f to Color.Transparent,
+                            ),
+                        ),
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(0.46f)
+                        .padding(bottom = 76.dp),
+                ) {
+                    logoBlock(Modifier)
+                    infoBlock()
+                }
+            } else {
+                // The title sits on the fade with its bottom edge on the bottom edge of the artwork.
+                logoBlock(Modifier.align(Alignment.BottomStart))
+            }
+        }
+        if (!infoOverArt) infoBlock()
+    }
+}
+
+/** The details a title carries beyond its synopsis: genres, director, writer, cast, country, language and awards. */
+@Composable
+private fun CurioFactsPanel(facts: CurioFacts, fallbackGenres: List<String>) {
+    val tokens = MaterialTheme.nuvio
+    val genres = facts.genres.ifEmpty { fallbackGenres }.joinToString(", ") { genreLabel(it) }
+    val rows = listOf(
+        stringResource(Res.string.curio_fact_genres) to genres,
+        stringResource(Res.string.curio_fact_director) to facts.director.joinToString(", "),
+        stringResource(Res.string.curio_fact_writer) to facts.writer.joinToString(", "),
+        stringResource(Res.string.curio_fact_cast) to facts.cast.joinToString(", "),
+        stringResource(Res.string.curio_fact_country) to facts.country.orEmpty(),
+        stringResource(Res.string.curio_fact_language) to facts.language.orEmpty(),
+        stringResource(Res.string.curio_fact_awards) to facts.awards.orEmpty(),
+    ).filter { it.second.isNotBlank() }
+    if (rows.isEmpty()) return
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.12f), shape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        rows.forEach { (label, value) ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.colors.textSecondary,
+                    modifier = Modifier.width(78.dp),
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** The back button and the level chip, floating over the hero. */
+@Composable
+private fun CurioTopBar(
+    backdrop: NuvioBackdrop,
+    level: Int,
+    levelProgress: Float,
+    onBack: () -> Unit,
+    onStats: () -> Unit,
+    onRoll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CurioGlassCircle(
+            backdrop = backdrop,
+            onClick = onBack,
+            contentDescription = stringResource(Res.string.action_back),
+            size = 44.dp,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CurioRollPill(onClick = onRoll, backdrop = backdrop)
+            CurioLevelChip(level = level, progress = levelProgress, onClick = onStats, backdrop = backdrop)
         }
     }
 }
@@ -876,71 +1119,190 @@ private fun genreLabel(genre: String): String =
     genre.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
 
 /**
- * The posters, two to a row. Landscape 16:9 artwork for films and series; portrait 2:3 for the Anime shelf. Each card
- * shows only its art, with the light-blue halo marking the one in the hero. Tap selects it; long-press opens its menu.
+ * The shelf: every pick for the chosen type and mood in one rail that scrolls sideways. The poster of the title in the
+ * hero is lifted and ringed in white with the mood glow. Tap selects a title; long-press opens its menu. A poster that
+ * stays in view for a second is reported through [onShown], so Curio can rest titles that are passed over.
  */
-private fun LazyListScope.CurioShelfGrid(
+private fun LazyListScope.CurioShelfRail(
+    key: String,
+    title: String,
+    subtitle: String?,
     picks: List<CurioPick>,
+    onShown: (String) -> Unit,
     focusedKey: String?,
-    portrait: Boolean,
+    glow: Color,
+    ratingOf: (MetaPreview) -> CurioReaction?,
     onSelect: (CurioPick) -> Unit,
     onLongPress: (CurioPick) -> Unit,
 ) {
-    picks.chunked(CURIO_SHELF_COLUMNS).forEachIndexed { rowIndex, rowPicks ->
-        item(key = "curio_row_$rowIndex") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+    item(key = "curio_shelf") {
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = curioButtonFontFamily()),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.nuvio.colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = if (subtitle == null) 10.dp else 2.dp),
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.nuvio.colors.textSecondary,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
+                )
+            }
+            // A new choice starts its rail from the first poster.
+            val railState = androidx.compose.runtime.key(key) { rememberLazyListState() }
+            LaunchedEffect(railState, picks) {
+                snapshotFlow { railState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+                    .distinctUntilChanged()
+                    .collectLatest { visible ->
+                        delay(SHOWN_AFTER_MS)
+                        visible.forEach(onShown)
+                    }
+            }
+            LazyRow(
+                state = railState,
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                rowPicks.forEach { pick ->
-                    val selected = curioKeyOf(pick.item) == focusedKey
+                items(picks, key = { it.key }) { pick ->
                     CurioShelfCard(
                         pick = pick,
-                        selected = selected,
-                        portrait = portrait,
-                        modifier = Modifier.weight(1f),
+                        selected = pick.key == focusedKey,
+                        glow = glow,
+                        rating = ratingOf(pick.item),
                         onClick = { onSelect(pick) },
                         onLongClick = { onLongPress(pick) },
                     )
                 }
-                if (rowPicks.size < CURIO_SHELF_COLUMNS) Spacer(modifier = Modifier.weight(1f))
             }
         }
     }
 }
+
+/** How long a poster must be in view before it counts as shown. */
+private const val SHOWN_AFTER_MS = 1_000L
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CurioShelfCard(
     pick: CurioPick,
     selected: Boolean,
-    portrait: Boolean,
-    modifier: Modifier,
+    glow: Color,
+    rating: CurioReaction?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    val image = if (portrait) {
-        pick.item.poster ?: pick.item.banner
-    } else {
-        pick.item.banner ?: pick.item.poster
+    val shape = RoundedCornerShape(18.dp)
+    // Posters, not banners: a poster keeps its own framing, where a banner cropped to a card often loses the subject.
+    val image = pick.item.poster ?: pick.item.banner
+    val lift by animateDpAsState(if (selected) (-3).dp else 0.dp, tween(250), label = "curio-poster-lift")
+    Column(modifier = Modifier.width(CURIO_POSTER_WIDTH).offset(y = lift)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .then(
+                    if (selected) {
+                        Modifier.shadow(14.dp, shape, ambientColor = glow, spotColor = glow)
+                    } else {
+                        Modifier.shadow(8.dp, shape)
+                    },
+                )
+                .clip(shape)
+                .background(MaterialTheme.nuvio.colors.surface)
+                .then(if (selected) Modifier.border(2.dp, Color.White, shape) else Modifier)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        ) {
+            if (image != null) {
+                AsyncImage(
+                    model = image,
+                    contentDescription = pick.item.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            if (rating != null && rating != CurioReaction.Cleared) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(26.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CurioRatingIcon(rating, tint = Color.White)
+                }
+            }
+        }
+        Text(
+            text = pick.item.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.nuvio.colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 7.dp),
+        )
     }
-    Box(
-        modifier
-            .aspectRatio(if (portrait) 2f / 3f else 16f / 9f)
-            .curioHalo(active = selected, cornerRadius = 12.dp)
-            .clip(shape)
-            .background(MaterialTheme.nuvio.colors.surface)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        if (image != null) {
-            AsyncImage(
-                model = image,
-                contentDescription = pick.item.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+}
+
+/** Everything about the focused title that does not fit on the page: ratings, the whole synopsis, the details and why it was picked. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CurioInfoSheet(item: MetaPreview, details: CurioDetails?, reason: String?, onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val tokens = MaterialTheme.nuvio
+    val facts = details?.facts ?: CurioFacts()
+    val ratings = details?.ratings.orEmpty()
+    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = tokens.colors.textPrimary,
             )
+            if (!reason.isNullOrBlank()) {
+                Text(
+                    text = reason,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.colors.textSecondary,
+                )
+            }
+            if (ratings.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ratings.forEach { ratingItem ->
+                        Text(
+                            text = "${ratingItem.source} ${ratingItem.value}",
+                            color = tokens.colors.textPrimary,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            (facts.description ?: item.description)?.takeIf { it.isNotBlank() }?.let { text ->
+                Text(text = text, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textSecondary)
+            }
+            CurioFactsPanel(facts = facts, fallbackGenres = item.genres)
         }
     }
 }

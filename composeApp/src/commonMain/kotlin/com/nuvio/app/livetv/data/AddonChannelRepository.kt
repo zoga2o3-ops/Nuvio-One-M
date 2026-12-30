@@ -131,8 +131,6 @@ internal object AddonChannelRepository {
     private var cacheAt = 0L
     private var cached = Loaded(emptyList(), emptyMap(), emptyMap())
 
-    /** A saved copy of the channels is used at start-up for this long before the add-ons are read again. */
-    private const val SAVED_MAX_AGE_MS = 24 * 60 * 60_000L
     /** Bump when the saved format, or what it is built from, changes. */
     private const val SAVED_VERSION = 1
 
@@ -141,12 +139,12 @@ internal object AddonChannelRepository {
     private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 
     /** The saved copy, when it was made from the same lists and is recent enough; otherwise null. */
-    private fun readSaved(savedName: String, key: String, now: Long): Loaded? {
+    private fun readSaved(savedName: String, key: String, now: Long, refreshHours: Int): Loaded? {
         if (!LiveTvFiles.exists(savedName)) return null
         return runCatching {
             val text = LiveTvFiles.read(savedName) ?: return@runCatching null
             val root = liveTvJson.parseToJsonElement(text) as? JsonObject ?: return@runCatching null
-            if (root.jsonString("key") != key || now - root.jsonLong("at") > SAVED_MAX_AGE_MS) return@runCatching null
+            if (root.jsonString("key") != key || UpdateInterval.due(refreshHours, root.jsonLong("at"), now)) return@runCatching null
             val array = root.jsonArray("channels") ?: error("Missing channels")
             // An empty copy is never trusted: it can be left from a load that didn't finish.
             if (array.isEmpty()) return@runCatching null
@@ -276,6 +274,8 @@ internal object AddonChannelRepository {
         onProgress: ((AddonChannelSource, Int) -> Unit)? = null,
         /** Name of the file (in the app's Live TV data folder) where the channels are kept between starts. Without it they are read from the add-ons each time. */
         savedFileName: String? = null,
+        /** How long that saved copy is used before the add-ons are read again: the playlists' own update time. */
+        refreshHours: Int = UpdateInterval.DEFAULT_PLAYLIST_HOURS,
     ): Loaded = withContext(musicIoDispatcher) {
         // Add-on manifests are refreshed asynchronously during app startup. Wait until that
         // initial load settles so selected catalogs aren't mistaken for missing add-ons.
@@ -286,7 +286,7 @@ internal object AddonChannelRepository {
         val now = nowMs()
         // A saved copy made from these same lists and still recent is shown at once, without waiting for the add-ons.
         if (!force && savedFileName != null) {
-            readSaved(savedFileName, key, now)?.let { saved ->
+            readSaved(savedFileName, key, now, refreshHours)?.let { saved ->
                 cached = saved
                 cacheKey = key
                 cacheAt = now

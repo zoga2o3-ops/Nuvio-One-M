@@ -45,22 +45,16 @@ actual fun LockPlayerToLandscape() {
         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
+    val owner = remember { Any() }
     DisposableEffect(activity) {
-        val previousOrientation = activity.requestedOrientation
-
         onDispose {
-            activity.requestedOrientation = if (
-                com.nuvio.app.features.youtube.YouTubeHost.inlineWatchActive.value
-            ) {
-                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            } else {
-                previousOrientation
-            }
+            OrientationClaims.release(activity, owner)
             PlayerOrientationPreference.reset()
         }
     }
-    SideEffect {
-        if (activity.requestedOrientation != target) activity.requestedOrientation = target
+    DisposableEffect(activity, target) {
+        OrientationClaims.claim(activity, owner, target)
+        onDispose { }
     }
 }
 

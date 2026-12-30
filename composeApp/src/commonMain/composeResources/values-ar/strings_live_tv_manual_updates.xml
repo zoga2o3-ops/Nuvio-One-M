@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">تحديث قوائم التشغيل تلقائيًا</string>
+    <string name="live_tv_updates_auto_playlists_desc">أوقفه لتحديث قوائم التشغيل فقط عندما تطلب ذلك. تُحمَّل القوائم الجديدة عند إضافتها</string>
+    <string name="live_tv_updates_only_when_asked">عند الطلب فقط</string>
+</resources>

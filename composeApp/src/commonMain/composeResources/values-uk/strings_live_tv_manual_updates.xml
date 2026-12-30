@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_updates_auto_playlists">Оновлювати плейлисти автоматично</string>
+    <string name="live_tv_updates_auto_playlists_desc">Вимкніть, щоб плейлисти оновлювалися лише на запит. Нові плейлисти завантажуються під час додавання</string>
+    <string name="live_tv_updates_only_when_asked">Лише на запит</string>
+</resources>

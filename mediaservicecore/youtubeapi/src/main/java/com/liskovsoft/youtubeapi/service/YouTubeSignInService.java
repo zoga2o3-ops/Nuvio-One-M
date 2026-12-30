@@ -39,6 +39,16 @@ public class YouTubeSignInService implements SignInService {
         });
     }
 
+    /** See {@link YouTubeAccountManager#exportAccounts()}. */
+    public String exportAccounts() {
+        return mAccountManager.exportAccounts();
+    }
+
+    /** See {@link YouTubeAccountManager#importAccounts(String)}. */
+    public void importAccounts(String data) {
+        mAccountManager.importAccounts(data);
+    }
+
     public static YouTubeSignInService instance() {
         if (sInstance == null) {
             sInstance = new YouTubeSignInService();
@@ -50,6 +60,11 @@ public class YouTubeSignInService implements SignInService {
     @Override
     public Observable<String> signInObserve() {
         return mAccountManager.signInObserve();
+    }
+
+    /** See {@link YouTubeAccountManager.SignInGuard}. */
+    public Observable<String> signInObserve(YouTubeAccountManager.SignInGuard guard) {
+        return mAccountManager.signInObserve(guard);
     }
 
     public void checkAuth() {
@@ -68,11 +83,25 @@ public class YouTubeSignInService implements SignInService {
     }
 
     private void updateAuthHeaders() {
-        Account account = mAccountManager.getSelectedAccount();
-        String refreshToken = account != null ? ((YouTubeAccount) account).getRefreshToken() : null;
-        // get or create authorization on fly
-        mCachedAuthorizationHeader = createAuthorizationHeader(refreshToken);
-        syncWithRetrofit();
+        // The account can change while its token is on the way. A token is only ever used for the account it was made for.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            int generation = mAccountManager.getGeneration();
+            Account account = mAccountManager.getSelectedAccount();
+            String refreshToken = account != null ? ((YouTubeAccount) account).getRefreshToken() : null;
+            // get or create authorization on fly
+            String header = createAuthorizationHeader(refreshToken);
+
+            synchronized (mAccountManager) {
+                boolean current = generation == mAccountManager.getGeneration();
+                mCachedAuthorizationHeader = current ? header : null;
+                syncWithRetrofit();
+
+                if (current) {
+                    break;
+                }
+            }
+        }
+
         mAccountManager.syncStorage();
     }
 
@@ -96,6 +125,12 @@ public class YouTubeSignInService implements SignInService {
     public void invalidateCache() {
         mCachedAuthorizationHeader = null;
         mCacheUpdateTime = 0;
+    }
+
+    @Override
+    public void refreshAccounts() {
+        updateAuthHeadersIfNeeded();
+        mAccountManager.syncStorage(true);
     }
 
     // Fix empty content when quickly switch accounts???

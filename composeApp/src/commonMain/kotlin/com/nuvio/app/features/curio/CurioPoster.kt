@@ -21,10 +21,6 @@ import nuvio.composeapp.generated.resources.curio_mood_romantic
 import nuvio.composeapp.generated.resources.curio_mood_scary
 import nuvio.composeapp.generated.resources.curio_mood_strange
 import nuvio.composeapp.generated.resources.curio_mood_thriller
-import nuvio.composeapp.generated.resources.curio_reason_genre
-import nuvio.composeapp.generated.resources.curio_reason_hidden_gem
-import nuvio.composeapp.generated.resources.curio_reason_new
-import nuvio.composeapp.generated.resources.curio_reason_popular
 import nuvio.composeapp.generated.resources.curio_type_all
 import nuvio.composeapp.generated.resources.curio_type_anime
 import nuvio.composeapp.generated.resources.curio_type_documentary
@@ -51,16 +47,6 @@ internal fun CurioPosterCard(
         onClick = onClick,
         onLongClick = onLongClick,
     )
-}
-
-/** The short line under a title: why it is on the shelf, in the words TV uses. */
-@Composable
-internal fun curioReasonText(pick: CurioPick): String = when (val reason = pick.reason) {
-    is CurioReason.Taste -> stringResource(Res.string.curio_reason_genre, reason.cluster)
-    is CurioReason.Genre -> stringResource(Res.string.curio_reason_genre, reason.genre)
-    CurioReason.HiddenGem -> stringResource(Res.string.curio_reason_hidden_gem)
-    CurioReason.NewRelease -> stringResource(Res.string.curio_reason_new)
-    CurioReason.Popular -> stringResource(Res.string.curio_reason_popular)
 }
 
 @Composable

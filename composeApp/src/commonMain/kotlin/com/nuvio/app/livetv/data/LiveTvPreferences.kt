@@ -26,8 +26,8 @@ import com.nuvio.app.livetv.platform.remove
 import com.nuvio.app.livetv.platform.set
 import com.nuvio.app.livetv.platform.stringKey
 import com.nuvio.app.livetv.platform.stringSetKey
-import com.nuvio.app.music.MusicLibrary
-import com.nuvio.app.music.MusicLibrarySync
+import com.nuvio.app.features.usenet.USENET_SYNC_KEYS
+import com.nuvio.app.music.MusicSyncBridge
 import com.nuvio.app.music.engine.data.musicIoDispatcher
 import com.nuvio.app.music.musicRandomId
 import kotlinx.coroutines.CoroutineScope
@@ -922,14 +922,11 @@ class LiveTvPreferences(
     suspend fun removedSourceIds(): Set<String> =
         (deviceStore.data.first()[Keys.removedSources] ?: emptySet()) +
             // Liked songs and Music playlists removed here (Music library sync).
-            run {
-                MusicLibrary.init()
-                MusicLibrary.syncRemovedIds()
-            }
+            MusicSyncBridge.removedSourceIds()
 
     suspend fun forgetRemovedSources(ids: Set<String>) {
         if (ids.isEmpty()) return
-        MusicLibrary.forgetSyncRemoved(ids)
+        MusicSyncBridge.forgetRemovedSources(ids)
         deviceStore.edit { it[Keys.removedSources] = (it[Keys.removedSources] ?: emptySet()) - ids }
     }
 
@@ -1780,8 +1777,7 @@ class LiveTvPreferences(
     val changes: Flow<Unit> = merge(
         store.data.map { },
         // The Music library travels in the same setup (MusicLibrarySync).
-        MusicLibrary.liked.drop(1).map { },
-        MusicLibrary.playlists.drop(1).map { }
+        MusicSyncBridge.changes
     )
 
     /** Base names of every key this build knows (synced or not), minus the never-synced ones. */
@@ -1876,9 +1872,8 @@ class LiveTvPreferences(
         // profile 1 can never claim or delete profile 2's keys or custom-channel file.
         SyncManifest.entry(knownSyncKeys(p, carriedCustomProfileIds), SyncManifest.PLAYLIST_FIELDS)?.let { out[SyncManifest.KEY] = it }
         // Liked Songs and Music playlists (shared with the other apps too).
-        runCatching { MusicLibrarySync.export() }
-            .getOrNull()
-            ?.forEach { (k, v) -> out[k] = v }
+        MusicSyncBridge.exportForSync()
+            .forEach { (k, v) -> out[k] = v }
         return JsonObject(out)
     }
 
@@ -1895,7 +1890,7 @@ class LiveTvPreferences(
                 else -> false
             }
         }
-        return hasSources || MusicLibrarySync.hasMusic(root)
+        return hasSources || MusicSyncBridge.hasMusic(root)
     }
 
     /** Replaces this TV's Live TV setup with [data] from [exportForSyncJson], keeping per-TV state. */
@@ -1906,12 +1901,14 @@ class LiveTvPreferences(
             val localPlaylists = decodePlaylists(p[Keys.playlists]).associateBy { it.id }
             val localEpgs = decodeEpgs(p[Keys.epgs]).associateBy { it.id }
             val manifest = SyncManifest.parse(data)
+            // An older version kept the Usenet sources it didn't know here, readable: they have their own store.
+            p.keys.filter { it.replace(PROFILE_SUFFIX, "") in USENET_SYNC_KEYS }.forEach { p.remove(stringKey(it)) }
             // Remove synced keys the other TV doesn't have — but only keys that TV's build
             // knew about (its manifest): a snapshot from an older build must not delete
             // keys it never had. No manifest = delete nothing.
             p.keys.filter { name ->
                 name !in SYNC_EXCLUDED &&
-                    name !in MusicLibrarySync.KEYS &&
+                    name !in MusicSyncBridge.keys &&
                     name != SyncManifest.KEY &&
                     manifest != null &&
                     // Exact match: a profile 1 "custom_channels" / "playlists" claim does not
@@ -1924,7 +1921,7 @@ class LiveTvPreferences(
             data.keys.forEach { name ->
                 if (name in SYNC_EXCLUDED || name == SyncManifest.KEY) return@forEach
                 // The Music library is written to its own store below, not to Live TV's.
-                if (name in MusicLibrarySync.KEYS) return@forEach
+                if (name in MusicSyncBridge.keys) return@forEach
                 // Custom 24/7 definitions live in their own files, applied below — never in this store.
                 if (name.replace(PROFILE_SUFFIX, "") == Keys.customChannels.name) return@forEach
                 val e = data[name] as? JsonObject ?: return@forEach
@@ -2011,7 +2008,7 @@ class LiveTvPreferences(
         }
         if (customChanged) _customChannelChanges.tryEmit(Unit)
         // Liked Songs and Music playlists: their own store, no Live TV reload for them.
-        runCatching { MusicLibrarySync.import(data) }
+        runCatching { MusicSyncBridge.importFromSync(data) }
         return changed
     }
 
@@ -2206,7 +2203,9 @@ class LiveTvPreferences(
     private companion object {
         const val EPG_SEP = "\u0001"
         /** Per-TV keys that Google Drive sync never copies. */
-        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled", "addon_channels", "custom_channels_wake")
+        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled", "addon_channels", "custom_channels_wake") +
+            // Written by the Drive sync itself, to their own encrypted store (UsenetSync).
+            USENET_SYNC_KEYS
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
         /** Also matches each profile's own copy ("recent_p2"). */
         val SYNC_EXCLUDED = object : AbstractSet<String>() {

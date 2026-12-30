@@ -10,7 +10,7 @@ data class CurioRatingTarget(
     val seasonNumber: Int? = null,
 ) {
     /** Reactions always belong to the whole show or movie. */
-    val reactionKey: String get() = "${type.trim().lowercase()}:${id.trim().lowercase()}"
+    val reactionKey: String get() = curioKeyFor(type, id)
 
     /** The prompt is remembered once per season for a series, once per movie otherwise. */
     val promptKey: String
