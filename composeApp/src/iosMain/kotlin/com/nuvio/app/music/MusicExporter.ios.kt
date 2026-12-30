@@ -88,7 +88,7 @@ private val iosExportFolderPreference: Unit = run {
  * `LSSupportsOpeningDocumentsInPlace`.
  *
  * - Tracks already on the device (a completed download under `Documents/MusicDownloads` or a
- *   local-library file) are copied to `Artist - Title.<actual extension>`; ` (2)`, ` (3)`, ... is
+ *   local-library file) are copied to `Artist - Title.<extension>`; ` (2)`, ` (3)`, ... is
  *   appended instead of overwriting an existing export.
  * - YouTube tracks without a local file resolve a direct audio-only stream through
  *   [YtPlayerClient.audioStreams], preferring AAC in MP4 under the download-quality cap, and are
@@ -105,7 +105,7 @@ private val iosExportFolderPreference: Unit = run {
  * delivered on the main dispatcher, and the background scope survives the screen leaving.
  */
 @OptIn(ExperimentalForeignApi::class)
-internal actual object MusicExporter {
+internal object MusicExporter {
     private val exportLock = SynchronizedObject()
     private var tempCounter = 0L
 
@@ -124,7 +124,7 @@ internal actual object MusicExporter {
     /** Survives leaving the screen: an export takes a while and must finish once started. */
     private val scope = CoroutineScope(SupervisorJob() + musicIoDispatcher)
 
-    actual fun exportInBackground(
+    fun exportInBackground(
         song: Song,
         format: MusicExportFormat,
         onUpdate: (MusicExportUpdate) -> Unit,
@@ -153,7 +153,7 @@ internal actual object MusicExporter {
         }
     }
 
-    actual suspend fun export(
+    suspend fun export(
         song: Song,
         format: MusicExportFormat,
         onUpdate: (MusicExportUpdate) -> Unit,

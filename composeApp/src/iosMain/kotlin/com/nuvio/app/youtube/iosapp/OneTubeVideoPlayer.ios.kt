@@ -65,7 +65,7 @@ private data class OneTubeResolvedSubtitle(
  */
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-actual fun OneTubeVideoSurface(
+fun OneTubeVideoSurface(
     videoUrl: String?,
     audioUrl: String?,
     headers: Map<String, String>,

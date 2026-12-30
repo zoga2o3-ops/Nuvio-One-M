@@ -15,13 +15,13 @@ import platform.Foundation.NSUserDefaults
  * Music code yet, so this mirrors the other iOS Music secrets that live in `NSUserDefaults`. The
  * cookie is never logged. Reads and writes are guarded by a lock.
  */
-actual object MusicSpotifyWebSession {
+object MusicSpotifyWebSession {
     private const val KEY_COOKIE = "spotify_web_cookie"
     private const val KEY_NAME = "spotify_web_account"
 
     private val lock = SynchronizedObject()
     private val _state = MutableStateFlow(SpotifyWebSessionState())
-    actual val state: StateFlow<SpotifyWebSessionState> = _state.asStateFlow()
+    val state: StateFlow<SpotifyWebSessionState> = _state.asStateFlow()
 
     private var initialized = false
     private var storedCookie = ""
@@ -40,16 +40,16 @@ actual object MusicSpotifyWebSession {
         )
     }
 
-    actual fun init() {
+    fun init() {
         synchronized(lock) { loadLocked() }
     }
 
-    actual fun cookie(): String = synchronized(lock) {
+    fun cookie(): String = synchronized(lock) {
         loadLocked()
         storedCookie
     }
 
-    actual fun save(cookie: String, accountName: String?) {
+    fun save(cookie: String, accountName: String?) {
         val cleanCookie = cookie.trim()
         val cleanName = accountName?.trim()?.takeIf { it.isNotBlank() }
         synchronized(lock) {
@@ -62,7 +62,7 @@ actual object MusicSpotifyWebSession {
         }
     }
 
-    actual fun clear() {
+    fun clear() {
         synchronized(lock) {
             loadLocked()
             defaults().removeObjectForKey(KEY_COOKIE)

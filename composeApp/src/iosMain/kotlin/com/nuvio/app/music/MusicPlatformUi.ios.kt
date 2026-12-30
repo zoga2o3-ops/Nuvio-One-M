@@ -76,7 +76,7 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
 @Composable
-actual fun KeepMusicScreenAwake(enabled: Boolean) {
+fun KeepMusicScreenAwake(enabled: Boolean) {
     DisposableEffect(enabled) {
         UIApplication.sharedApplication.setIdleTimerDisabled(enabled)
         onDispose { UIApplication.sharedApplication.setIdleTimerDisabled(false) }
@@ -84,7 +84,7 @@ actual fun KeepMusicScreenAwake(enabled: Boolean) {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-actual fun shareMusicText(text: String, chooserTitle: String) {
+fun shareMusicText(text: String, chooserTitle: String) {
     val present = {
         runCatching {
             val presenter = topMostViewController()
@@ -127,7 +127,7 @@ private fun topMostViewController(): UIViewController? {
     return controller
 }
 
-actual fun openYouTubeActivatePage(link: String) {
+fun openYouTubeActivatePage(link: String) {
     val url = NSURL.URLWithString(link) ?: return
     UIApplication.sharedApplication.openURL(url)
 }
@@ -135,7 +135,7 @@ actual fun openYouTubeActivatePage(link: String) {
 /** Generates a QR code PNG with CoreImage and decodes it into a Compose bitmap. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 @Composable
-actual fun rememberMusicQrImage(content: String?): ImageBitmap? {
+fun rememberMusicQrImage(content: String?): ImageBitmap? {
     val value = content?.trim().orEmpty()
     return remember(value) {
         if (value.isEmpty()) null else generateMusicQrBitmap(value)
@@ -171,7 +171,7 @@ private fun generateMusicQrBitmap(value: String): ImageBitmap? = runCatching {
  * and [onResult] is called with `true`; cancelling or a page-load failure reports `false`.
  */
 @Composable
-actual fun rememberMusicSpotifyLoginLauncher(onResult: (Boolean) -> Unit): () -> Unit {
+fun rememberMusicSpotifyLoginLauncher(onResult: (Boolean) -> Unit): () -> Unit {
     val host = LocalUIViewController.current
     val latestOnResult = rememberUpdatedState(onResult)
     val holder = remember(host) {
@@ -185,14 +185,14 @@ actual fun rememberMusicSpotifyLoginLauncher(onResult: (Boolean) -> Unit): () ->
 
 /** The local library stub needs no runtime permission on iOS. */
 @Composable
-actual fun rememberMusicPermissionLauncher(onResult: (Boolean) -> Unit): (String) -> Unit =
+fun rememberMusicPermissionLauncher(onResult: (Boolean) -> Unit): (String) -> Unit =
     remember { { _ -> onResult(true) } }
 
-actual fun musicDownloadsFreeBytes(): Long = 0L
+fun musicDownloadsFreeBytes(): Long = 0L
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-actual fun rememberMusicScreenSizeDp(): IntSize {
+fun rememberMusicScreenSizeDp(): IntSize {
     val bounds = UIScreen.mainScreen.bounds
     return bounds.useContents { IntSize(size.width.toInt(), size.height.toInt()) }
 }

@@ -16,33 +16,33 @@ import kotlinx.coroutines.launch
  * switches accounts/brand channels, links the current account to the active Nuvio One profile
  * and signs out.
  */
-actual object MusicYouTubeAccount {
+object MusicYouTubeAccount {
     private val manager = YouTubeAccountManager.also { it.ensureInitialized() }
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    actual val state: StateFlow<YouTubeAccountState> = manager.state
+    val state: StateFlow<YouTubeAccountState> = manager.state
 
-    actual fun refresh() = manager.refresh()
+    fun refresh() = manager.refresh()
 
-    actual fun startSignIn() {
+    fun startSignIn() {
         manager.startSignIn { link ->
             // UIApplication.openURL must run on the main thread. Opening happens once per code.
             mainScope.launch { runCatching { openYouTubeActivatePage(link) } }
         }
     }
 
-    actual fun cancelSignIn() = manager.cancelSignIn()
+    fun cancelSignIn() = manager.cancelSignIn()
 
-    actual fun linkToNuvioOne() = manager.linkToNuvioOne()
+    fun linkToNuvioOne() = manager.linkToNuvioOne()
 
-    actual fun selectAccount(id: Int, onDone: () -> Unit) {
+    fun selectAccount(id: Int, onDone: () -> Unit = {}) {
         manager.selectAccount(id) {
             MusicAccountRepository.invalidate()
             mainScope.launch { onDone() }
         }
     }
 
-    actual fun signOut(onDone: () -> Unit) {
+    fun signOut(onDone: () -> Unit = {}) {
         manager.signOut {
             MusicAccountRepository.invalidate()
             mainScope.launch { onDone() }

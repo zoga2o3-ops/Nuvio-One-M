@@ -85,7 +85,7 @@ internal class MusicLanHttpServer(
 
     val port: Int get() = boundPort
 
-    /** Binds and starts accepting; returns the actual listening port. Throws on failure. */
+    /** Binds and starts accepting; returns the listening port. Throws on failure. */
     fun start(preferredPort: Int = 0): Int {
         synchronized(lock) {
             if (started) throw IllegalStateException("The local server is already running.")

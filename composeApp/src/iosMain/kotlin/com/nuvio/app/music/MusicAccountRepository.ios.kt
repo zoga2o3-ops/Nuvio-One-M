@@ -42,7 +42,7 @@ import kotlin.time.Clock
  * When signed out every call fails / returns empty, so the shared Music UI falls back to the
  * anonymous YouTube Music engine.
  */
-actual object MusicAccountRepository {
+object MusicAccountRepository {
     private const val TAG = "MusicAccount"
     private const val CACHE_MS = 60_000L
 
@@ -91,7 +91,7 @@ actual object MusicAccountRepository {
         val accountName: String?,
     )
 
-    actual fun init() {
+    fun init() {
         val first = synchronized(initLock) {
             if (started) false else {
                 started = true
@@ -120,10 +120,10 @@ actual object MusicAccountRepository {
         }
     }
 
-    actual fun isSignedIn(): Boolean = YouTubeAccountManager.isSignedIn()
+    fun isSignedIn(): Boolean = YouTubeAccountManager.isSignedIn()
 
     /** The account's personalised Music home, without the Liked Music row (Library shows it). */
-    actual fun home(): Result<List<HomeShelf>> = runCatching {
+    fun home(): Result<List<HomeShelf>> = runCatching {
         if (!YouTubeAccountManager.isSignedIn()) error("Not signed in to Music")
         val now = nowMs()
         cachedHome?.takeIf { isFresh(cachedHomeAt, now) }?.let { return@runCatching it }
@@ -134,7 +134,7 @@ actual object MusicAccountRepository {
     }
 
     /** The account's Liked Music and playlists. */
-    actual fun library(): Result<MusicAccountLibrary> = runCatching {
+    fun library(): Result<MusicAccountLibrary> = runCatching {
         if (!YouTubeAccountManager.isSignedIn()) error("Not signed in to Music")
         val liked = loadLikedSongs()
         // A playlist-list failure shouldn't hide the liked songs that did load.
@@ -142,7 +142,7 @@ actual object MusicAccountRepository {
         MusicAccountLibrary(liked = liked, playlists = playlists)
     }
 
-    actual fun playlistSongs(playlistId: String): Result<List<Song>> = runCatching {
+    fun playlistSongs(playlistId: String): Result<List<Song>> = runCatching {
         if (!YouTubeAccountManager.isSignedIn()) error("Not signed in to Music")
         val id = normalizePlaylistId(playlistId.removePrefix("account:playlist:")).trim()
         check(id.isNotEmpty()) { "This playlist couldn't be opened." }
@@ -152,7 +152,7 @@ actual object MusicAccountRepository {
     }
 
     /** Opens a shelf card that was stored while the account home was loaded. */
-    actual fun groupSongs(key: String): Result<List<Song>> = runCatching {
+    fun groupSongs(key: String): Result<List<Song>> = runCatching {
         if (!YouTubeAccountManager.isSignedIn()) error("Not signed in to Music")
         val source = groupSources[key] ?: error("This shelf has expired. Reload Home and try again.")
         when (source) {
@@ -175,7 +175,7 @@ actual object MusicAccountRepository {
     }
 
     /** Best-effort sync of the heart to the account's Liked Music. The local like is immediate. */
-    actual fun syncLike(song: Song, liked: Boolean) {
+    fun syncLike(song: Song, liked: Boolean) {
         if (song.videoId.isBlank() || song.localUri != null || !YouTubeAccountManager.isSignedIn()) return
         scope.launch {
             runCatching {
@@ -188,7 +188,7 @@ actual object MusicAccountRepository {
         }
     }
 
-    actual fun invalidate() {
+    fun invalidate() {
         cachedHome = null
         cachedHomeAt = 0L
         cachedLiked = null

@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** No audio-session equalizer on iOS yet. */
-actual object MusicEqualizer {
+object MusicEqualizer {
     private val _available = MutableStateFlow(false)
-    actual val available: StateFlow<Boolean> = _available.asStateFlow()
+    val available: StateFlow<Boolean> = _available.asStateFlow()
 }

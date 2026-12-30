@@ -78,32 +78,6 @@ internal fun shouldUseBoundedHttpRequests(
     return urls.any { it.contains("googlevideo.com", ignoreCase = true) }
 }
 
-/**
- * Video surface for OneTube watch playback.
- *
- * On iOS it hosts the native MPV player view (see the Nuvio player bridge); on Android, where
- * the OneTube UI is not wired yet, it is a placeholder. The surface loads [videoUrl] (plus an
- * optional separate [audioUrl]) and starts at [startPositionMs]; [playWhenReady] drives
- * play/pause. [onState] receives periodic state updates and [onEnded] fires when playback
- * reaches the end.
- *
- * [subtitles] are external subtitle tracks (empty = captions off). Changing them switches the
- * selected external track without reloading the video.
+/*
+ * OneTubeVideoSurface lives in OneTubeVideoPlayer.ios.kt (this module is already iOS-only).
  */
-@Composable
-expect fun OneTubeVideoSurface(
-    videoUrl: String?,
-    audioUrl: String?,
-    headers: Map<String, String>,
-    startPositionMs: Long,
-    playWhenReady: Boolean,
-    controller: OneTubePlayerController,
-    onState: (OneTubePlayerState) -> Unit,
-    onEnded: () -> Unit,
-    subtitles: List<OneTubeSubtitleTrack> = emptyList(),
-    preferredAudioLanguages: List<String> = emptyList(),
-    captionsPreference: String? = null,
-    /** InnerTube client that resolved the URLs ("VISIONOS", "IOS", "ANDROID_VR"; null for non-OneTube streams). */
-    clientName: String? = null,
-    modifier: Modifier = Modifier,
-)

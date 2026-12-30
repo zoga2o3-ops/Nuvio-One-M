@@ -31,7 +31,7 @@ import kotlinx.serialization.json.jsonObject
  * into a local playlist through [MusicLibrary] on the main dispatcher. No Spotify account or API
  * key is involved.
  */
-actual object MusicSpotifyImport {
+object MusicSpotifyImport {
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
@@ -56,7 +56,7 @@ actual object MusicSpotifyImport {
 
     private val idPattern = Regex("""(?:playlist/|playlist:)([A-Za-z0-9]+)""")
 
-    actual suspend fun import(
+    suspend fun import(
         playlistUrl: String,
         onProgress: suspend (done: Int, total: Int) -> Unit
     ): Result<SpotifyImportResult> = withContext(musicIoDispatcher) {

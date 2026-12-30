@@ -44,7 +44,7 @@ import org.jetbrains.compose.resources.getString
  * its SharedPreferences file); local tracks uploaded are the audio files in the app's Documents
  * folder ([LocalMusicRepository.tracks]).
  */
-actual object MusicDriveUploader {
+object MusicDriveUploader {
     private const val TAG = "MusicDrive"
     private const val PREFS = "nuvio_music_drive"
     private const val KEY_REFRESH = "refresh_token"
@@ -64,7 +64,7 @@ actual object MusicDriveUploader {
     )
 
     private val _state = MutableStateFlow(MusicDriveState())
-    actual val state: StateFlow<MusicDriveState> = _state.asStateFlow()
+    val state: StateFlow<MusicDriveState> = _state.asStateFlow()
 
     private var initialized = false
     private var accessToken: String? = null
@@ -74,7 +74,7 @@ actual object MusicDriveUploader {
 
     private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 
-    actual fun init() {
+    fun init() {
         synchronized(lock) {
             if (initialized) return@synchronized
             initialized = true
@@ -97,7 +97,7 @@ actual object MusicDriveUploader {
         }
     }
 
-    actual fun connect() {
+    fun connect() {
         init()
         if (_state.value.busy) return
         synchronized(lock) {
@@ -186,7 +186,7 @@ actual object MusicDriveUploader {
         )
     }
 
-    actual fun cancelSignIn() {
+    fun cancelSignIn() {
         synchronized(lock) {
             signInJob?.cancel()
             signInJob = null
@@ -194,7 +194,7 @@ actual object MusicDriveUploader {
         _state.value = _state.value.copy(busy = false, signIn = null)
     }
 
-    actual fun disconnect() {
+    fun disconnect() {
         val refresh = synchronized(lock) {
             signInJob?.cancel()
             signInJob = null
@@ -212,7 +212,7 @@ actual object MusicDriveUploader {
         }
     }
 
-    actual fun uploadAll() {
+    fun uploadAll() {
         init()
         if (_state.value.busy) return
         if (!_state.value.connected) {

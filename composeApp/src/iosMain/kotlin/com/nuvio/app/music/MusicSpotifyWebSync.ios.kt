@@ -42,7 +42,7 @@ import nuvio.composeapp.generated.resources.*
  * are kept in [MusicPrefs] (NSUserDefaults on iOS) under the same preference name and keys as
  * Android's SharedPreferences store.
  */
-actual object MusicSpotifyWebSync {
+object MusicSpotifyWebSync {
     private const val PREFS = "nuvio_music_spotify_web_sync"
     private const val KEY_PLAYLIST_MAP = "playlist_map"
     private const val KEY_TRACK_MAP = "track_map"
@@ -67,7 +67,7 @@ actual object MusicSpotifyWebSync {
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + musicIoDispatcher)
     private val _state = MutableStateFlow(SpotifyWebSyncState())
-    actual val state: StateFlow<SpotifyWebSyncState> = _state.asStateFlow()
+    val state: StateFlow<SpotifyWebSyncState> = _state.asStateFlow()
 
     /** Adaptive gap between search chunks; raised when YouTube pushes back. */
     @Volatile
@@ -99,7 +99,7 @@ actual object MusicSpotifyWebSync {
         val liked: Int
     )
 
-    actual fun sync() {
+    fun sync() {
         if (_state.value.busy) return
         _state.value = SpotifyWebSyncState(
             busy = true,
@@ -532,7 +532,7 @@ actual object MusicSpotifyWebSync {
         return playlist.id
     }
 
-    actual fun reset() {
+    fun reset() {
         _state.value = SpotifyWebSyncState()
     }
 

@@ -29,8 +29,8 @@ import platform.posix.sockaddr_in
  * freed in `finally`. iOS asks for local-network permission the first time the app binds or uses
  * a local address (`NSLocalNetworkUsageDescription` in Info.plist).
  */
-actual object DeviceIpAddress {
-    actual fun get(): String? {
+object DeviceIpAddress {
+    fun get(): String? {
         val head = memScoped {
             val pointer = alloc<CPointerVar<ifaddrs>>()
             if (getifaddrs(pointer.ptr) != 0) null else pointer.value

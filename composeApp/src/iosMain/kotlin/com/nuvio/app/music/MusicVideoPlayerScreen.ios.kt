@@ -106,7 +106,7 @@ private sealed interface IosMusicVideoResolution {
  * Android screen.
  */
 @Composable
-internal actual fun MusicVideoPlayerScreen(
+internal fun MusicVideoPlayerScreen(
     video: Song,
     startPositionMs: Long,
     minimized: Boolean,

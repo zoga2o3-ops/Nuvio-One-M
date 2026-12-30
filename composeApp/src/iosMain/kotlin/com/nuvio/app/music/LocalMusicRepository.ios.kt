@@ -43,7 +43,7 @@ import platform.Foundation.NSUserDomainMask
  * for each supported audio file, and publishes the sorted [Song] rows.
  */
 @OptIn(ExperimentalForeignApi::class)
-actual object LocalMusicRepository {
+object LocalMusicRepository {
     private const val TAG = "LocalMusicIos"
     private const val MAX_DEPTH = 8
     private const val MAX_TRACKS = 2000
@@ -68,19 +68,19 @@ actual object LocalMusicRepository {
     private var scanJob: Job? = null
 
     private val _tracks = MutableStateFlow<List<Song>>(emptyList())
-    actual val tracks: StateFlow<List<Song>> = _tracks.asStateFlow()
+    val tracks: StateFlow<List<Song>> = _tracks.asStateFlow()
 
     private val _scanning = MutableStateFlow(false)
-    actual val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+    val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)
-    actual val error: StateFlow<String?> = _error.asStateFlow()
+    val error: StateFlow<String?> = _error.asStateFlow()
 
-    actual fun requiredPermission(): String = ""
+    fun requiredPermission(): String = ""
 
-    actual fun hasPermission(): Boolean = true
+    fun hasPermission(): Boolean = true
 
-    actual fun scan() {
+    fun scan() {
         synchronized(lock) {
             if (scanJob?.isActive == true) return@synchronized
             _scanning.value = true

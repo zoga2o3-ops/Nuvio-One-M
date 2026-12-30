@@ -33,14 +33,14 @@ import kotlinx.serialization.json.put
  * requests, and lets the shared Party screen lock the party, require approval, approve or
  * reject requests, and clear additions. State transitions mirror Android's MusicPartyManager.
  */
-actual object MusicPartyManager {
+object MusicPartyManager {
     private const val TAG = "MusicPartyIos"
     private const val MAX_GUEST_ID = 64
     private const val MAX_GUEST_NAME = 24
 
     private val lock = SynchronizedObject()
     private val _state = MutableStateFlow(MusicPartyState())
-    actual val state: StateFlow<MusicPartyState> = _state.asStateFlow()
+    val state: StateFlow<MusicPartyState> = _state.asStateFlow()
 
     private var server: IosMusicPartyServer? = null
     private val addedByGuests = LinkedHashMap<String, String>()
@@ -48,10 +48,10 @@ actual object MusicPartyManager {
     private val partySongs = LinkedHashSet<String>()
     private val pending = LinkedHashMap<String, PartyPendingRequest>()
 
-    actual val isLocked: Boolean get() = _state.value.locked
-    actual val needsApproval: Boolean get() = _state.value.requireApproval
+    val isLocked: Boolean get() = _state.value.locked
+    val needsApproval: Boolean get() = _state.value.requireApproval
 
-    actual fun start() {
+    fun start() {
         synchronized(lock) {
             if (server != null) return
             MusicPlayer.init()
@@ -87,7 +87,7 @@ actual object MusicPartyManager {
         }
     }
 
-    actual fun stop() {
+    fun stop() {
         val old = synchronized(lock) {
             val current = server
             server = null
@@ -101,15 +101,15 @@ actual object MusicPartyManager {
         runCatching { old?.stop() }
     }
 
-    actual fun setLocked(locked: Boolean) {
+    fun setLocked(locked: Boolean) {
         _state.update { it.copy(locked = locked) }
     }
 
-    actual fun setRequireApproval(required: Boolean) {
+    fun setRequireApproval(required: Boolean) {
         _state.update { it.copy(requireApproval = required) }
     }
 
-    actual fun approvePending(id: String) {
+    fun approvePending(id: String) {
         val request = synchronized(lock) { pending.remove(id) } ?: return
         try {
             val result = runCatching { MusicPlayer.enqueue(request.song) }
@@ -125,7 +125,7 @@ actual object MusicPartyManager {
         }
     }
 
-    actual fun rejectPending(id: String) {
+    fun rejectPending(id: String) {
         synchronized(lock) {
             pending.remove(id)
             _state.update { it.copy(pending = pending.values.toList()) }
@@ -158,7 +158,7 @@ actual object MusicPartyManager {
         }
     }
 
-    internal actual fun forgetAddition(videoId: String) {
+    internal fun forgetAddition(videoId: String) {
         synchronized(lock) {
             partySongs.remove(videoId)
             addedByGuests.remove(videoId)
@@ -167,7 +167,7 @@ actual object MusicPartyManager {
         }
     }
 
-    actual fun clearAdditions() {
+    fun clearAdditions() {
         synchronized(lock) {
             partySongs.clear()
             addedByGuests.clear()
@@ -176,7 +176,7 @@ actual object MusicPartyManager {
         }
     }
 
-    actual fun addedBy(videoId: String): String? = synchronized(lock) { addedByGuests[videoId] }
+    fun addedBy(videoId: String): String? = synchronized(lock) { addedByGuests[videoId] }
 
     internal fun ownerOf(videoId: String): String? = synchronized(lock) { owners[videoId] }
 }

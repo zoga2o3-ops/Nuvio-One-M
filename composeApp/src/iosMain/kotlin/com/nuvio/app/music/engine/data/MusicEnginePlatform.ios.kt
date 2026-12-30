@@ -1,5 +1,7 @@
 package com.nuvio.app.music.engine.data
 
+import com.nuvio.app.music.engine.data.innertube.Innertube
+
 import com.nuvio.app.features.plugins.cryptointerop.CC_MD5
 import com.nuvio.app.features.plugins.cryptointerop.CC_MD5_DIGEST_LENGTH
 import com.nuvio.app.features.plugins.cryptointerop.CC_SHA1
@@ -48,3 +50,7 @@ internal actual fun createMusicHttpClientEngine(): HttpClientEngine = Darwin.cre
 
 /** On Native, `kotlinx.coroutines.IO` is a separate extension property on Dispatchers. */
 internal actual val musicIoDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+internal actual fun innertubeCurrentLanguage(): String = Innertube.currentLanguage
+
+internal actual fun innertubeCurrentRegion(): String = Innertube.currentRegion

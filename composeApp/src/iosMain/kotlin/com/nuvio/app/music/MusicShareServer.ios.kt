@@ -26,14 +26,14 @@ import platform.posix.fread
  * network browse the local library, stream or download each file (with HTTP Range support) and
  * download a ZIP of everything. The URL carries a random token, exactly like Android.
  */
-actual object MusicShareServerManager {
+object MusicShareServerManager {
     private val lock = SynchronizedObject()
     private val _state = MutableStateFlow(MusicShareState())
-    actual val state: StateFlow<MusicShareState> = _state.asStateFlow()
+    val state: StateFlow<MusicShareState> = _state.asStateFlow()
 
     private var server: IosMusicShareServer? = null
 
-    actual fun start() {
+    fun start() {
         synchronized(lock) {
             if (server != null) return
             val token = randomLanToken(12)
@@ -64,7 +64,7 @@ actual object MusicShareServerManager {
         }
     }
 
-    actual fun stop() {
+    fun stop() {
         val old = synchronized(lock) {
             val current = server
             server = null

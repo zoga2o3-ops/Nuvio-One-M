@@ -80,13 +80,13 @@ private const val DOWNLOAD_REQUEST_TIMEOUT_MS = 10 * 60 * 1000L
  * [musicIoDispatcher].
  */
 @OptIn(ExperimentalForeignApi::class)
-actual object MusicDownloads {
+object MusicDownloads {
     private val lock = SynchronizedObject()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val processStart = TimeSource.Monotonic.markNow()
 
     private val _state = MutableStateFlow(MusicDownloadsState())
-    actual val state: StateFlow<MusicDownloadsState> = _state.asStateFlow()
+    val state: StateFlow<MusicDownloadsState> = _state.asStateFlow()
 
     private val httpClient: HttpClient by lazy {
         HttpClient(createMusicHttpClientEngine()) {
@@ -118,7 +118,7 @@ actual object MusicDownloads {
 
     private fun monotonicNowMs(): Long = processStart.elapsedNow().inWholeMilliseconds
 
-    actual fun init() {
+    fun init() {
         synchronized(lock) {
             if (initialized) return@synchronized
             MusicSettings.init()
@@ -131,15 +131,15 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun download(song: Song) {
+    fun download(song: Song) {
         enqueueSongs(listOf(song))
     }
 
-    actual fun downloadAll(songs: List<Song>) {
+    fun downloadAll(songs: List<Song>) {
         enqueueSongs(songs)
     }
 
-    actual fun cancel(videoId: String) {
+    fun cancel(videoId: String) {
         if (videoId.isBlank()) return
         init()
         synchronized(lock) {
@@ -153,7 +153,7 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun remove(videoId: String) {
+    fun remove(videoId: String) {
         if (videoId.isBlank()) return
         init()
         synchronized(lock) {
@@ -167,7 +167,7 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun retry(item: MusicDownloadItem) {
+    fun retry(item: MusicDownloadItem) {
         val song = item.song
         val videoId = song.videoId
         if (videoId.isBlank()) return
@@ -199,7 +199,7 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun pauseAll() {
+    fun pauseAll() {
         init()
         synchronized(lock) {
             if (pausedFlag) return@synchronized
@@ -225,7 +225,7 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun resumeAll() {
+    fun resumeAll() {
         init()
         synchronized(lock) {
             val hasPaused = items.values.any { it.status == MusicDownloadStatus.PAUSED }
@@ -249,7 +249,7 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun clearCompleted() {
+    fun clearCompleted() {
         init()
         synchronized(lock) {
             val settled = items.values
@@ -272,7 +272,7 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun downloadedSong(videoId: String): Song? {
+    fun downloadedSong(videoId: String): Song? {
         if (videoId.isBlank()) return null
         init()
         return synchronized(lock) {
@@ -293,7 +293,7 @@ actual object MusicDownloads {
         }
     }
 
-    actual fun isDownloaded(videoId: String): Boolean {
+    fun isDownloaded(videoId: String): Boolean {
         if (videoId.isBlank()) return false
         init()
         return synchronized(lock) {

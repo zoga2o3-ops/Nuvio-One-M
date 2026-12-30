@@ -53,12 +53,12 @@ import kotlin.time.TimeSource
  * the Android player so the shared Music screens behave the same on both platforms.
  */
 @OptIn(ExperimentalForeignApi::class)
-actual object MusicPlayer {
+object MusicPlayer {
     private const val TAG = "MusicPlayerIos"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _state = MutableStateFlow(MusicPlaybackState())
-    actual val state: StateFlow<MusicPlaybackState> = _state.asStateFlow()
+    val state: StateFlow<MusicPlaybackState> = _state.asStateFlow()
 
     private var avPlayer: AVPlayer? = null
     private var currentItem: AVPlayerItem? = null
@@ -94,14 +94,14 @@ actual object MusicPlayer {
 
     private fun monotonicNowMs(): Long = processStart.elapsedNow().inWholeMilliseconds
 
-    actual val isPlayingNow: Boolean
+    val isPlayingNow: Boolean
         get() = (avPlayer?.rate ?: 0f) > 0f
 
-    actual fun setFastProgress(enabled: Boolean) {
+    fun setFastProgress(enabled: Boolean) {
         fastProgress = enabled
     }
 
-    actual fun refreshSignalPath() {
+    fun refreshSignalPath() {
         val stream = currentStream ?: return
         _state.update {
             it.copy(
@@ -113,7 +113,7 @@ actual object MusicPlayer {
         }
     }
 
-    actual fun init() {
+    fun init() {
         if (avPlayer != null) return
         MusicLibrary.init()
         MusicListeningStore.init()
@@ -159,7 +159,7 @@ actual object MusicPlayer {
 
     // ---- queue and transport ----
 
-    actual fun playQueue(songs: List<Song>, startIndex: Int) {
+    fun playQueue(songs: List<Song>, startIndex: Int) {
         ensureInitialized()
         MusicSettings.init()
         val withIds = songs.filter { it.videoId.isNotBlank() }
@@ -214,7 +214,7 @@ actual object MusicPlayer {
     private fun filterQueueSongs(songs: List<Song>): List<Song> =
         filterExplicit(songs.filterNot { it.isDisliked() })
 
-    actual fun toggleDislike(song: Song): Boolean {
+    fun toggleDislike(song: Song): Boolean {
         MusicSettings.init()
         ensureInitialized()
         val key = MusicSettings.songKey(song)
@@ -295,7 +295,7 @@ actual object MusicPlayer {
         return _state.value
     }
 
-    actual fun toggle() {
+    fun toggle() {
         ensureInitialized()
         val p = avPlayer ?: return
         val current = _state.value
@@ -325,7 +325,7 @@ actual object MusicPlayer {
         _state.update { it.copy(isPlaying = true, isBuffering = false, error = null) }
     }
 
-    actual fun pause() {
+    fun pause() {
         resolutionJob?.cancel()
         prefetchJob?.cancel()
         fadeJob?.cancel()
@@ -338,7 +338,7 @@ actual object MusicPlayer {
         persistQueue()
     }
 
-    actual fun next(auto: Boolean) {
+    fun next(auto: Boolean) {
         val current = pruneDislikedQueue() ?: return
         if (current.queue.isEmpty()) return
         val p = avPlayer
@@ -385,7 +385,7 @@ actual object MusicPlayer {
         }
     }
 
-    actual fun previous() {
+    fun previous() {
         val p = avPlayer
         val positionMs = if (p != null) currentPositionMs(p) else 0L
         if (p != null && positionMs > 3_000L) {
@@ -405,7 +405,7 @@ actual object MusicPlayer {
         }
     }
 
-    actual fun jumpTo(index: Int, startPositionMs: Long) {
+    fun jumpTo(index: Int, startPositionMs: Long) {
         val current = _state.value
         if (index !in current.queue.indices) return
         val song = current.queue[index]
@@ -417,7 +417,7 @@ actual object MusicPlayer {
         playCurrent()
     }
 
-    actual fun selectPaused(index: Int) {
+    fun selectPaused(index: Int) {
         val current = _state.value
         if (index !in current.queue.indices) return
         val song = current.queue[index]
@@ -449,7 +449,7 @@ actual object MusicPlayer {
         persistQueue()
     }
 
-    actual fun enqueue(song: Song): QueueAddResult {
+    fun enqueue(song: Song): QueueAddResult {
         if (song.videoId.isBlank()) return QueueAddResult.INVALID
         ensureInitialized()
         MusicSettings.init()
@@ -469,7 +469,7 @@ actual object MusicPlayer {
         return QueueAddResult.ADDED
     }
 
-    actual fun removeUpcoming(videoId: String): Boolean {
+    fun removeUpcoming(videoId: String): Boolean {
         val current = _state.value
         val at = current.queue.indexOfFirst { it.videoId == videoId }
         if (at < 0 || at == current.index) return false
@@ -481,7 +481,7 @@ actual object MusicPlayer {
         return true
     }
 
-    actual fun clearUpcoming() {
+    fun clearUpcoming() {
         val current = _state.value
         val song = current.queue.getOrNull(current.index) ?: return
         _state.update { it.copy(queue = listOf(song), index = 0) }
@@ -489,7 +489,7 @@ actual object MusicPlayer {
         persistQueue()
     }
 
-    actual fun seekTo(positionMs: Long) {
+    fun seekTo(positionMs: Long) {
         val target = positionMs.coerceAtLeast(0L)
         avPlayer?.seekToTime(CMTimeMakeWithSeconds(target / 1000.0, 600))
         endedSignaledFor = null
@@ -497,12 +497,12 @@ actual object MusicPlayer {
         persistQueue()
     }
 
-    actual fun setRepeatMode(mode: RepeatMode) {
+    fun setRepeatMode(mode: RepeatMode) {
         _state.update { it.copy(repeatMode = mode) }
         persistQueue()
     }
 
-    actual fun cycleRepeat() {
+    fun cycleRepeat() {
         val next = when (_state.value.repeatMode) {
             RepeatMode.OFF -> RepeatMode.ALL
             RepeatMode.ALL -> RepeatMode.ONE
@@ -512,7 +512,7 @@ actual object MusicPlayer {
         persistQueue()
     }
 
-    actual fun setShuffle(enabled: Boolean) {
+    fun setShuffle(enabled: Boolean) {
         val current = _state.value
         val song = current.song
         if (song == null) {
@@ -541,26 +541,26 @@ actual object MusicPlayer {
         persistQueue()
     }
 
-    actual fun setAudioQuality(quality: MusicAudioQuality) {
+    fun setAudioQuality(quality: MusicAudioQuality) {
         MusicSettings.setAudioQuality(quality)
         if (_state.value.song != null && currentStream != null) {
             reloadCurrent(play = wantsPlaying)
         }
     }
 
-    actual fun setBitPerfectUsbEnabled(enabled: Boolean) {
+    fun setBitPerfectUsbEnabled(enabled: Boolean) {
         // Exclusive USB audio output is Android-only.
     }
 
-    actual fun setAutoplay(enabled: Boolean) {
+    fun setAutoplay(enabled: Boolean) {
         MusicSettings.setAutoplay(enabled)
     }
 
-    actual fun setSkipSilence(enabled: Boolean) {
+    fun setSkipSilence(enabled: Boolean) {
         MusicSettings.setSkipSilence(enabled)
     }
 
-    actual fun setPlaybackSpeed(speed: Float) {
+    fun setPlaybackSpeed(speed: Float) {
         val safe = PlaybackSpeedRange.Music.clamp(speed)
         MusicSettings.setPlaybackSpeed(safe)
         val p = avPlayer ?: return
@@ -572,18 +572,18 @@ actual object MusicPlayer {
         if (speed != 1f) p.rate = speed
     }
 
-    actual fun setFadeSeconds(seconds: Int) {
+    fun setFadeSeconds(seconds: Int) {
         MusicSettings.setFadeSeconds(seconds)
         fadeJob?.cancel()
         fadeOutStarted = false
         avPlayer?.volume = 1f
     }
 
-    actual fun setEqualizerPreset(preset: MusicEqualizerPreset) {
+    fun setEqualizerPreset(preset: MusicEqualizerPreset) {
         MusicSettings.setEqualizerPreset(preset)
     }
 
-    actual fun setSleepTimer(minutes: Int?) {
+    fun setSleepTimer(minutes: Int?) {
         if (minutes == null || minutes <= 0) {
             sleepTimerEndsAt = null
             _state.update {
@@ -600,7 +600,7 @@ actual object MusicPlayer {
         }
     }
 
-    actual fun startRadio(seed: Song) {
+    fun startRadio(seed: Song) {
         if (seed.videoId.isBlank() || MusicAddonRegistry.isAddonTrack(seed.videoId)) return
         scope.launch {
             val result = withContext(musicIoDispatcher) {
@@ -624,7 +624,7 @@ actual object MusicPlayer {
         }
     }
 
-    actual fun prepareVideoForCurrentTrack() {
+    fun prepareVideoForCurrentTrack() {
         val song = _state.value.song ?: return
         if (videoPreparedFor == song.videoId) return
         videoJob?.cancel()
@@ -664,7 +664,7 @@ actual object MusicPlayer {
         }
     }
 
-    actual fun videoStartPositionMs(): Long {
+    fun videoStartPositionMs(): Long {
         val current = _state.value
         val song = current.song ?: return 0L
         val video = resolvedVideoSong ?: return current.positionMs
@@ -672,14 +672,14 @@ actual object MusicPlayer {
         return map?.map(current.positionMs) ?: current.positionMs
     }
 
-    actual fun audioPositionForVideo(videoId: String, videoPositionMs: Long): Long {
+    fun audioPositionForVideo(videoId: String, videoPositionMs: Long): Long {
         val audio = _state.value.song ?: return videoPositionMs.coerceAtLeast(0L)
         val map = YtMusicRepository.versionTimeMap(videoId, audio.videoId)
             ?: return videoPositionMs.coerceAtLeast(0L)
         return map.map(videoPositionMs.coerceAtLeast(0L))
     }
 
-    actual fun stop() {
+    fun stop() {
         resolutionJob?.cancel()
         prefetchJob?.cancel()
         videoJob?.cancel()
@@ -698,7 +698,7 @@ actual object MusicPlayer {
         persistQueue()
     }
 
-    actual fun release() {
+    fun release() {
         persistQueue()
         resolutionJob?.cancel()
         prefetchJob?.cancel()
@@ -717,11 +717,11 @@ actual object MusicPlayer {
         _state.value = MusicPlaybackState()
     }
 
-    actual fun persistNow() {
+    fun persistNow() {
         persistQueue()
     }
 
-    actual fun markListened(videoId: String) {
+    fun markListened(videoId: String) {
         if (videoId.isBlank()) return
         listenVideoId = videoId
         listenPlayedMs = 0L
