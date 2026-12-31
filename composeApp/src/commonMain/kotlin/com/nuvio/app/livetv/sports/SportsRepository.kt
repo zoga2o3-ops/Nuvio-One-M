@@ -899,6 +899,8 @@ class SportsRepository(
         combine(trigger, matchKick) { t, k -> t to k }.debounce { if (_matches.value.isEmpty()) 0L else 1_500L }.collect {
             if (!foreground.value && viewers.value == 0) return@collect
             if (!settings.value.showInSidebar && viewers.value == 0) return@collect
+            // On 2 GB devices matching tens of thousands of channels is heavy: only while Sports is open.
+            if (LiveTvPlatform.isLowMemoryTier && viewers.value == 0) return@collect
             val status = liveRepo.status.value
             // Never the very first match against a playlist that's still importing: it would
             // both fight the import for the database (which is what made this take minutes) and

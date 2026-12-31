@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home
 
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
@@ -17,6 +18,7 @@ import com.nuvio.app.features.collection.findCollectionCatalog
 import com.nuvio.app.features.servers.ServerCatalog
 import com.nuvio.app.features.trakt.TraktPublicListSourceResolver
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,6 +82,11 @@ object HomeRepository {
 
         activeJob?.cancel()
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        val lowMemory = LiveTvPlatform.isLowMemoryTier
+        InAppLogger.info(
+            "Home/Repository",
+            "refresh start definitions=${requests.size} lowMemory=$lowMemory memory=${memoryMb()} MB",
+        )
         activeJob = scope.launch {
             val settingsSnapshot = HomeCatalogSettingsRepository.snapshot()
             val prioritizedRequests = prioritizeDefinitions(
@@ -100,7 +107,9 @@ object HomeRepository {
             var firstErrorMessage: String? = null
             var batchIndex = 0
 
-            prioritizedRequests.chunked(HOME_CATALOG_FETCH_BATCH_SIZE).forEach { batch ->
+            val batchSize = if (lowMemory) LOW_MEMORY_HOME_CATALOG_FETCH_BATCH_SIZE else HOME_CATALOG_FETCH_BATCH_SIZE
+            val publishInterval = if (lowMemory) 1 else HOME_CATALOG_PUBLISH_INTERVAL
+            prioritizedRequests.chunked(batchSize).forEach { batch ->
                 if (activeRequestKey != requestKey) return@launch
                 val results = batch.map { request ->
                     async {
@@ -128,7 +137,7 @@ object HomeRepository {
                 lastErrorMessage = firstErrorMessage
                 if (
                     batchIndex == 0 ||
-                    (batchIndex + 1) % HOME_CATALOG_PUBLISH_INTERVAL == 0 ||
+                    (batchIndex + 1) % publishInterval == 0 ||
                     (heroSourcesResolved && !heroSourcesPublished)
                 ) {
                     publishCurrentState(
@@ -146,6 +155,10 @@ object HomeRepository {
             cachedSections = loadedSections.toMap()
             lastErrorMessage = firstErrorMessage
             activeRequestKey = null
+            InAppLogger.info(
+                "Home/Repository",
+                "refresh done definitions=${requests.size} sections=${loadedSections.size} memory=${memoryMb()} MB",
+            )
             publishCurrentState(
                 isLoading = false,
                 requestKey = requestKey,
@@ -239,7 +252,7 @@ object HomeRepository {
                 .flatMap { section -> section.items }
                 .distinctBy { item -> "${item.type}:${item.id}" }
                 .shuffled(heroRandom)
-                .take(HOME_HERO_ITEM_LIMIT)
+                .take(if (LiveTvPlatform.isLowMemoryTier) LOW_MEMORY_HOME_HERO_ITEM_LIMIT else HOME_HERO_ITEM_LIMIT)
         } else {
             emptyList()
         }
@@ -266,7 +279,7 @@ object HomeRepository {
             manifestUrl = manifestUrl,
             type = type,
             catalogId = catalogId,
-            maxItems = HOME_CATALOG_PREVIEW_FETCH_LIMIT,
+            maxItems = if (LiveTvPlatform.isLowMemoryTier) LOW_MEMORY_HOME_CATALOG_PREVIEW_FETCH_LIMIT else HOME_CATALOG_PREVIEW_FETCH_LIMIT,
             forceRefresh = forceRefresh,
         )
         val items = if (pattern.isNotBlank()) {
@@ -311,7 +324,10 @@ object HomeRepository {
 
     private suspend fun HomeCatalogDefinition.toServerSection(connectionId: String): HomeCatalogSection {
         val target = CatalogTarget.Server(connectionId, catalogId, type)
-        val page = ServerCatalog.page(target, skip = 0, limit = HOME_CATALOG_PREVIEW_FETCH_LIMIT)
+        val page = ServerCatalog.page(
+            target, skip = 0,
+            limit = if (LiveTvPlatform.isLowMemoryTier) LOW_MEMORY_HOME_CATALOG_PREVIEW_FETCH_LIMIT else HOME_CATALOG_PREVIEW_FETCH_LIMIT,
+        )
         return HomeCatalogSection(
             key = key,
             title = defaultTitle,
@@ -372,7 +388,7 @@ object HomeRepository {
             cachedCollectionHeroItems = roundRobinCollectionHeroItems(sourceResults)
                 .distinctBy { item -> item.stableKey() }
                 .shuffled(random)
-                .take(HOME_HERO_ITEM_LIMIT)
+                .take(if (LiveTvPlatform.isLowMemoryTier) LOW_MEMORY_HOME_HERO_ITEM_LIMIT else HOME_HERO_ITEM_LIMIT)
             publishCurrentState(
                 isLoading = _uiState.value.isLoading,
                 requestKey = requestKey,
@@ -483,13 +499,19 @@ object HomeRepository {
 
     private fun collectionSourceKey(source: CollectionSource): String =
         source.catalogRouteKey()
+
+    private fun memoryMb(): Long =
+        (LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)
 }
 
 private const val HOME_HERO_ITEM_LIMIT = 8
+private const val LOW_MEMORY_HOME_HERO_ITEM_LIMIT = 4
 private const val HOME_COLLECTION_HERO_SOURCE_LIMIT = 6
 private const val HOME_COLLECTION_HERO_SOURCE_ITEM_LIMIT = 8
 private const val HOME_CATALOG_FETCH_BATCH_SIZE = 4
+private const val LOW_MEMORY_HOME_CATALOG_FETCH_BATCH_SIZE = 2
 private const val HOME_CATALOG_PREVIEW_FETCH_LIMIT = 18
+private const val LOW_MEMORY_HOME_CATALOG_PREVIEW_FETCH_LIMIT = 12
 private const val HOME_CATALOG_PUBLISH_INTERVAL = 2
 
 private fun prioritizeDefinitions(

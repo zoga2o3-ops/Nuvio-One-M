@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -67,7 +68,7 @@ object AddonRepository {
     private val activeRefreshJobsLock = SynchronizedObject()
     // Refresh a handful of manifests at a time instead of all of them together: people with
     // dozens of addons on low-memory devices were seeing a large spike when a profile loaded.
-    private val manifestRefreshSemaphore = Semaphore(4)
+    private val manifestRefreshSemaphore = Semaphore(if (LiveTvPlatform.isLowMemoryTier) 2 else 4)
     private val pushJobsByProfile = mutableMapOf<Int, Job>()
 
     fun initialize() {

@@ -87,6 +87,7 @@ import com.nuvio.app.core.ui.heroStretchZoom
 import com.nuvio.app.features.details.HeroTrailerAudioState
 import com.nuvio.app.features.details.HeroTrailerSurface
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.features.details.components.DetailHeroMetaBadge
 import com.nuvio.app.features.details.components.HeroTrailerPlayerSurface
 import com.nuvio.app.features.details.selectHeroTrailer
@@ -347,6 +348,8 @@ internal fun HomeHeroSection(
 
             val platformContext = LocalPlatformContext.current
             LaunchedEffect(pagerState.settledPage, items, effectiveArtworkSource) {
+                // 2 GB devices: don't prefetch neighbours' artwork/logos or full metadata while Home draws.
+                if (LiveTvPlatform.isLowMemoryTier) return@LaunchedEffect
                 val settled = pagerState.settledPage
                 val neighbours = listOf(settled + 1, settled - 1)
                     .filter { page -> page >= 0 && items.size > 1 }
@@ -845,7 +848,9 @@ private fun HeroContentBlock(
             mutableStateOf(MetaDetailsRepository.peek(item.type, item.id))
         }
         LaunchedEffect(item.type, item.id) {
-            if (detailsState.value == null) {
+            // On low-memory devices the preview already carries what the hero needs; fetching full
+            // add-on metadata here pulls massive episode lists (100s of KB) during Home start-up.
+            if (detailsState.value == null && !LiveTvPlatform.isLowMemoryTier) {
                 detailsState.value = runCatching {
                     MetaDetailsRepository.fetch(item.type, item.id)
                 }.getOrNull()

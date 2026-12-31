@@ -9,6 +9,7 @@ import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import kotlin.concurrent.Volatile
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -130,7 +131,18 @@ internal object CurioPicksStore : CurioPicksSource {
                 val age = if (loaded == null) Long.MAX_VALUE else curioNowMs() - loaded.saved.builtAtMs
                 InAppLogger.info(TAG, "profile $id loaded, saved picks: ${if (loaded == null) "none" else "built " + age / 60000 + " min ago"}")
                 // Wait a little after launch so the build does not compete with start-up.
-                if (age >= DAY_MS) scheduleBuild(if (loaded == null) FIRST_BUILD_DELAY_MS else STALE_BUILD_DELAY_MS)
+                // On 2 GB devices let Home finish drawing and settling first.
+                val lowMemory = LiveTvPlatform.isLowMemoryTier
+                if (age >= DAY_MS) {
+                    scheduleBuild(
+                        when {
+                            loaded == null && lowMemory -> LOW_MEMORY_FIRST_BUILD_DELAY_MS
+                            loaded == null -> FIRST_BUILD_DELAY_MS
+                            lowMemory -> LOW_MEMORY_STALE_BUILD_DELAY_MS
+                            else -> STALE_BUILD_DELAY_MS
+                        }
+                    )
+                }
             }
         }
         scope.launch {
@@ -309,7 +321,7 @@ internal object CurioPicksStore : CurioPicksSource {
             val now = curioNowMs()
             val state = CurioStateRepository.current(profileId)
             val log = events(profileId)
-            InAppLogger.info(TAG, "reading watch history")
+            InAppLogger.info(TAG, "reading watch history memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB")
             val inputs = BuildInputs(
                 watched = CurioHistoryReader.read(now),
                 ratings = state.rawRatings(now),
@@ -318,6 +330,7 @@ internal object CurioPicksStore : CurioPicksSource {
                 addonFacts = addonFacts(),
             )
             val result = builder().build(profileId, inputs)
+            InAppLogger.info(TAG, "build: done memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB")
             // A build with nothing in it (TMDB unreachable, say) must not replace the last good picks or count as today's.
             check(result.pool.isNotEmpty()) { "the build produced no candidates" }
             // A build made while TMDB was out of reach comes back thin or with no taste. It must not replace good picks
@@ -416,7 +429,9 @@ internal object CurioPicksStore : CurioPicksSource {
     private const val TAG = "CurioPicks"
     private const val DAY_MS = 24L * 3600 * 1000
     private const val FIRST_BUILD_DELAY_MS = 5_000L
+    private const val LOW_MEMORY_FIRST_BUILD_DELAY_MS = 30_000L
     private const val STALE_BUILD_DELAY_MS = 20_000L
+    private const val LOW_MEMORY_STALE_BUILD_DELAY_MS = 60_000L
     private const val REBUILD_DELAY_MS = 2L * 60 * 1000
     private const val FLUSH_DELAY_MS = 5_000L
 }

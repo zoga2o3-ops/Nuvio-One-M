@@ -1,6 +1,8 @@
 package com.nuvio.app
 
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.tooling.preview.Preview
@@ -72,12 +74,13 @@ fun App(
     }
 }
 
-@OptIn(ExperimentalCoilApi::class)
+@OptIn(ExperimentalCoilApi::class, ExperimentalCoroutinesApi::class)
 @Composable
 internal fun AppEnvironment(content: @Composable () -> Unit) {
     if (!platformProvidesImageLoader) {
         setSingletonImageLoaderFactory { context ->
-            ImageLoader.Builder(context)
+            val lowMemory = LiveTvPlatform.isLowMemoryTier
+            val builder = ImageLoader.Builder(context)
                 .crossfade(true)
                 .diskCachePolicy(CachePolicy.ENABLED)
                 // 2 GB-class iPads keep a smaller artwork cache so playback + Home + guide data fit.
@@ -99,8 +102,15 @@ internal fun AppEnvironment(content: @Composable () -> Unit) {
                     )
                 }
                 .configurePlatformImageLoader()
-                .build()
-                .also { AppImageCache.attach(it) }
+            val configured = if (lowMemory) {
+                builder
+                    .precision(coil3.size.Precision.INEXACT)
+                    .decoderCoroutineContext(Dispatchers.Default.limitedParallelism(1))
+                    .fetcherCoroutineContext(Dispatchers.Default.limitedParallelism(2))
+            } else {
+                builder
+            }
+            configured.build().also { AppImageCache.attach(it) }
         }
     }
     val selectedTheme by remember {

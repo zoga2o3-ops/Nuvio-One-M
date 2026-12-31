@@ -31,6 +31,7 @@ import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.trakt.shouldUseTraktMoreLikeThis
 import com.nuvio.app.features.watched.WatchedClock
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,8 @@ object MetaDetailsRepository {
     private val cachedMetaByRequestKey = mutableMapOf<String, CachedMetaEntry>()
     private val cacheLock = SynchronizedObject()
     private val inFlightFetches = mutableMapOf<String, CompletableDeferred<MetaDetails?>>()
-    private val fetchSemaphore = Semaphore(MAX_CONCURRENT_META_FETCHES)
+    private val lowMemory: Boolean get() = LiveTvPlatform.isLowMemoryTier
+    private val fetchSemaphore = Semaphore(if (LiveTvPlatform.isLowMemoryTier) 1 else MAX_CONCURRENT_META_FETCHES)
 
     // Home and the watched-badge resolver can ask for the same series at the same time. Keep
     // the cache bounded, and make every read/write safe: fetches run on background threads
@@ -76,7 +78,8 @@ object MetaDetailsRepository {
     private fun putCachedEntry(requestKey: String, entry: CachedMetaEntry) {
         synchronized(cacheLock) {
             cachedMetaByRequestKey[requestKey] = entry
-            while (cachedMetaByRequestKey.size > MAX_CACHED_META_ENTRIES) {
+            val limit = if (lowMemory) LOW_MEMORY_MAX_CACHED_META_ENTRIES else MAX_CACHED_META_ENTRIES
+            while (cachedMetaByRequestKey.size > limit) {
                 val oldestKey = cachedMetaByRequestKey.keys.firstOrNull() ?: break
                 cachedMetaByRequestKey.remove(oldestKey)
             }
@@ -443,6 +446,7 @@ object MetaDetailsRepository {
     // Large series can carry hundreds of episode rows. Keep the hot cache small so a profile
     // switch does not leave the previous profile's metadata taking up the heap.
     private const val MAX_CACHED_META_ENTRIES = 48
+    private const val LOW_MEMORY_MAX_CACHED_META_ENTRIES = 16
     private const val MAX_CONCURRENT_META_FETCHES = 4
     private const val METADATA_PROVIDER_READY_TIMEOUT_MS = 10_000L
     private const val TMDB_ENRICH_TIMEOUT_MS = 5_000L

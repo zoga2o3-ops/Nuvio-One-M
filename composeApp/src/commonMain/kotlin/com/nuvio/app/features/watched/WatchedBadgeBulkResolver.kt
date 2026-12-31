@@ -14,6 +14,7 @@ import com.nuvio.app.features.trakt.TraktProgressRepository
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -52,7 +53,7 @@ suspend fun resolveWatchedBadgesBulk(
 
     log.i { "Bulk badge resolution starting: ${touchedSeriesIds.size} series candidates" }
 
-    val semaphore = Semaphore(BADGE_RESOLUTION_CONCURRENCY)
+    val semaphore = Semaphore(if (LiveTvPlatform.isLowMemoryTier) 1 else BADGE_RESOLUTION_CONCURRENCY)
     val resolvedIds = mutableSetOf<String>()
     val resolvedStates = linkedMapOf<String, Boolean>()
 
