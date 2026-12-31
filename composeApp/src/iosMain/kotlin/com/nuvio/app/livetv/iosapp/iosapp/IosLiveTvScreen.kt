@@ -306,7 +306,8 @@ fun IosLiveTvScreen(
     // Starts a channel that is allowed to play (playable and not locked, or just unlocked with the PIN).
     val startChannel: (LiveChannel) -> Unit = { channel ->
         banner = null
-        onPlay(channel.toPlayRequest())
+        // Play in this tab's own 16:9 player, like Android's tapChannel -> inline player.
+        // Opening the shared full-screen player is an explicit action (the player's fullscreen button).
         playingChannel = channel
         // Remember it as recently watched only once the channel actually opens in the player
         // (blocked / unsupported channels return above), like Android's tapChannel.
@@ -452,7 +453,6 @@ fun IosLiveTvScreen(
                     showNumbers = settings.showChannelNumbers,
                     onSwitchChannel = { next ->
                         if (isChannelPlayable(next)) {
-                            onPlay(next.toPlayRequest())
                             playingChannel = next
                             scope.launch {
                                 try {
@@ -466,6 +466,30 @@ fun IosLiveTvScreen(
                         }
                     },
                     onClose = { playingChannel = null },
+                    onFullscreen = {
+                        // Only the fullscreen button hands off to the shared player. Resolve portal
+                        // links first (the shared iOS player doesn't know stalker://) and close the
+                        // in-tab player before the full-screen one starts so only one MPV runs.
+                        banner = null
+                        scope.launch {
+                            val resolved = try {
+                                session.resolveStreamUrl(playing.url)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                notify(
+                                    e.message?.takeIf { it.isNotBlank() }
+                                        ?: "Couldn't resolve this channel for the full player.",
+                                    isError = true,
+                                )
+                                null
+                            }
+                            if (resolved != null) {
+                                playingChannel = null
+                                onPlay(playing.toPlayRequest().copy(url = resolved))
+                            }
+                        }
+                    },
                     favoriteKeys = favoriteKeys,
                     onToggleFavorite = toggleFavorite,
                     isRecording = playingRecording != null,

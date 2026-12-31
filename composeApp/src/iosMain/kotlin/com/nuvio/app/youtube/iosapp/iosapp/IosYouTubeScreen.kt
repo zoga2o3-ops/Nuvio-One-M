@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
 import com.nuvio.app.features.youtube.YouTubePlayRequest
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.youtube.YtTab
 import com.nuvio.app.youtube.YouTubeContinueWatchingRepository
 import com.nuvio.app.youtube.YouTubeProgress
@@ -191,7 +192,11 @@ fun IosYouTubeScreen(
     }
     val bottomPadding = LocalNuvioBottomNavigationOverlayPadding.current
     val hideShorts = remember(settingsRevision) { YouTubeSettings.hideShorts() }
-    val feedPreview = remember(settingsRevision) { YouTubeSettings.feedPreview() }
+    // 2 GB devices: skip muted feed-preview MPV players; they add GPU/memory work while browsing
+    // and have to be torn down just as a video is opened, slowing playback start.
+    val feedPreview = remember(settingsRevision) {
+        YouTubeSettings.feedPreview() && !LiveTvPlatform.isLowMemoryTier
+    }
 
     var lastAccountKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(accountKey) {

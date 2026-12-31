@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -69,11 +70,13 @@ import com.nuvio.app.livetv.model.LiveChannel
 import com.nuvio.app.livetv.ondemand.VodResume
 import com.nuvio.app.livetv.platform.LiveTvBackground
 import com.nuvio.app.livetv.platform.LiveTvPlatform
+import com.nuvio.app.livetv.player.LiveTvReconnect
 import com.nuvio.app.livetv.record.RecordingResume
 import com.nuvio.app.youtube.iosapp.OneTubePlayerController
 import com.nuvio.app.youtube.iosapp.OneTubePlayerState
 import com.nuvio.app.youtube.iosapp.OneTubeVideoSurface
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlin.time.Clock
 
 /**
@@ -102,6 +105,7 @@ internal fun IosLiveTvPlayerView(
     showNumbers: Boolean,
     onSwitchChannel: (LiveChannel) -> Unit,
     onClose: () -> Unit,
+    onFullscreen: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     favoriteKeys: Set<String> = emptySet(),
     onToggleFavorite: ((String) -> Unit)? = null,
@@ -223,6 +227,23 @@ internal fun IosLiveTvPlayerView(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 4.dp),
                 )
+                if (onFullscreen != null) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onFullscreen),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fullscreen,
+                            contentDescription = "Full screen",
+                            tint = LiveTvIosColors.textSecondary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(2.dp))
+                }
                 if (castChooser != null) {
                     val castReady = streamUrl != null && resolveError == null
                     Box(
@@ -456,6 +477,24 @@ private fun LtvChannelSurface(
     val controller = remember(streamUrl) { OneTubePlayerController() }
     var state by remember(streamUrl) { mutableStateOf(OneTubePlayerState(isLoading = true)) }
     var playWhenReady by remember(streamUrl) { mutableStateOf(true) }
+
+    // Keep a live channel going when the stream drops: retry a few times with a growing delay,
+    // like Android's LiveTvReconnect, before leaving the error on screen.
+    DisposableEffect(streamUrl) {
+        LiveTvReconnect.arm(streamUrl)
+        onDispose { LiveTvReconnect.disarm() }
+    }
+    LaunchedEffect(state.isPlaying, state.isLoading, state.isEnded, state.error, state.positionMs > 0L) {
+        if (state.isPlaying && !state.isLoading && !state.isEnded && state.error == null && state.positionMs > 0L) {
+            LiveTvReconnect.playing()
+        }
+    }
+    LaunchedEffect(state.error, state.isEnded) {
+        val failed = state.error != null || state.isEnded
+        if (!failed || !LiveTvReconnect.canRetry(streamUrl)) return@LaunchedEffect
+        delay(LiveTvReconnect.nextDelayMs())
+        controller.retry()
+    }
 
     val togglePlayback: () -> Unit = {
         if (state.isPlaying) {

@@ -107,10 +107,12 @@ import com.nuvio.app.youtube.innertube.YtWatchInfo
 import com.nuvio.app.youtube.innertube.YouTubei
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 
@@ -137,6 +139,10 @@ internal fun IosYouTubeWatchScreen(
     val state = remember(videoId) { IosWatchState(videoId) }
     val listState = rememberLazyListState()
     val bottomPadding = LocalNuvioBottomNavigationOverlayPadding.current
+    val openedAtMs = remember(videoId) { Clock.System.now().toEpochMilliseconds() }
+    LaunchedEffect(videoId) {
+        InAppLogger.info("YouTube/Start", "watch opened video=$videoId")
+    }
 
     // DeArrow: swap the top-bar title and player poster once the watch info is known to be a
     // regular video (live/upcoming videos have no community branding) and the lookup answers.
@@ -273,11 +279,15 @@ internal fun IosYouTubeWatchScreen(
         val preferredHeight = YouTubeSettings.preferredHeight()
         val maxHeight = if (preferredHeight > 0) preferredHeight else 1080
         val resolveStartedAtMs = Clock.System.now().toEpochMilliseconds()
-        val resolved: IosPlaybackResolution = YtPlayerClient.playbackUrls(
-            videoId,
-            maxHeight = maxHeight,
-            preferredClient = preferredClient,
-        ).fold(
+        // Keep response parsing and format selection off the main thread so the watch page's
+        // first layout stays responsive while the stream is resolved.
+        val resolved: IosPlaybackResolution = withContext(Dispatchers.Default) {
+            YtPlayerClient.playbackUrls(
+                videoId,
+                maxHeight = maxHeight,
+                preferredClient = preferredClient,
+            )
+        }.fold(
             onSuccess = { urls ->
                 val selectedId = selectedAudioTrackId
                 if (selectedId != null && urls.audioTracks.none { it.id == selectedId }) {
@@ -402,6 +412,7 @@ internal fun IosYouTubeWatchScreen(
                     isUpcoming = state.info?.isUpcoming == true,
                     resolution = playback,
                     startPositionMs = resumePositionMs,
+                    openedAtMs = openedAtMs,
                     selectedAudioTrackId = selectedAudioTrackId,
                     audioTrackController = audioTrackController,
                     storyboard = if (state.info?.isLive == true || state.info?.isUpcoming == true) null else storyboard,
@@ -878,6 +889,7 @@ private fun IosWatchPlayer(
     isUpcoming: Boolean,
     resolution: IosPlaybackResolution,
     startPositionMs: Long,
+    openedAtMs: Long,
     selectedAudioTrackId: String?,
     audioTrackController: IosAudioTrackController,
     storyboard: YtStoryboard?,
@@ -969,6 +981,7 @@ private fun IosWatchPlayer(
                     videoId = videoId,
                     urls = resolution.urls,
                     startPositionMs = startPositionMs,
+                    openedAtMs = openedAtMs,
                     selectedAudioTrackId = selectedAudioTrackId,
                     audioTrackController = audioTrackController,
                     storyboard = storyboard,
@@ -1053,6 +1066,7 @@ private fun IosReadyPlayer(
     videoId: String,
     urls: YtPlaybackUrls,
     startPositionMs: Long,
+    openedAtMs: Long,
     selectedAudioTrackId: String?,
     audioTrackController: IosAudioTrackController,
     storyboard: YtStoryboard?,
@@ -1082,6 +1096,7 @@ private fun IosReadyPlayer(
     val controller = remember(videoId) { OneTubePlayerController() }
     var playerState by remember(videoId) { mutableStateOf(OneTubePlayerState(isLoading = true)) }
     var playWhenReady by remember(videoId) { mutableStateOf(true) }
+    var firstFrameLogged by remember(videoId, urls.videoUrl) { mutableStateOf(false) }
     // Target time while the user is scrubbing the seek bar; drives the storyboard preview bubble.
     var scrubPositionMs by remember(videoId) { mutableStateOf<Long?>(null) }
     // Resume position handed to the surface; updated to the live position before an audio switch
@@ -1355,6 +1370,16 @@ private fun IosReadyPlayer(
             clientName = if (hlsUrl != null) "HLS" else urls.clientName,
             onState = { updated ->
                 playerState = updated
+                if (!firstFrameLogged && updated.isPlaying && !updated.isLoading &&
+                    !updated.isEnded && updated.error == null && updated.positionMs > 0L
+                ) {
+                    firstFrameLogged = true
+                    InAppLogger.info(
+                        "YouTube/Start",
+                        "first frame video=$videoId afterOpenMs=" +
+                            "${Clock.System.now().toEpochMilliseconds() - openedAtMs}",
+                    )
+                }
                 val hasProgress = updated.positionMs > 0L && updated.durationMs > 0L
                 if (!updated.isEnded) throttle.recordedEnd = false
                 val now = Clock.System.now().toEpochMilliseconds()
