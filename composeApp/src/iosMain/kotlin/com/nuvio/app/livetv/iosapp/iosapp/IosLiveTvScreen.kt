@@ -1911,7 +1911,6 @@ internal fun liveTvReportText(): String = buildString {
     }
 }
 
-@Composable
 /**
  * Nuvio Settings → Live TV. The Live TV tab has its own Settings tab; this exposes the same
  * content in the main Settings shell so the page is not empty.
