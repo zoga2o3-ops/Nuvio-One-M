@@ -22,4 +22,7 @@ fun installIosYouTubeHost() {
     }
     YouTubeHost.sponsorSegments = { videoId -> YouTubeSponsorBlock.segments(videoId) }
     YouTubeHost.sponsorAutoSkip = { !YouTubeSettings.sponsorAsk() }
+    if (YouTubeHost.settingsContent == null) {
+        YouTubeHost.settingsContent = { IosYouTubeSettingsContent() }
+    }
 }

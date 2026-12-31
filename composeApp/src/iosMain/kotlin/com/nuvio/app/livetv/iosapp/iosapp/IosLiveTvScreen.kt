@@ -84,6 +84,7 @@ import com.nuvio.app.livetv.model.LiveUserState
 import com.nuvio.app.livetv.model.PlaylistSource
 import com.nuvio.app.livetv.model.Reminder
 import com.nuvio.app.livetv.platform.LiveTvPlatform
+import com.nuvio.app.livetv.player.LiveTvReconnect
 import com.nuvio.app.livetv.record.LiveTvNotice
 import com.nuvio.app.livetv.record.LiveTvRecording
 import com.nuvio.app.livetv.record.RecordingResume
@@ -284,6 +285,9 @@ fun IosLiveTvScreen(
     }
 
     val refreshing = status.loading
+    LaunchedEffect(settings.autoReconnect) {
+        LiveTvReconnect.enabled = settings.autoReconnect
+    }
 
     val refreshEverything: () -> Unit = {
         if (playlists.isNullOrEmpty()) {
@@ -304,12 +308,7 @@ fun IosLiveTvScreen(
         }
     }
 
-    // Starts a channel that is allowed to play (playable and not locked, or just unlocked with the PIN).
-    val startChannel: (LiveChannel) -> Unit = { channel ->
-        banner = null
-        // Play in this tab's own 16:9 player, like Android's tapChannel -> inline player.
-        // Opening the shared full-screen player is an explicit action (the player's fullscreen button).
-        playingChannel = channel
+    val recordWatched: (LiveChannel) -> Unit = { channel ->
         // Remember it as recently watched only once the channel actually opens in the player
         // (blocked / unsupported channels return above), like Android's tapChannel.
         scope.launch {
@@ -319,6 +318,39 @@ fun IosLiveTvScreen(
                 throw e
             } catch (ignored: Throwable) {
                 // A failed history write shouldn't stop playback.
+            }
+        }
+    }
+    // Starts a channel that is allowed to play (playable and not locked, or just unlocked with the PIN).
+    val startChannel: (LiveChannel) -> Unit = { channel ->
+        banner = null
+        // Play in this tab's own 16:9 player, like Android's tapChannel -> inline player.
+        // Opening the shared full-screen player is an explicit action (the player's fullscreen button).
+        playingChannel = channel
+        recordWatched(channel)
+    }
+    // Hand-off to the shared full-screen player: resolve portal links first (the shared iOS
+    // player doesn't know stalker://) and close the in-tab player before the full-screen one
+    // starts so only one MPV runs.
+    val openFullscreen: (LiveChannel, Boolean) -> Unit = { channel, markWatched ->
+        banner = null
+        scope.launch {
+            val resolved = try {
+                session.resolveStreamUrl(channel.url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                notify(
+                    e.message?.takeIf { it.isNotBlank() }
+                        ?: "Couldn't resolve this channel for the full player.",
+                    isError = true,
+                )
+                null
+            }
+            if (resolved != null) {
+                if (markWatched) recordWatched(channel)
+                playingChannel = null
+                onPlay(channel.toPlayRequest().copy(url = resolved))
             }
         }
     }
@@ -333,6 +365,8 @@ fun IosLiveTvScreen(
                 groupLabel = channel.group.ifBlank { "this group" },
                 channel = channel,
             )
+        } else if (settings.openFullscreenOnSelect) {
+            openFullscreen(channel, true)
         } else {
             startChannel(channel)
         }
@@ -467,30 +501,7 @@ fun IosLiveTvScreen(
                         }
                     },
                     onClose = { playingChannel = null },
-                    onFullscreen = {
-                        // Only the fullscreen button hands off to the shared player. Resolve portal
-                        // links first (the shared iOS player doesn't know stalker://) and close the
-                        // in-tab player before the full-screen one starts so only one MPV runs.
-                        banner = null
-                        scope.launch {
-                            val resolved = try {
-                                session.resolveStreamUrl(playing.url)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Throwable) {
-                                notify(
-                                    e.message?.takeIf { it.isNotBlank() }
-                                        ?: "Couldn't resolve this channel for the full player.",
-                                    isError = true,
-                                )
-                                null
-                            }
-                            if (resolved != null) {
-                                playingChannel = null
-                                onPlay(playing.toPlayRequest().copy(url = resolved))
-                            }
-                        }
-                    },
+                    onFullscreen = { openFullscreen(playing, false) },
                     favoriteKeys = favoriteKeys,
                     onToggleFavorite = toggleFavorite,
                     isRecording = playingRecording != null,
@@ -838,6 +849,7 @@ fun IosLiveTvScreen(
                             onUse24HourClockChange = { checked -> saveSettings { it.copy(use24HourClock = checked) } },
                             onEpgRefreshHoursChange = { hours -> saveSettings { it.copy(epgRefreshHours = hours) } },
                             onPlaylistRefreshHoursChange = { hours -> saveSettings { it.copy(playlistRefreshHours = hours) } },
+                            onSettingsChange = saveSettings,
                             onShowChannel = { key -> runUserAction { session.setChannelHidden(key, false) } },
                             onShowAllHidden = { runUserAction { session.clearHiddenChannels() } },
                             onClearRecent = { runUserAction { session.clearRecent() } },
@@ -1395,7 +1407,10 @@ private fun IosLiveTvChannelsTab(
             selectedGroup = selectedGroup,
             onQueryChange = onQueryChange,
             onSelectedGroupChange = onSelectedGroupChange,
-            failedSource = enabledSources.firstOrNull { it.lastError != null },
+            // A refresh that failed after this playlist already loaded cached channels (usually
+            // a brief offline moment) must not cover the channel list. The Playlists tab still
+            // shows the source's error so it can be retried there.
+            failedSource = enabledSources.firstOrNull { it.lastError != null && it.lastUpdatedMs == 0L },
             bottomPadding = bottomPadding,
             onRefresh = onRefresh,
             onChannelClick = onChannelClick,
@@ -1452,11 +1467,23 @@ private fun IosChannelBrowser(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         )
         // Quick filter above the group chips: every channel, favorites only or recently watched only.
+        val visibleViews = LtvChannelView.entries.filter { view ->
+            when (view) {
+                LtvChannelView.All -> settings.showAllChannelsGroup
+                LtvChannelView.Favorites -> settings.showFavoritesGroup
+                LtvChannelView.Recent -> settings.showRecentGroup
+            }
+        }
+        LaunchedEffect(visibleViews, selectedView) {
+            if (visibleViews.isNotEmpty() && selectedView !in visibleViews) {
+                onSelectedViewChange(visibleViews.first())
+            }
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(LtvChannelView.entries, key = { view -> "view:${view.name}" }) { view ->
+            items(visibleViews, key = { view -> "view:${view.name}" }) { view ->
                 val count = when (view) {
                     LtvChannelView.All -> channels.size
                     LtvChannelView.Favorites -> favoriteCount
@@ -1476,14 +1503,16 @@ private fun IosChannelBrowser(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "group-all") {
-                LtvGroupChip(
-                    label = "All",
-                    count = channels.size,
-                    showCount = settings.showGroupCounts,
-                    selected = selectedGroup == null,
-                    onClick = { onSelectedGroupChange(null) },
-                )
+            if (settings.showAllChannelsGroup) {
+                item(key = "group-all") {
+                    LtvGroupChip(
+                        label = "All",
+                        count = channels.size,
+                        showCount = settings.showGroupCounts,
+                        selected = selectedGroup == null,
+                        onClick = { onSelectedGroupChange(null) },
+                    )
+                }
             }
             items(groups, key = { entry -> entry.first }) { entry ->
                 val name = entry.first
@@ -1883,7 +1912,101 @@ internal fun liveTvReportText(): String = buildString {
 }
 
 @Composable
-private fun IosLiveTvSettingsTab(
+/**
+ * Nuvio Settings → Live TV. The Live TV tab has its own Settings tab; this exposes the same
+ * content in the main Settings shell so the page is not empty.
+ */
+@Composable
+fun IosLiveTvSettingsContent(modifier: Modifier = Modifier) {
+    val session = remember { IosLiveTvSession }
+    val scope = rememberCoroutineScope()
+    val channels by session.channels.collectAsState()
+    val playlists by session.playlists.collectAsState()
+    val settings by session.settings.collectAsState()
+    val status by session.status.collectAsState()
+    val programs by session.programs.collectAsState()
+    val userState by session.userState.collectAsState()
+    val bottomPadding = LocalNuvioBottomNavigationOverlayPadding.current
+    var manageSection by remember { mutableStateOf<LtvManageSection?>(null) }
+    var banner by remember { mutableStateOf<LtvBanner?>(null) }
+
+    fun notify(text: String, isError: Boolean = false) {
+        banner = LtvBanner(text = text, isError = isError)
+    }
+
+    val saveSettings: ((LiveTvSettings) -> LiveTvSettings) -> Unit = { transform ->
+        scope.launch {
+            try {
+                session.updateSettings(transform)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                notify("Couldn't save the setting: ${e.message ?: "unknown error"}", true)
+            }
+        }
+    }
+    val runAction: (suspend () -> Unit) -> Unit = { action ->
+        scope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                notify("Couldn't save the change: ${e.message ?: "unknown error"}", true)
+            }
+        }
+    }
+    val favorites = userState?.favorites.orEmpty()
+    val recent = userState?.recent.orEmpty()
+    val hiddenKeys = userState?.hiddenChannels.orEmpty()
+
+    Box(modifier.fillMaxSize().background(LiveTvIosColors.background)) {
+        Column(Modifier.fillMaxSize()) {
+            banner?.let { current ->
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    LtvBannerBar(banner = current, onDismiss = { banner = null })
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                IosLiveTvSettingsTab(
+                    settings = settings,
+                    playlists = playlists,
+                    channels = channels,
+                    hiddenKeys = hiddenKeys,
+                    favoriteCount = favorites.size,
+                    recentCount = recent.size,
+                    guideChannelCount = programs.count { entry -> entry.value.isNotEmpty() },
+                    status = status,
+                    bottomPadding = bottomPadding,
+                    onShowLogosChange = { checked -> saveSettings { it.copy(showChannelLogos = checked) } },
+                    onShowNumbersChange = { checked -> saveSettings { it.copy(showChannelNumbers = checked) } },
+                    onShowGroupCountsChange = { checked -> saveSettings { it.copy(showGroupCounts = checked) } },
+                    onUse24HourClockChange = { checked -> saveSettings { it.copy(use24HourClock = checked) } },
+                    onEpgRefreshHoursChange = { hours -> saveSettings { it.copy(epgRefreshHours = hours) } },
+                    onPlaylistRefreshHoursChange = { hours -> saveSettings { it.copy(playlistRefreshHours = hours) } },
+                    onSettingsChange = saveSettings,
+                    onShowChannel = { key -> runAction { session.setChannelHidden(key, false) } },
+                    onShowAllHidden = { runAction { session.clearHiddenChannels() } },
+                    onClearRecent = { runAction { session.clearRecent() } },
+                    userState = userState,
+                    onOpenManage = { section -> manageSection = section },
+                    onLockAdultChange = { checked -> saveSettings { it.copy(lockAdultContent = checked) } },
+                    onNotify = { text, isError -> notify(text, isError) },
+                )
+            }
+        }
+        manageSection?.let { section ->
+            IosLiveTvManageView(
+                initialSection = section,
+                bottomPadding = bottomPadding,
+                onBack = { manageSection = null },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun IosLiveTvSettingsTab(
     settings: LiveTvSettings,
     playlists: List<PlaylistSource>?,
     channels: List<LiveChannel>,
@@ -1899,6 +2022,7 @@ private fun IosLiveTvSettingsTab(
     onUse24HourClockChange: (Boolean) -> Unit,
     onEpgRefreshHoursChange: (Int) -> Unit = {},
     onPlaylistRefreshHoursChange: (Int) -> Unit = {},
+    onSettingsChange: ((LiveTvSettings) -> LiveTvSettings) -> Unit = {},
     onShowChannel: (String) -> Unit,
     onShowAllHidden: () -> Unit,
     onClearRecent: () -> Unit,
@@ -2021,6 +2145,34 @@ private fun IosLiveTvSettingsTab(
                 checked = settings.showGroupCounts,
                 onCheckedChange = onShowGroupCountsChange,
             )
+            LtvDivider()
+            LtvSwitchRow(
+                title = "Open full screen when selecting a channel",
+                description = "Off plays in this tab's inline player; on opens the full-screen player.",
+                checked = settings.openFullscreenOnSelect,
+                onCheckedChange = { checked -> onSettingsChange { it.copy(openFullscreenOnSelect = checked) } },
+            )
+            LtvDivider()
+            LtvSwitchRow(
+                title = "Show All channels group",
+                description = "Show the All chip in the group bar.",
+                checked = settings.showAllChannelsGroup,
+                onCheckedChange = { checked -> onSettingsChange { it.copy(showAllChannelsGroup = checked) } },
+            )
+            LtvDivider()
+            LtvSwitchRow(
+                title = "Show Favorites filter",
+                description = "Show the Favorites chip above the channel list.",
+                checked = settings.showFavoritesGroup,
+                onCheckedChange = { checked -> onSettingsChange { it.copy(showFavoritesGroup = checked) } },
+            )
+            LtvDivider()
+            LtvSwitchRow(
+                title = "Show Recent filter",
+                description = "Show the Recent chip above the channel list.",
+                checked = settings.showRecentGroup,
+                onCheckedChange = { checked -> onSettingsChange { it.copy(showRecentGroup = checked) } },
+            )
         }
         LtvSettingsSection(title = "Guide") {
             LtvSwitchRow(
@@ -2101,6 +2253,61 @@ private fun IosLiveTvSettingsTab(
                         onClick = { onEpgRefreshHoursChange(UpdateInterval.MANUAL) },
                     )
                 }
+            }
+        }
+        LtvSettingsSection(title = "Playback & catch-up") {
+            LtvSwitchRow(
+                title = "Reconnect when a channel drops",
+                description = "Try again a few times before giving up.",
+                checked = settings.autoReconnect,
+                onCheckedChange = { checked -> onSettingsChange { it.copy(autoReconnect = checked) } },
+            )
+            LtvDivider()
+            LtvSwitchRow(
+                title = "Prefer HLS for catch-up",
+                description = "Gives replays a length, so you can skip around.",
+                checked = settings.catchupPreferHls,
+                onCheckedChange = { checked -> onSettingsChange { it.copy(catchupPreferHls = checked) } },
+            )
+            LtvDivider()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Catch-up time shift",
+                        color = LiveTvIosColors.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${settings.catchupShiftMinutes} minutes. Moves replays later (+) or earlier (-) when the archive runs on another clock.",
+                        color = LiveTvIosColors.textSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                LtvPillButton(
+                    text = "-5",
+                    onClick = {
+                        onSettingsChange {
+                            it.copy(catchupShiftMinutes = (it.catchupShiftMinutes - 5).coerceAtLeast(-180))
+                        }
+                    },
+                    enabled = settings.catchupShiftMinutes > -180,
+                )
+                LtvPillButton(
+                    text = "+5",
+                    onClick = {
+                        onSettingsChange {
+                            it.copy(catchupShiftMinutes = (it.catchupShiftMinutes + 5).coerceAtMost(180))
+                        }
+                    },
+                    enabled = settings.catchupShiftMinutes < 180,
+                )
             }
         }
         LtvSettingsSection(title = "Parental controls") {

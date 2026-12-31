@@ -9,4 +9,7 @@ fun installIosLiveTvHost() {
             IosLiveTvScreen(modifier = modifier, onPlay = onPlay)
         }
     }
+    if (LiveTvHost.settingsContent == null) {
+        LiveTvHost.settingsContent = { IosLiveTvSettingsContent() }
+    }
 }

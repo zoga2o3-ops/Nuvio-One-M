@@ -58,8 +58,9 @@ import org.jetbrains.compose.resources.stringResource
 internal fun IosYouTubeSettingsSheet(
     onClose: () -> Unit,
     onChanged: () -> Unit = {},
+    inPage: Boolean = false,
 ) {
-    PlatformBackHandler(enabled = true) { onClose() }
+    PlatformBackHandler(enabled = !inPage) { onClose() }
 
     // Bumped after every change so rows re-read what YouTubeSettings stored.
     var version by remember { mutableStateOf(0) }
@@ -71,36 +72,43 @@ internal fun IosYouTubeSettingsSheet(
     @Suppress("UNUSED_EXPRESSION") version
 
     Box(
-        Modifier
-            .fillMaxSize()
-            .background(YtIosColors.background)
-            // Swallow taps so nothing behind the overlay reacts.
-            .pointerInput(Unit) { detectTapGestures { } }
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+        if (inPage) {
+            Modifier.fillMaxSize().background(YtIosColors.background)
+        } else {
+            Modifier
+                .fillMaxSize()
+                .background(YtIosColors.background)
+                // Swallow taps so nothing behind the overlay reacts.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        },
     ) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Settings",
-                    color = YtIosColors.text,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                IosPillButton(
-                    text = "Done",
-                    onClick = onClose,
-                    accent = true,
-                )
+            if (!inPage) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Settings",
+                        color = YtIosColors.text,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IosPillButton(
+                        text = "Done",
+                        onClick = onClose,
+                        accent = true,
+                    )
+                }
             }
             Column(
                 Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .then(if (inPage) Modifier.padding(bottom = 24.dp) else Modifier),
             ) {
                 IosYouTubeAccountSection()
 
@@ -406,6 +414,12 @@ private fun IosYouTubeAccountSection() {
             }
         }
     }
+}
+
+/** Nuvio Settings → YouTube: the in-tab Settings content rendered as a settings page. */
+@Composable
+internal fun IosYouTubeSettingsContent() {
+    IosYouTubeSettingsSheet(onClose = {}, inPage = true)
 }
 
 @Composable
