@@ -407,9 +407,15 @@ internal fun HomeHeroSection(
                 heroTrailerFinished = false
                 if (!effectiveTrailerPlaybackEnabled) return@LaunchedEffect
                 val resolvedSource = async {
-                    val meta = runCatching {
-                        MetaDetailsRepository.fetch(currentItem.type, currentItem.id)
-                    }.getOrNull()
+                    val meta = if (LiveTvPlatform.isLowMemoryTier) {
+                        // 2 GB devices: only autoplay a trailer when the hero's full metadata is
+                        // already cached; never pull a large add-on meta just for the trailer.
+                        MetaDetailsRepository.peek(currentItem.type, currentItem.id)
+                    } else {
+                        runCatching {
+                            MetaDetailsRepository.fetch(currentItem.type, currentItem.id)
+                        }.getOrNull()
+                    }
                     val trailer = meta?.trailers?.let(::selectHeroTrailer) ?: return@async null
                     runCatching {
                         TrailerPlaybackResolver.resolveFromYouTubeUrl(trailer.youtubePlaybackUrl())

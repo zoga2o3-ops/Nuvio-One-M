@@ -93,6 +93,7 @@ import com.nuvio.app.features.player.LockPlayerToLandscape
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.youtube.WatchFullscreenState
 import com.nuvio.app.features.youtube.YouTubePlayRequest
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.youtube.OneTubeCastManifest
 import com.nuvio.app.youtube.OneTubeStoryboards
 import com.nuvio.app.youtube.YouTubeProgress
@@ -1356,7 +1357,13 @@ private fun IosReadyPlayer(
     // The HLS master playlist carries muxed 1080p H.264 + AAC variants in small segment requests,
     // avoiding YouTube's open-range throttling and fragile separate video/audio streams. A
     // selected alternate audio track still uses the adaptive video + audio pair below.
-    val hlsUrl = urls.hlsUrl?.takeIf { it.isNotBlank() && selectedAudioTrackId == null && !casting }
+    // On 2 GB devices MPV's HLS path also picks VP9 variants that this hardware can't decode and
+    // spams failed HLS keepalives; use the adaptive H.264/AAC pair (bounded MP4 ranges) instead.
+    val hlsUrl = urls.hlsUrl?.takeIf {
+        it.isNotBlank() && selectedAudioTrackId == null && !casting &&
+            // HLS-only streams (live/upcoming) keep HLS and its "HLS" client mode.
+            (!LiveTvPlatform.isLowMemoryTier || it == urls.videoUrl)
+    }
     Box(modifier) {
         OneTubeVideoSurface(
             videoUrl = hlsUrl ?: urls.videoUrl,

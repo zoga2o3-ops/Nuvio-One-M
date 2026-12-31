@@ -108,7 +108,9 @@ object HomeRepository {
             var batchIndex = 0
 
             val batchSize = if (lowMemory) LOW_MEMORY_HOME_CATALOG_FETCH_BATCH_SIZE else HOME_CATALOG_FETCH_BATCH_SIZE
-            val publishInterval = if (lowMemory) 1 else HOME_CATALOG_PUBLISH_INTERVAL
+            // First batch always publishes; after that fewer emissions mean fewer full Home
+            // recompositions on slow 2 GB devices.
+            val publishInterval = HOME_CATALOG_PUBLISH_INTERVAL
             prioritizedRequests.chunked(batchSize).forEach { batch ->
                 if (activeRequestKey != requestKey) return@launch
                 val results = batch.map { request ->

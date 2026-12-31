@@ -93,6 +93,7 @@ import com.nuvio.app.features.addons.AddAddonResult
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.isWaitingForFirstEnabledManifest
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryFile
@@ -445,8 +446,27 @@ internal fun MainAppContent(
             .collectLatest {
                 val enabledAddons = AddonRepository.uiState.value.addons.enabledAddons()
                 if (enabledAddons.isWaitingForFirstEnabledManifest()) return@collectLatest
-                HomeCatalogSettingsRepository.syncCatalogs(enabledAddons)
-                HomeRepository.refresh(enabledAddons)
+                if (LiveTvPlatform.isLowMemoryTier) {
+                    // Each addon manifest finishing changes this signature. On 2 GB devices let
+                    // the start-up manifest refresh settle, then load Home once with every catalog
+                    // instead of cancelling and restarting the whole catalog load for each addon.
+                    kotlinx.coroutines.delay(400L)
+                    var waitedMs = 0L
+                    while (
+                        waitedMs < 3_000L &&
+                        AddonRepository.uiState.value.addons.enabledAddons().any { it.isRefreshing }
+                    ) {
+                        kotlinx.coroutines.delay(150L)
+                        waitedMs += 150L
+                    }
+                    val settledAddons = AddonRepository.uiState.value.addons.enabledAddons()
+                    if (settledAddons.isWaitingForFirstEnabledManifest()) return@collectLatest
+                    HomeCatalogSettingsRepository.syncCatalogs(settledAddons)
+                    HomeRepository.refresh(settledAddons)
+                } else {
+                    HomeCatalogSettingsRepository.syncCatalogs(enabledAddons)
+                    HomeRepository.refresh(enabledAddons)
+                }
             }
     }
 

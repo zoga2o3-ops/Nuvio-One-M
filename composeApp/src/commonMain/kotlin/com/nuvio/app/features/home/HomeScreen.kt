@@ -744,8 +744,13 @@ fun HomeScreen(
                 return@withContext
             }
 
+            // On 2 GB devices resolving Next Up pulls full add-on metadata (hundreds of KB and
+            // hundreds of episode rows per series). Let Home finish drawing and settle first.
+            if (LiveTvPlatform.isLowMemoryTier) delay(10_000L)
             val todayIsoDate = CurrentDateProvider.todayIsoDate()
-            val semaphore = Semaphore(NEXT_UP_RESOLUTION_CONCURRENCY)
+            val semaphore = Semaphore(
+                if (LiveTvPlatform.isLowMemoryTier) 1 else NEXT_UP_RESOLUTION_CONCURRENCY,
+            )
             val freshResults = mutableMapOf<String, Pair<Long, ContinueWatchingItem>>()
             val processedFreshContentIds = mutableSetOf<String>()
 
