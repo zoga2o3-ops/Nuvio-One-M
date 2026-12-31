@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.drive.openDriveUrlExternally
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.livetv.sync.DriveSyncState
 import com.nuvio.app.livetv.sync.LiveTvDriveSync
 import com.nuvio.app.livetv.sync.SignInPrompt
@@ -107,6 +109,16 @@ internal fun IosLiveTvDriveSyncSettingsSection(
                 checked = state.autoSync,
                 onCheckedChange = { sync.setAutoSync(it) },
             )
+            if (UsenetRepository.isSupported) {
+                val usenetOn by sync.usenetSync.collectAsState()
+                LtvDivider()
+                LtvSwitchRow(
+                    title = "Sync Usenet servers and indexers",
+                    description = "Saves their logins and API keys to your own Google Drive too. Turn it on on each device.",
+                    checked = usenetOn,
+                    onCheckedChange = { sync.setUsenetSync(it) },
+                )
+            }
             LtvDivider()
             LtvActionRow(
                 title = "Back up now",

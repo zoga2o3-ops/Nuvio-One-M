@@ -74,6 +74,7 @@ import com.nuvio.app.features.settings.DebugReportDialog
 import com.nuvio.app.livetv.data.CatchupUrlBuilder
 import com.nuvio.app.livetv.data.LiveTvStatus
 import com.nuvio.app.livetv.data.StalkerClient
+import com.nuvio.app.livetv.data.UpdateInterval
 import com.nuvio.app.livetv.model.EpgProgram
 import com.nuvio.app.livetv.model.EpgSource
 import com.nuvio.app.livetv.model.LiveChannel
@@ -835,6 +836,8 @@ fun IosLiveTvScreen(
                             onShowNumbersChange = { checked -> saveSettings { it.copy(showChannelNumbers = checked) } },
                             onShowGroupCountsChange = { checked -> saveSettings { it.copy(showGroupCounts = checked) } },
                             onUse24HourClockChange = { checked -> saveSettings { it.copy(use24HourClock = checked) } },
+                            onEpgRefreshHoursChange = { hours -> saveSettings { it.copy(epgRefreshHours = hours) } },
+                            onPlaylistRefreshHoursChange = { hours -> saveSettings { it.copy(playlistRefreshHours = hours) } },
                             onShowChannel = { key -> runUserAction { session.setChannelHidden(key, false) } },
                             onShowAllHidden = { runUserAction { session.clearHiddenChannels() } },
                             onClearRecent = { runUserAction { session.clearRecent() } },
@@ -1894,6 +1897,8 @@ private fun IosLiveTvSettingsTab(
     onShowNumbersChange: (Boolean) -> Unit,
     onShowGroupCountsChange: (Boolean) -> Unit,
     onUse24HourClockChange: (Boolean) -> Unit,
+    onEpgRefreshHoursChange: (Int) -> Unit = {},
+    onPlaylistRefreshHoursChange: (Int) -> Unit = {},
     onShowChannel: (String) -> Unit,
     onShowAllHidden: () -> Unit,
     onClearRecent: () -> Unit,
@@ -1908,6 +1913,9 @@ private fun IosLiveTvSettingsTab(
     val unlockedGroups by session.unlockedGroups.collectAsState()
     var pinStep by remember { mutableStateOf<String?>(null) }
     var showDebugReport by remember { mutableStateOf(false) }
+    var rememberedPlaylistHours by remember {
+        mutableStateOf(settings.playlistRefreshHours.takeIf { it > 0 } ?: UpdateInterval.DEFAULT_PLAYLIST_HOURS)
+    }
 
     // Backup & restore: export preview, paste dialog, and the confirmation before replacing anything.
     var exportingBackup by remember { mutableStateOf(false) }
@@ -2021,6 +2029,79 @@ private fun IosLiveTvSettingsTab(
                 checked = settings.use24HourClock,
                 onCheckedChange = onUse24HourClockChange,
             )
+        }
+        LtvSettingsSection(title = "Playlists & guide") {
+            LtvSwitchRow(
+                title = "Update playlists automatically",
+                description = "Turn this off to update playlists only when you choose Update all. New playlists still load when you add them.",
+                checked = UpdateInterval.isAutomatic(settings.playlistRefreshHours),
+                onCheckedChange = { checked ->
+                    onPlaylistRefreshHoursChange(
+                        if (checked) rememberedPlaylistHours else UpdateInterval.MANUAL,
+                    )
+                },
+            )
+            LtvDivider()
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = "Refresh playlists",
+                    color = LiveTvIosColors.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(6, 12, 24, 48, 168).forEach { hours ->
+                        LtvGroupChip(
+                            label = "Every $hours hours",
+                            selected = settings.playlistRefreshHours == hours,
+                            onClick = {
+                                rememberedPlaylistHours = hours
+                                onPlaylistRefreshHoursChange(hours)
+                            },
+                        )
+                    }
+                    LtvGroupChip(
+                        label = "Only when I ask",
+                        selected = settings.playlistRefreshHours == UpdateInterval.MANUAL,
+                        onClick = { onPlaylistRefreshHoursChange(UpdateInterval.MANUAL) },
+                    )
+                }
+            }
+            LtvDivider()
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = "Refresh the guide",
+                    color = LiveTvIosColors.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(6, 12, 24, 48).forEach { hours ->
+                        LtvGroupChip(
+                            label = "Every $hours hours",
+                            selected = settings.epgRefreshHours == hours,
+                            onClick = { onEpgRefreshHoursChange(hours) },
+                        )
+                    }
+                    LtvGroupChip(
+                        label = "Only when I ask",
+                        selected = settings.epgRefreshHours == UpdateInterval.MANUAL,
+                        onClick = { onEpgRefreshHoursChange(UpdateInterval.MANUAL) },
+                    )
+                }
+            }
         }
         LtvSettingsSection(title = "Parental controls") {
             if (settings.parentalPin.isBlank()) {

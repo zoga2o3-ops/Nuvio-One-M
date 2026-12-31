@@ -1,38 +1,41 @@
 package com.nuvio.app.features.usenet
 
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
 
-/**
- * iOS has no Usenet sync engine of its own yet. The setup still carries the Usenet entries
- * saved by other devices so syncing from iOS never drops them.
- */
+/** iOS [UsenetSyncBridge]: Google Drive sync of the Usenet servers and indexers. */
 internal actual object UsenetSyncBridge {
-    private val syncOn = MutableStateFlow(false)
-    private val changeCount = MutableStateFlow(0)
+    private val sync: IosUsenetSync get() = UsenetPlatform.sync
 
-    actual val isOn: StateFlow<Boolean> = syncOn
-    actual val changes: StateFlow<Int> = changeCount
+    actual val isOn: StateFlow<Boolean> get() = sync.isOn
+    actual val changes: StateFlow<Int> get() = sync.changes
 
     actual fun setOn(on: Boolean) {
-        syncOn.value = on
+        sync.setOn(on)
     }
 
-    actual fun export(setup: JsonObject): JsonObject = setup
+    actual fun export(setup: JsonObject): JsonObject = sync.export(setup, profiles())
 
-    actual fun import(setup: JsonObject, known: JsonObject?) = Unit
-
-    actual fun carry(setup: JsonObject, saved: JsonObject, removed: Set<String>): JsonObject {
-        val extra = saved.filterKeys { it in USENET_SYNC_KEYS && it !in setup && it !in removed }
-        return if (extra.isEmpty()) setup else JsonObject(setup + extra)
+    actual fun import(setup: JsonObject, known: JsonObject?) {
+        if (sync.import(setup, profiles(), known)) UsenetRepository.reloadAfterSync()
     }
 
-    actual fun needsFirstRead(saved: JsonObject): Boolean = false
+    actual fun carry(setup: JsonObject, saved: JsonObject, removed: Set<String>): JsonObject =
+        sync.carry(setup, saved, removed)
 
-    actual fun removed(): Set<String> = emptySet()
+    actual fun needsFirstRead(saved: JsonObject): Boolean = sync.needsFirstRead(saved, profiles())
 
-    actual fun forgetRemoved(ids: Set<String>) = Unit
+    actual fun removed(): Set<String> = sync.removed(profiles())
 
-    actual fun hasAny(setup: JsonObject): Boolean = USENET_SYNC_KEYS.any { setup[it] != null }
+    actual fun forgetRemoved(ids: Set<String>) {
+        sync.forgetRemoved(ids)
+    }
+
+    actual fun hasAny(setup: JsonObject): Boolean = sync.hasAny(setup)
+
+    private fun profiles(): Set<Int> =
+        ProfileRepository.state.value.profiles.mapTo(mutableSetOf(1, ProfileRepository.activeProfileId)) {
+            it.profileIndex
+        }
 }

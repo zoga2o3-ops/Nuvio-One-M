@@ -796,13 +796,15 @@ final class MPVPlayerViewController: UIViewController {
         if optionCode < 0 {
             checkError(mpv_set_property_string(mpv, "stream-lavf-o", lavfOptions))
         }
-        // YouTube HLS master playlists also offer 4K VP9 variants; keep automatic selection at
-        // 1080p H.264/AAC on mobile so decoding stays hardware-accelerated.
+        // YouTube HLS master playlists also offer higher-resolution VP9 variants; keep automatic
+        // selection at 1080p H.264/AAC on mobile so decoding stays hardware-accelerated. The
+        // 1080p H.264/AAC variant is ~5.55 Mbps, so a 5 Mbps cap excluded it and could leave MPV
+        // on a VP9 variant that older iPads cannot hardware-decode.
         let isYouTubeHls = request.urlString.contains("manifest.googlevideo.com") || request.urlString.contains("hls_variant")
         if isYouTubeHls {
-            let hlsCode = mpv_set_property_string(mpv, "options/hls-bitrate", "5000000")
+            let hlsCode = mpv_set_property_string(mpv, "options/hls-bitrate", "6000000")
             if hlsCode < 0 {
-                checkError(mpv_set_property_string(mpv, "hls-bitrate", "5000000"))
+                checkError(mpv_set_property_string(mpv, "hls-bitrate", "6000000"))
             }
         }
         let loadHost = URL(string: request.urlString)?.host ?? "?"
