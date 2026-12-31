@@ -1,5 +1,6 @@
 package com.nuvio.app.features.usenet
 
+import com.nuvio.app.core.logging.InAppLogger
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +28,10 @@ internal class IosUsenetSync(
     val isOn: StateFlow<Boolean> get() = state.isOn
     val changes: StateFlow<Int> get() = state.changes
 
-    fun setOn(on: Boolean) = state.setOn(on)
+    fun setOn(on: Boolean) {
+        InAppLogger.info("Usenet/Sync", "toggle on=$on")
+        state.setOn(on)
+    }
 
     fun export(setup: JsonObject, profiles: Collection<Int>): JsonObject {
         if (!isOn.value) return setup
@@ -37,6 +41,10 @@ internal class IosUsenetSync(
             put(out, key(SERVERS, profile), encodeServers(here.providers))
             put(out, key(INDEXERS, profile), encodeIndexers(here.indexers))
         }
+        InAppLogger.info(
+            "Usenet/Sync",
+            "export profiles=${profiles.size} addedKeys=${out.size - setup.size}",
+        )
         return JsonObject(out)
     }
 
@@ -92,6 +100,7 @@ internal class IosUsenetSync(
                 }.orEmpty(),
             )
         }
+        if (changed) InAppLogger.info("Usenet/Sync", "import applied profiles=${profiles.size}")
         return changed
     }
 
@@ -104,6 +113,9 @@ internal class IosUsenetSync(
             val missing = there.filterKeys { it !in here && "$profile|$it" !in removed }
             if (missing.isEmpty() && out.containsKey(name)) return@forEach
             put(out, name, JsonArray((here.values + missing.values).toList()), evenEmpty = true)
+        }
+        if (out.size != setup.size || out != setup) {
+            InAppLogger.info("Usenet/Sync", "carry updated keys=${out.keys.filter(::isKey).size}")
         }
         return JsonObject(out)
     }

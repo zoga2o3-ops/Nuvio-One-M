@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
 import com.nuvio.app.core.diagnostics.DebugReportHost
 import com.nuvio.app.core.ui.PlatformBackHandler
@@ -249,8 +250,21 @@ fun IosLiveTvScreen(
     var showManualSchedule by remember { mutableStateOf(false) }
 
     fun notify(text: String, isError: Boolean = false) {
+        if (isError) {
+            InAppLogger.warn("LiveTv/UI", "error ${InAppLogger.redactText(text)}")
+        } else {
+            InAppLogger.info("LiveTv/UI", InAppLogger.redactText(text))
+        }
         banner = LtvBanner(text = text, isError = isError)
         bannerSerial += 1
+    }
+
+    LaunchedEffect(Unit) {
+        InAppLogger.info(
+            "LiveTv/Screen",
+            "open lowMemory=${LiveTvPlatform.isLowMemoryTier} " +
+                "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+        )
     }
 
     // Messages from the recorder/scheduler (failed recordings, combine results, missed
@@ -263,6 +277,10 @@ fun IosLiveTvScreen(
 
     // Opening the Recordings tab re-reads the recording folders and starts anything overdue.
     LaunchedEffect(selectedTab) {
+        InAppLogger.info(
+            "LiveTv/Screen",
+            "tab=${selectedTab.name} memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+        )
         if (selectedTab == IosLiveTvTab.Recordings) {
             session.recorder.refresh()
             session.scheduler.fireOverdue()
@@ -290,6 +308,7 @@ fun IosLiveTvScreen(
     }
 
     val refreshEverything: () -> Unit = {
+        InAppLogger.info("LiveTv/UI", "refresh all requested playlists=${playlists?.size ?: 0} epg=${epgSources?.size ?: 0}")
         if (playlists.isNullOrEmpty()) {
             notify("Nothing to refresh yet. Add a source first.")
         } else {
@@ -303,6 +322,7 @@ fun IosLiveTvScreen(
         if (playlists.isNullOrEmpty() && epgSources.isNullOrEmpty()) {
             notify("Nothing to refresh yet. Add a playlist or a guide source first.")
         } else {
+            InAppLogger.info("LiveTv/UI", "refresh guide requested epg=${epgSources?.size ?: 0}")
             session.refreshEpgOnly()
             notify("Refreshing guide…")
         }
@@ -326,6 +346,11 @@ fun IosLiveTvScreen(
         banner = null
         // Play in this tab's own 16:9 player, like Android's tapChannel -> inline player.
         // Opening the shared full-screen player is an explicit action (the player's fullscreen button).
+        InAppLogger.info(
+            "LiveTv/Player",
+            "inline open channel=${channel.key} group=${channel.group} " +
+                "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+        )
         playingChannel = channel
         recordWatched(channel)
     }
@@ -335,11 +360,16 @@ fun IosLiveTvScreen(
     val openFullscreen: (LiveChannel, Boolean) -> Unit = { channel, markWatched ->
         banner = null
         scope.launch {
+            InAppLogger.info("LiveTv/Player", "fullscreen handoff channel=${channel.key} markWatched=$markWatched")
             val resolved = try {
                 session.resolveStreamUrl(channel.url)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                InAppLogger.warn(
+                    "LiveTv/Player",
+                    "fullscreen resolve failed channel=${channel.key}: ${InAppLogger.throwableLogSummary(e)}",
+                )
                 notify(
                     e.message?.takeIf { it.isNotBlank() }
                         ?: "Couldn't resolve this channel for the full player.",
@@ -423,9 +453,11 @@ fun IosLiveTvScreen(
         scope.launch {
             try {
                 session.updateSettings(transform)
+                InAppLogger.info("LiveTv/Settings", "settings updated")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                InAppLogger.warn("LiveTv/Settings", "save failed: ${InAppLogger.throwableLogSummary(e)}")
                 notify("Couldn't save the setting: ${e.message ?: "unknown error"}", isError = true)
             }
         }
@@ -488,6 +520,7 @@ fun IosLiveTvScreen(
                     showNumbers = settings.showChannelNumbers,
                     onSwitchChannel = { next ->
                         if (isChannelPlayable(next)) {
+                            InAppLogger.info("LiveTv/Player", "switch inline channel=${next.key}")
                             playingChannel = next
                             scope.launch {
                                 try {
@@ -1410,7 +1443,9 @@ private fun IosLiveTvChannelsTab(
             // A refresh that failed after this playlist already loaded cached channels (usually
             // a brief offline moment) must not cover the channel list. The Playlists tab still
             // shows the source's error so it can be retried there.
-            failedSource = enabledSources.firstOrNull { it.lastError != null && it.lastUpdatedMs == 0L },
+            // With cached channels on screen, a failed background refresh is not fatal and must
+            // not cover the list (the Playlists tab still shows the source error for retry).
+            failedSource = enabledSources.firstOrNull { it.lastError != null && channels.isEmpty() },
             bottomPadding = bottomPadding,
             onRefresh = onRefresh,
             onChannelClick = onChannelClick,
@@ -1930,6 +1965,11 @@ fun IosLiveTvSettingsContent(modifier: Modifier = Modifier) {
     var banner by remember { mutableStateOf<LtvBanner?>(null) }
 
     fun notify(text: String, isError: Boolean = false) {
+        if (isError) {
+            InAppLogger.warn("LiveTv/Settings", "error ${InAppLogger.redactText(text)}")
+        } else {
+            InAppLogger.info("LiveTv/Settings", InAppLogger.redactText(text))
+        }
         banner = LtvBanner(text = text, isError = isError)
     }
 
@@ -1937,9 +1977,11 @@ fun IosLiveTvSettingsContent(modifier: Modifier = Modifier) {
         scope.launch {
             try {
                 session.updateSettings(transform)
+                InAppLogger.info("LiveTv/Settings", "settings updated (main settings page)")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                InAppLogger.warn("LiveTv/Settings", "save failed: ${InAppLogger.throwableLogSummary(e)}")
                 notify("Couldn't save the setting: ${e.message ?: "unknown error"}", true)
             }
         }

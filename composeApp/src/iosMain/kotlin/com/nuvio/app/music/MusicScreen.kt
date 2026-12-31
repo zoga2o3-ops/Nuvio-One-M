@@ -79,7 +79,9 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.features.music.MusicHost
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.music.engine.data.model.BrowseType
 import com.nuvio.app.music.engine.data.model.HomeShelf
 import com.nuvio.app.music.engine.data.model.ShelfItem
@@ -178,6 +180,28 @@ fun MusicScreen() {
     var showIntegrations by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
     var showNavidrome by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        InAppLogger.info(
+            "Music/Screen",
+            "open lowMemory=${LiveTvPlatform.isLowMemoryTier} " +
+                "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB " +
+                "signedIn=${account.signedIn}",
+        )
+    }
+    LaunchedEffect(showNowPlaying, showSettings, showDownloads, showParty, showWebDav, showIntegrations, showSources, showNavidrome) {
+        val overlays = buildList {
+            if (showNowPlaying) add("nowPlaying")
+            if (showSettings) add("settings")
+            if (showDownloads) add("downloads")
+            if (showParty) add("party")
+            if (showWebDav) add("webdav")
+            if (showIntegrations) add("integrations")
+            if (showSources) add("sources")
+            if (showNavidrome) add("navidrome")
+        }
+        InAppLogger.info("Music/Screen", "overlay=${overlays.joinToString(",").ifBlank { "none" }}")
+    }
     var showAccount by remember { mutableStateOf(false) }
     var lastAccountKey by remember { mutableStateOf<String?>(null) }
     var openPlaylistId by remember { mutableStateOf<String?>(null) }

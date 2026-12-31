@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.drive.openDriveUrlExternally
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.livetv.sync.DriveSyncState
@@ -107,7 +108,10 @@ internal fun IosLiveTvDriveSyncSettingsSection(
                 title = "Sync automatically",
                 description = "Back up changes soon after you make them, and pick up newer ones from your other devices.",
                 checked = state.autoSync,
-                onCheckedChange = { sync.setAutoSync(it) },
+                onCheckedChange = { enabled ->
+                    InAppLogger.info("LiveTv/DriveSync", "autoSync=$enabled")
+                    sync.setAutoSync(enabled)
+                },
             )
             if (UsenetRepository.isSupported) {
                 val usenetOn by sync.usenetSync.collectAsState()
@@ -116,7 +120,10 @@ internal fun IosLiveTvDriveSyncSettingsSection(
                     title = "Sync Usenet servers and indexers",
                     description = "Saves their logins and API keys to your own Google Drive too. Turn it on on each device.",
                     checked = usenetOn,
-                    onCheckedChange = { sync.setUsenetSync(it) },
+                    onCheckedChange = { enabled ->
+                        InAppLogger.info("LiveTv/DriveSync", "usenetSync=$enabled")
+                        sync.setUsenetSync(enabled)
+                    },
                 )
             }
             LtvDivider()

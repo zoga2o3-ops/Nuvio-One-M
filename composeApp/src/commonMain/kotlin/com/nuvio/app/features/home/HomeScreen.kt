@@ -138,6 +138,11 @@ fun HomeScreen(
     onFirstCatalogRendered: (() -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
+        InAppLogger.info(
+            "Home/Screen",
+            "open lowMemory=${LiveTvPlatform.isLowMemoryTier} " +
+                "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+        )
         AddonRepository.initialize()
         CollectionRepository.initialize()
         ContinueWatchingPreferencesRepository.ensureLoaded()

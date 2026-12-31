@@ -1,5 +1,6 @@
 package com.nuvio.app.music
 
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.youtube.YtPlayerClient
 import com.nuvio.app.core.youtube.YtStreamFormat
 import com.nuvio.app.music.engine.data.createMusicHttpClientEngine
@@ -413,6 +414,7 @@ object MusicDownloads {
                 }
             } ?: return
 
+            InAppLogger.info("Music/Download", "start videoId=$videoId")
             validateDownloadable(song)
             val formats = YtPlayerClient.audioStreams(song.videoId).getOrThrow()
             val picked = pickDownloadFormat(formats)
@@ -533,10 +535,15 @@ object MusicDownloads {
                 )
                 publishLocked()
                 persistLocked()
+                InAppLogger.info("Music/Download", "complete videoId=$videoId bytes=$finalSize")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            InAppLogger.warn(
+                "Music/Download",
+                "failed videoId=$videoId: ${InAppLogger.throwableLogSummary(error)}",
+            )
             val message = error.message?.takeIf { it.isNotBlank() }
                 ?: "Couldn't download this track."
             synchronized(lock) {

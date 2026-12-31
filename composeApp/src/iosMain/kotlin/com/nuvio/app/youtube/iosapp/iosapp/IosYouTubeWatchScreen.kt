@@ -93,6 +93,7 @@ import com.nuvio.app.features.player.LockPlayerToLandscape
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.youtube.WatchFullscreenState
 import com.nuvio.app.features.youtube.YouTubePlayRequest
+import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.youtube.OneTubeCastManifest
 import com.nuvio.app.youtube.OneTubeStoryboards
 import com.nuvio.app.youtube.YouTubeProgress
@@ -322,14 +323,23 @@ internal fun IosYouTubeWatchScreen(
     val retryPlayback: (Long) -> Unit = { positionMs ->
         if (positionMs > 0L) resumePositionMs = positionMs
         val lastClient = (playback as? IosPlaybackResolution.Ready)?.urls?.clientName
+        val nextClient = YtPlayerClient.nextClientAfter(lastClient)
+        InAppLogger.warn(
+            "YouTube/Retry",
+            "video=$videoId posMs=$positionMs fromClient=${lastClient.orEmpty()} " +
+                "nextClient=${nextClient.orEmpty()} attempt=$playbackAttempt autoRetries=$autoRetryCount",
+        )
         YtPlayerClient.markClientRefused(lastClient)
-        preferredClient = YtPlayerClient.nextClientAfter(lastClient)
+        preferredClient = nextClient
         playbackAttempt += 1
     }
     val autoRetryPlayback: (Long) -> Unit = { positionMs ->
         if (autoRetryCount < 2) {
             autoRetryCount += 1
+            InAppLogger.warn("YouTube/Retry", "auto video=$videoId posMs=$positionMs count=$autoRetryCount")
             retryPlayback(positionMs)
+        } else {
+            InAppLogger.warn("YouTube/Retry", "auto limit reached video=$videoId posMs=$positionMs")
         }
     }
 
@@ -1097,6 +1107,7 @@ private fun IosReadyPlayer(
     var playerState by remember(videoId) { mutableStateOf(OneTubePlayerState(isLoading = true)) }
     var playWhenReady by remember(videoId) { mutableStateOf(true) }
     var firstFrameLogged by remember(videoId, urls.videoUrl) { mutableStateOf(false) }
+    var lastLoggedError by remember(videoId, urls.videoUrl) { mutableStateOf<String?>(null) }
     // Target time while the user is scrubbing the seek bar; drives the storyboard preview bubble.
     var scrubPositionMs by remember(videoId) { mutableStateOf<Long?>(null) }
     // Resume position handed to the surface; updated to the live position before an audio switch
@@ -1357,6 +1368,16 @@ private fun IosReadyPlayer(
     // requests, avoiding YouTube's open-range throttling and fragile separate video/audio streams.
     // A selected alternate audio track still uses the adaptive video + audio pair below.
     val hlsUrl = urls.hlsUrl?.takeIf { it.isNotBlank() && selectedAudioTrackId == null && !casting }
+    LaunchedEffect(videoId, urls.videoUrl, hlsUrl, selectedAudioTrackId) {
+        InAppLogger.info(
+            "YouTube/Playback",
+            "video=$videoId route=${if (hlsUrl != null) "hls" else "adaptive"} " +
+                "client=${if (hlsUrl != null) "HLS" else urls.clientName.orEmpty()} " +
+                "audio=${if (hlsUrl != null) false else !activeAudioUrl.isNullOrBlank()} " +
+                "audioTracks=${urls.audioTracks.size} selectedAudio=${selectedAudioTrackId.orEmpty()} " +
+                "lowMemory=${LiveTvPlatform.isLowMemoryTier}",
+        )
+    }
     Box(modifier) {
         OneTubeVideoSurface(
             videoUrl = hlsUrl ?: urls.videoUrl,
@@ -1370,6 +1391,21 @@ private fun IosReadyPlayer(
             clientName = if (hlsUrl != null) "HLS" else urls.clientName,
             onState = { updated ->
                 playerState = updated
+                if (updated.error != lastLoggedError) {
+                    lastLoggedError = updated.error
+                    if (updated.error != null) {
+                        InAppLogger.error(
+                            "YouTube/Player",
+                            "video=$videoId error=${InAppLogger.redactText(updated.error)} " +
+                                "posMs=${updated.positionMs} loading=${updated.isLoading} ended=${updated.isEnded}",
+                        )
+                    } else {
+                        InAppLogger.info(
+                            "YouTube/Player",
+                            "video=$videoId recovered posMs=${updated.positionMs} playing=${updated.isPlaying}",
+                        )
+                    }
+                }
                 if (!firstFrameLogged && updated.isPlaying && !updated.isLoading &&
                     !updated.isEnded && updated.error == null && updated.positionMs > 0L
                 ) {

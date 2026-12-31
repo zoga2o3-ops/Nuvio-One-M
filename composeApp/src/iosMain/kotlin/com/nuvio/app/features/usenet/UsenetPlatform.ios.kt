@@ -99,17 +99,23 @@ internal actual object UsenetPlatform {
         sourceStorage.update(profileId, value)
         sourceStats.knowProviders(value.providers)
         syncState.edited(profileId, before, value)
+        com.nuvio.app.core.logging.InAppLogger.info(
+            "Usenet/Sources",
+            "save profile=$profileId providers=${value.providers.size} indexers=${value.indexers.size} enabled=${value.enabled}",
+        )
     }
 
     actual fun removeProfile(profileId: Int) {
         ready()
         syncState.forgetProfile(profileId)
         sourceStorage.removeProfile(profileId)
+        com.nuvio.app.core.logging.InAppLogger.info("Usenet/Sources", "remove profile=$profileId")
     }
 
     actual fun clearAll() {
         if (!ready()) return
         syncState.clear()
+        com.nuvio.app.core.logging.InAppLogger.info("Usenet/Sources", "clear all")
         sourceStorage.clear()
         indexerStateStorage.clear()
         unplayableStorage.clear()

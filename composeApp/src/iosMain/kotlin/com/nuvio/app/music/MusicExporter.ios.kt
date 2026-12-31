@@ -2,6 +2,7 @@
 
 package com.nuvio.app.music
 
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.youtube.YtPlayerClient
 import com.nuvio.app.core.youtube.YtStreamFormat
 import com.nuvio.app.music.engine.data.createMusicHttpClientEngine
@@ -131,6 +132,7 @@ internal object MusicExporter {
         onFinished: (MusicExportResult) -> Unit,
     ) {
         scope.launch {
+            InAppLogger.info("Music/Export", "start videoId=${song.videoId} format=${format.extension}")
             val result = try {
                 val exported = runExportAttempt(song, format) { update ->
                     withContext(Dispatchers.Main) { onUpdate(update) }
@@ -142,6 +144,10 @@ internal object MusicExporter {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
+                InAppLogger.warn(
+                    "Music/Export",
+                    "failed videoId=${song.videoId} format=${format.extension}: ${InAppLogger.throwableLogSummary(error)}",
+                )
                 ExportAttempt.markFailed(
                     "${format.extension}: ${errorLabel(error)}: ${error.message.orEmpty()}",
                     error.stackTraceToString().take(4000),
@@ -149,6 +155,7 @@ internal object MusicExporter {
                 runCatching { writeDebugLog(ExportAttempt.debugText()) }
                 MusicExportResult.Failed
             }
+            InAppLogger.info("Music/Export", "result videoId=${song.videoId} format=${format.extension} result=$result")
             withContext(Dispatchers.Main) { onFinished(result) }
         }
     }

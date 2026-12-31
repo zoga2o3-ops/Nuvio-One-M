@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.AppImageCache
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.features.cast.CastHost
@@ -383,6 +384,7 @@ internal fun IosLiveTvPlayerView(
                                 headers = channel.headers,
                                 preferredAudio = preferredAudio,
                                 captionsPreference = captionsPreference,
+                                channelKey = channel.key,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -465,6 +467,7 @@ private fun LtvChannelSurface(
     headers: Map<String, String>,
     preferredAudio: String? = null,
     captionsPreference: String? = null,
+    channelKey: String = "",
     modifier: Modifier = Modifier,
 ) {
     val preferredAudioLanguages = remember(preferredAudio) {
@@ -477,6 +480,19 @@ private fun LtvChannelSurface(
     val controller = remember(streamUrl) { OneTubePlayerController() }
     var state by remember(streamUrl) { mutableStateOf(OneTubePlayerState(isLoading = true)) }
     var playWhenReady by remember(streamUrl) { mutableStateOf(true) }
+    var lastLoggedError by remember(streamUrl) { mutableStateOf<String?>(null) }
+    var loggedPlaying by remember(streamUrl) { mutableStateOf(false) }
+    var loggedEnded by remember(streamUrl) { mutableStateOf(false) }
+
+    LaunchedEffect(streamUrl, channelKey) {
+        InAppLogger.info(
+            "LiveTv/Player",
+            "surface start channel=$channelKey headers=${InAppLogger.headerKeys(headers)} " +
+                "preferredAudio=${preferredAudio.orEmpty()} captions=${captionsPreference.orEmpty()} " +
+                "lowMemory=${LiveTvPlatform.isLowMemoryTier} " +
+                "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+        )
+    }
 
     // Keep a live channel going when the stream drops: retry a few times with a growing delay,
     // like Android's LiveTvReconnect, before leaving the error on screen.
@@ -492,7 +508,13 @@ private fun LtvChannelSurface(
     LaunchedEffect(state.error, state.isEnded) {
         val failed = state.error != null || state.isEnded
         if (!failed || !LiveTvReconnect.canRetry(streamUrl)) return@LaunchedEffect
-        delay(LiveTvReconnect.nextDelayMs())
+        val waitMs = LiveTvReconnect.nextDelayMs()
+        InAppLogger.warn(
+            "LiveTv/Player",
+            "reconnect channel=$channelKey reason=${if (state.error != null) "error" else "ended"} " +
+                "waitMs=$waitMs error=${InAppLogger.redactText(state.error)}",
+        )
+        delay(waitMs)
         controller.retry()
     }
 
@@ -514,7 +536,33 @@ private fun LtvChannelSurface(
             startPositionMs = 0L,
             playWhenReady = playWhenReady,
             controller = controller,
-            onState = { updated -> state = updated },
+            onState = { updated ->
+                state = updated
+                if (updated.error != lastLoggedError) {
+                    lastLoggedError = updated.error
+                    if (updated.error != null) {
+                        InAppLogger.error(
+                            "LiveTv/Player",
+                            "channel=$channelKey error=${InAppLogger.redactText(updated.error)} " +
+                                "posMs=${updated.positionMs} loading=${updated.isLoading} ended=${updated.isEnded}",
+                        )
+                    } else {
+                        InAppLogger.info("LiveTv/Player", "channel=$channelKey error cleared posMs=${updated.positionMs}")
+                    }
+                }
+                if (!loggedPlaying && updated.isPlaying && updated.positionMs > 0L && updated.error == null) {
+                    loggedPlaying = true
+                    InAppLogger.info(
+                        "LiveTv/Player",
+                        "channel=$channelKey playing posMs=${updated.positionMs} durationMs=${updated.durationMs}",
+                    )
+                }
+                if (updated.isEnded && !loggedEnded) {
+                    loggedEnded = true
+                    InAppLogger.warn("LiveTv/Player", "channel=$channelKey stream ended posMs=${updated.positionMs}")
+                }
+                if (!updated.isEnded) loggedEnded = false
+            },
             onEnded = {},
             preferredAudioLanguages = preferredAudioLanguages,
             captionsPreference = captionsPreference,

@@ -5,6 +5,7 @@ import com.nuvio.app.features.curio.curioSettingsContent
 import com.nuvio.app.features.whatsnew.WhatsNewSettingsScreen
 import com.nuvio.app.navigation.LocalUseNativeNavigation
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.core.logging.InAppLogger
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -289,6 +290,9 @@ fun SettingsScreen(
                 ?: SettingsPage.Root
         }
         val previousPage = page.previousPage()
+        LaunchedEffect(page) {
+            InAppLogger.info("Settings/Page", "page=${page.name}")
+        }
 
         fun openPage(targetPage: SettingsPage) {
             if (!targetPage.isEnabledByPolicy()) return

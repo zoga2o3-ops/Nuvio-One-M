@@ -480,6 +480,11 @@ internal fun MainAppContent(
         } else {
             tab
         }
+        InAppLogger.info(
+            "App/Tab",
+            "activate tab=${destination.name} requested=${tab.name} " +
+                "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+        )
         if (useNativeNavigation && onActivate != null) {
             onActivate(destination)
         } else {
@@ -1109,6 +1114,13 @@ internal fun MainAppContent(
                     providerNextEpisode = playableRequest.vodNext,
                     providerFollowingEpisodes = playableRequest.vodFollowing,
                 )
+                InAppLogger.info(
+                    "Player/Open",
+                    "provider=LiveTV channel=${playableRequest.channelKey} " +
+                        "type=${if (playableRequest.catchup) "catchup" else if (playableRequest.vod) "vod" else "livetv"} " +
+                        "headers=${InAppLogger.headerKeys(playableRequest.headers)} " +
+                        "subtitles=${playableRequest.externalSubtitles.size}",
+                )
                 val launchId = PlayerLaunchStore.put(playerLaunch)
                 navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))
             }
@@ -1129,6 +1141,11 @@ internal fun MainAppContent(
                 parentMetaId = "youtube:" + request.videoId,
                 parentMetaType = "youtube",
                 initialPositionMs = request.startPositionMs ?: 0L,
+            )
+            InAppLogger.info(
+                "Player/Open",
+                "provider=OneTube video=${request.videoId} audio=${!request.audioUrl.isNullOrBlank()} " +
+                    "headers=${InAppLogger.headerKeys(request.headers)}",
             )
             val launchId = PlayerLaunchStore.put(playerLaunch)
             navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))

@@ -195,6 +195,10 @@ object MusicPlayer {
         } else {
             playable
         }
+        InAppLogger.info(
+            "Music/Player",
+            "queue start count=${queue.size} index=${if (shuffled) 0 else safeStart} shuffled=$shuffled",
+        )
         _state.update {
             it.copy(
                 queue = queue,
@@ -765,6 +769,10 @@ object MusicPlayer {
         p.replaceCurrentItemWithPlayerItem(null)
         currentItem = null
         wantsPlaying = !paused
+        InAppLogger.info(
+            "Music/Player",
+            "start videoId=${song.videoId} source=${sourceLabel(song).orEmpty()} paused=$paused reloading=$reloading",
+        )
         resolutionJob = scope.launch {
             _state.update {
                 it.copy(
@@ -789,10 +797,20 @@ object MusicPlayer {
             result.fold(
                 onSuccess = { stream ->
                     if (_state.value.song?.videoId != song.videoId) return@fold
+                    InAppLogger.info(
+                        "Music/Player",
+                        "resolved videoId=${song.videoId} source=${sourceLabel(song, stream).orEmpty()} " +
+                            "codec=${stream.codec.orEmpty()} sampleRate=${stream.sampleRate ?: 0} " +
+                            "channels=${stream.channels ?: 0} bitrate=${stream.bitrate ?: 0}",
+                    )
                     startStream(p, song, stream, paused, reloading)
                 },
                 onFailure = { error ->
                     if (_state.value.song?.videoId != song.videoId) return@fold
+                    InAppLogger.error(
+                        "Music/Player",
+                        "resolve failed videoId=${song.videoId}: ${InAppLogger.throwableLogSummary(error)}",
+                    )
                     wantsPlaying = false
                     _state.update {
                         it.copy(
@@ -1073,11 +1091,17 @@ object MusicPlayer {
     private fun handlePlaybackError(message: String) {
         val song = _state.value.song
         val play = wantsPlaying
+        InAppLogger.error(
+            "Music/Player",
+            "playback error videoId=${song?.videoId.orEmpty()} source=${song?.let { sourceLabel(it) }.orEmpty()} " +
+                "message=${InAppLogger.redactText(message)}",
+        )
         if (song != null && retriedFor != song.videoId &&
             song.localUri == null && !MusicDownloads.isDownloaded(song.videoId) &&
             !MusicAddonRegistry.isAddonTrack(song.videoId)
         ) {
             retriedFor = song.videoId
+            InAppLogger.info("Music/Player", "retrying once videoId=${song.videoId} play=$play")
             reloadCurrent(play = play)
             return
         }

@@ -137,6 +137,43 @@ object InAppLogger {
         return if (message.isBlank()) type else "$type: $message"
     }
 
+    /** Safe one-line error summary for logs: no URLs, emails, credentials or huge messages. */
+    fun throwableLogSummary(error: Throwable, maxLength: Int = 280): String {
+        val type = error::class.simpleName ?: "Throwable"
+        val message = redactText(error.message, maxLength)
+        return if (message == "<empty>") type else "$type: $message"
+    }
+
+    /**
+     * Replaces links, credentials and token-like assignments before text written by diagnostics
+     * reaches the debug report. Keeps enough context (status words, error codes) to diagnose.
+     */
+    fun redactText(text: String?, maxLength: Int = 320): String {
+        val raw = text?.trim().orEmpty()
+        if (raw.isEmpty()) return "<empty>"
+        var safe = raw
+        safe = URL_PATTERN.replace(safe) { match ->
+            val value = match.value
+            val scheme = value.substringBefore("://")
+            "$scheme://[redacted]"
+        }
+        safe = EMAIL_PATTERN.replace(safe, "[email]")
+        safe = SECRET_PATTERN.replace(safe) { match ->
+            "${match.groupValues[1]}=[redacted]"
+        }
+        safe = BEARER_PATTERN.replace(safe, "Bearer [redacted]")
+        return if (safe.length <= maxLength) safe else safe.take(maxLength) + "…"
+    }
+
+    private val URL_PATTERN = Regex(
+        """(?i)\b(?:https?|rtsp|rtmp|udp|rtp|stalker|ftp|smb|sftp|nntp|nntps|file)://[^\s'"<>]+""",
+    )
+    private val EMAIL_PATTERN = Regex("""(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b""")
+    private val SECRET_PATTERN = Regex(
+        """(?i)\b(password|passwd|pass|token|api[_-]?key|apikey|secret|authorization|username|user|mac|address|url)=([^\s&;]+)""",
+    )
+    private val BEARER_PATTERN = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+""")
+
     fun dump(): String = entries.value.joinToString(separator = "\n") { it.line }
 
     fun clear() {

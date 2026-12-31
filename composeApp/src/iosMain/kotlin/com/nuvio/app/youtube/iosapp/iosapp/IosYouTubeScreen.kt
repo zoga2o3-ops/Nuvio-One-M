@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
 import com.nuvio.app.features.youtube.YouTubePlayRequest
 import com.nuvio.app.livetv.platform.LiveTvPlatform
@@ -249,6 +250,10 @@ fun IosYouTubeScreen(
     // Rotating to landscape or tapping fullscreen hands the resolved stream to the app's
     // full-screen player (onPlay), which owns landscape orientation and the old player UI.
     val openVideo: (YtVideoItem) -> Unit = { video ->
+        InAppLogger.info(
+            "YouTube/Open",
+            "video=${video.videoId} live=${video.isLive} upcoming=${video.isUpcoming}",
+        )
         setWatchTarget(
             IosWatchTarget(
                 videoId = video.videoId,

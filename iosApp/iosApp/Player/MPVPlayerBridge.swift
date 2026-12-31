@@ -342,6 +342,11 @@ final class MPVPlayerViewController: UIViewController {
     private var recentPlaybackLogs: [String] = []
     private var activeRequestHeaders: [String: String] = [:]
     private var preferredAudioLanguages: [String] = []
+    // Keeps repeated MPV/FFmpeg warnings (HLS keepalive retries, decoder spam) from filling the
+    // in-app debug log buffer and pushing out useful breadcrumbs.
+    private var mpvLogWindowStart: TimeInterval = 0
+    private var mpvLogWindowCount = 0
+    private var mpvLogSuppressed = 0
 
     // Cached track lists
     var audioTracks: [TrackInfo] = []
@@ -830,7 +835,16 @@ final class MPVPlayerViewController: UIViewController {
         command("loadfile", args: [request.urlString, "replace"])
         if let audioUrl = request.audioUrl, !audioUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                self?.command("audio-add", args: [audioUrl, "select"], checkForErrors: false)
+                guard let self else { return }
+                self.command("audio-add", args: [audioUrl, "select"], checkForErrors: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    guard let self else { return }
+                    InAppLogBridge.shared.info(
+                        tag: "Player/MPV",
+                        message: "audio-add done aid=\(self.getString("aid") ?? "?") " +
+                            "vid=\(self.getString("vid") ?? "?") tracks=\(self.getInt("track-list/count"))"
+                    )
+                }
             }
         }
     }
@@ -1501,7 +1515,9 @@ final class MPVPlayerViewController: UIViewController {
                         let totalMs = self.activeLoadQueuedAt > 0 ? Int((now - self.activeLoadQueuedAt) * 1000) : -1
                         InAppLogBridge.shared.info(
                             tag: "Player/MPV",
-                            message: "file loaded startMs=\(startMs) totalMs=\(totalMs)"
+                            message: "file loaded startMs=\(startMs) totalMs=\(totalMs) " +
+                                "aid=\(self.getString("aid") ?? "?") vid=\(self.getString("vid") ?? "?") " +
+                                "tracks=\(self.getInt("track-list/count"))"
                         )
                         let subtitles = self.startupSubtitles
                         self.startupSubtitles = []
@@ -1538,11 +1554,28 @@ final class MPVPlayerViewController: UIViewController {
                         let text = String(cString: msg.pointee.text!)
                         self.appendPlaybackLog(prefix: prefix, level: level, text: text)
                         if level == "warn" || level == "error" || level == "fatal" {
-                            let tag = prefix.isEmpty ? "MPV/iOS" : "MPV/iOS/\(prefix)"
-                            if level == "error" || level == "fatal" {
-                                InAppLogBridge.shared.error(tag: tag, message: text)
+                            let now = ProcessInfo.processInfo.systemUptime
+                            if now - self.mpvLogWindowStart >= 1.0 {
+                                if self.mpvLogSuppressed > 0 {
+                                    InAppLogBridge.shared.info(
+                                        tag: "MPV/iOS",
+                                        message: "log rate limit: suppressed \(self.mpvLogSuppressed) repeated MPV lines"
+                                    )
+                                    self.mpvLogSuppressed = 0
+                                }
+                                self.mpvLogWindowStart = now
+                                self.mpvLogWindowCount = 0
+                            }
+                            if self.mpvLogWindowCount >= 15 {
+                                self.mpvLogSuppressed += 1
                             } else {
-                                InAppLogBridge.shared.warn(tag: tag, message: text)
+                                self.mpvLogWindowCount += 1
+                                let tag = prefix.isEmpty ? "MPV/iOS" : "MPV/iOS/\(prefix)"
+                                if level == "error" || level == "fatal" {
+                                    InAppLogBridge.shared.error(tag: tag, message: text)
+                                } else {
+                                    InAppLogBridge.shared.warn(tag: tag, message: text)
+                                }
                             }
                         }
                         print("[MPV][\(prefix)] \(level): \(text)", terminator: "")

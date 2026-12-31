@@ -235,7 +235,7 @@ internal fun IosLiveTvGuideTab(
         // group chips (and its "no channels" state), so only show "no channels found" when there
         // is nothing to unlock either.
         channels.isEmpty() && lockedGroupChips.isEmpty() -> {
-            val failed = enabledSources.firstOrNull { it.lastError != null && it.lastUpdatedMs == 0L }
+            val failed = enabledSources.firstOrNull { it.lastError != null }
             if (failed != null) {
                 LtvErrorState(
                     title = "Couldn't load channels",
@@ -266,7 +266,7 @@ internal fun IosLiveTvGuideTab(
             onQueryChange = onQueryChange,
             onSelectedGroupChange = onSelectedGroupChange,
             onHideWithoutGuideChange = onHideWithoutGuideChange,
-            failedSource = enabledSources.firstOrNull { it.lastError != null && it.lastUpdatedMs == 0L },
+            failedSource = enabledSources.firstOrNull { it.lastError != null && channels.isEmpty() },
             bottomPadding = bottomPadding,
             onRefresh = onRefresh,
             onChannelClick = onChannelClick,

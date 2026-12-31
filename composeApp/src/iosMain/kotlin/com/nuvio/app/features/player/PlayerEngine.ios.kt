@@ -26,6 +26,7 @@ import androidx.compose.ui.interop.UIKitViewController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.AppImageCache
 import com.nuvio.app.features.autosync.AutoSyncMpvCoordinator
 import com.nuvio.app.features.autosync.AutoSyncMpvEngineController
@@ -85,6 +86,7 @@ actual fun PlatformPlayerSurface(
 
     if (bridge == null) {
         LaunchedEffect(Unit) {
+            InAppLogger.error("Player/iOS", "MPV bridge unavailable")
             latestOnError.value(getString(Res.string.player_error_mpv_unavailable))
         }
         return
@@ -338,6 +340,14 @@ actual fun PlatformPlayerSurface(
 
     // Load file and set initial state
     LaunchedEffect(bridge, sourceUrl, sourceAudioUrl, sourceHeaders, externalSubtitles) {
+        InAppLogger.info(
+            "Player/iOS",
+            "load type=${streamType.orEmpty()} audio=${!sourceAudioUrl.isNullOrBlank()} " +
+                "headers=${InAppLogger.headerKeys(sanitizedSourceHeaders)} " +
+                "subtitles=${externalSubtitles.size} playWhenReady=$playWhenReady " +
+                "lowMemory=${LiveTvPlatform.isLowMemoryTier} " +
+                "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+        )
         bridge.applyIosVideoOutputSettings(latestPlayerSettings.value)
         bridge.loadFileWithAudio(
             videoUrl = sourceUrl,
@@ -391,6 +401,11 @@ actual fun PlatformPlayerSurface(
             val errorMessage = bridge.getErrorMessage().ifBlank { null }
             if (errorMessage != lastReportedError) {
                 lastReportedError = errorMessage
+                if (errorMessage != null) {
+                    InAppLogger.error("Player/iOS", "playback error: ${InAppLogger.redactText(errorMessage)}")
+                } else {
+                    InAppLogger.info("Player/iOS", "playback error cleared")
+                }
                 latestOnError.value(errorMessage)
             }
             delay(250L)
@@ -401,6 +416,11 @@ actual fun PlatformPlayerSurface(
     DisposableEffect(bridge) {
         bridge.setSubtitleTextHandler { subtitleText = it }
         onDispose {
+            InAppLogger.info(
+                "Player/iOS",
+                "dispose type=${streamType.orEmpty()} " +
+                    "memory=${(LiveTvPlatform.memoryUsedBytes() / 1_048_576L).coerceAtLeast(0L)} MB",
+            )
             bridge.setSubtitleTextHandler(null)
             bridge.destroy()
             // After playback on a 2 GB iPad, let MPV buffers and decoded artwork go before Home draws.
