@@ -34,6 +34,7 @@ import platform.UIKit.UIScreen
 
 /** Wires the shared Settings "Send debug report" action to the iOS report builder. */
 fun installIosDebugReportHost() {
+    installIosCrashLog()
     val configured = DebugReportConfig.DISCORD_WEBHOOK.isNotBlank()
     DebugReportHost.available = configured
     DebugReportHost.send = if (configured) {
@@ -69,7 +70,13 @@ private object IosDebugReportBuilder {
             }
 
             section("LAST CRASH")
-            appendLine("iOS crash logs are not readable from inside the app.")
+            val kotlinCrash = readIosCrashLog()
+            if (kotlinCrash.isNotBlank()) {
+                appendLine(kotlinCrash.takeLast(16_000))
+                clearIosCrashLog()
+            } else {
+                appendLine("No unhandled Kotlin exception was recorded. Native iOS crash logs are not readable from inside the app.")
+            }
 
             section("DEVICE")
             appendLine(deviceInfo())

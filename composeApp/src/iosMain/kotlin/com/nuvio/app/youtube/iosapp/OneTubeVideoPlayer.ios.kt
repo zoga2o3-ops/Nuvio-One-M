@@ -162,7 +162,10 @@ fun OneTubeVideoSurface(
             audioUrl = audioUrl?.takeIf { it.isNotBlank() },
             headersJson = headersJson,
             subtitlesJson = startupSubtitles,
-            boundedHttpRequests = shouldUseBoundedHttpRequests(videoUrl, audioUrl, clientName),
+            // Muted feed previews use open-ended range requests: the bounded request_size path
+            // can get HTTP 400 on the second range past 10 MiB, and a 360p preview does not need
+            // the extra throughput. Full watch playback keeps bounded ranges.
+            boundedHttpRequests = !feedPreview && shouldUseBoundedHttpRequests(videoUrl, audioUrl, clientName),
         )
         if (feedPreview) {
             // The view controller exists now that the load request is queued; make sure the

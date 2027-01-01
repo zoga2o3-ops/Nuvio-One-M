@@ -1,6 +1,7 @@
 package com.nuvio.app.music.next
 
 import com.nuvio.app.music.next.compat.HideFromSwift
+import com.nuvio.app.core.logging.InAppLogger
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -145,6 +146,7 @@ private fun Song.hasMusicVideo(): Boolean =
 @Composable
 @HideFromSwift
 fun MusicScreen() {
+    remember { InAppLogger.info("Music/Screen", "compose enter"); true }
     ProvideMusicMotion { MusicScreenContent() }
 }
 
@@ -374,12 +376,20 @@ private fun MusicScreenContent() {
     }
 
     LaunchedEffect(Unit) {
-        MusicLoadTimer.time("init MusicPlayer") { MusicPlayer.init(context) }
-        MusicLoadTimer.time("init MusicLibrary (screen)") { MusicLibrary.init(context) }
-        MusicLoadTimer.time("init MusicDownloads") { MusicDownloads.init(context) }
-        MusicGeminiController.init(context)
-        MusicHomeRows.init(context)
-        accountViewModel.refresh()
+        InAppLogger.info("Music/Screen", "init start")
+        runCatching { MusicLoadTimer.time("init MusicPlayer") { MusicPlayer.init(context) } }
+            .onFailure { InAppLogger.error("Music/Screen", "init MusicPlayer failed: ${it.message}") }
+        runCatching { MusicLoadTimer.time("init MusicLibrary (screen)") { MusicLibrary.init(context) } }
+            .onFailure { InAppLogger.error("Music/Screen", "init MusicLibrary failed: ${it.message}") }
+        runCatching { MusicLoadTimer.time("init MusicDownloads") { MusicDownloads.init(context) } }
+            .onFailure { InAppLogger.error("Music/Screen", "init MusicDownloads failed: ${it.message}") }
+        runCatching { MusicGeminiController.init(context) }
+            .onFailure { InAppLogger.error("Music/Screen", "init MusicGemini failed: ${it.message}") }
+        runCatching { MusicHomeRows.init(context) }
+            .onFailure { InAppLogger.error("Music/Screen", "init MusicHomeRows failed: ${it.message}") }
+        runCatching { accountViewModel.refresh() }
+            .onFailure { InAppLogger.error("Music/Screen", "account refresh failed: ${it.message}") }
+        InAppLogger.info("Music/Screen", "init done")
     }
 
     LaunchedEffect(profileState.activeProfile?.profileIndex) {

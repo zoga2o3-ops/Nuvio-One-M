@@ -1,6 +1,7 @@
 package com.nuvio.app.music.next
 
 import com.nuvio.app.music.next.compat.HideFromSwift
+import com.nuvio.app.core.logging.InAppLogger
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -34,6 +35,12 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.IO
+
+private inline fun safeMusicInit(name: String, block: () -> Unit) {
+    runCatching(block).onFailure {
+        InAppLogger.error("MusicInit", "$name failed: ${it.stackTraceToString().take(1200)}")
+    }
+}
 
 /** The top tabs of the Music section. Library and Settings join these in a later wave. */
 @HideFromSwift
@@ -178,15 +185,16 @@ class MusicViewModel(
     init {
         MusicLoadTimer.attach(context)
         // Each of these reads its saved data on the main thread; the timer says which one is slow.
-        MusicLoadTimer.time("init MusicLibrary") { MusicLibrary.init(context) }
-        MusicLoadTimer.time("init MusicListeningStore") { MusicListeningStore.init(context) }
-        MusicLoadTimer.time("init MusicTasteSignals") { MusicTasteSignals.init(context) }
-        MusicLoadTimer.time("init MusicGenres") { MusicGenres.init(context) }
-        MusicLoadTimer.time("init MusicAccountRepository") { MusicAccountRepository.init(context) }
-        MusicLoadTimer.time("init MusicAddonRegistry") { MusicAddonRegistry.init(context) }
-        MusicLoadTimer.time("init MusicRecentSearchesStore") { MusicRecentSearchesStore.init(context) }
-        MusicLoadTimer.time("init MusicNavidrome") { MusicNavidrome.init(context) }
-        MusicLoadTimer.time("init MusicWebDav") { MusicWebDav.init(context) }
+        // Failures are logged and contained so one broken saved store cannot crash the Music tab.
+        MusicLoadTimer.time("init MusicLibrary") { safeMusicInit("MusicLibrary") { MusicLibrary.init(context) } }
+        MusicLoadTimer.time("init MusicListeningStore") { safeMusicInit("MusicListeningStore") { MusicListeningStore.init(context) } }
+        MusicLoadTimer.time("init MusicTasteSignals") { safeMusicInit("MusicTasteSignals") { MusicTasteSignals.init(context) } }
+        MusicLoadTimer.time("init MusicGenres") { safeMusicInit("MusicGenres") { MusicGenres.init(context) } }
+        MusicLoadTimer.time("init MusicAccountRepository") { safeMusicInit("MusicAccountRepository") { MusicAccountRepository.init(context) } }
+        MusicLoadTimer.time("init MusicAddonRegistry") { safeMusicInit("MusicAddonRegistry") { MusicAddonRegistry.init(context) } }
+        MusicLoadTimer.time("init MusicRecentSearchesStore") { safeMusicInit("MusicRecentSearchesStore") { MusicRecentSearchesStore.init(context) } }
+        MusicLoadTimer.time("init MusicNavidrome") { safeMusicInit("MusicNavidrome") { MusicNavidrome.init(context) } }
+        MusicLoadTimer.time("init MusicWebDav") { safeMusicInit("MusicWebDav") { MusicWebDav.init(context) } }
         viewModelScope.launch {
             // Every way the active account can change (the switcher, the Account page, the
             // YouTube section, a finished sign-in) ends up here.

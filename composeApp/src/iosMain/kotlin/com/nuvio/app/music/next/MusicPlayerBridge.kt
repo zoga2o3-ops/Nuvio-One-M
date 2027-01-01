@@ -14,6 +14,8 @@ import platform.Foundation.NSOperationQueue
 import com.nuvio.app.music.engine.data.model.durationMillis
 import com.nuvio.app.music.engine.data.model.isSameTrackAs
 import java.io.File
+import com.nuvio.app.core.logging.InAppLogger
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -73,7 +75,10 @@ object MusicPlayer {
     }
 
     private val old get() = com.nuvio.app.music.MusicPlayer
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val handler = CoroutineExceptionHandler { _, failure ->
+        InAppLogger.error("Music/PlayerBridge", "coroutine failed: ${failure.stackTraceToString().take(1200)}")
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + handler)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     private val _mixing = MutableStateFlow(false)
@@ -201,8 +206,10 @@ object MusicPlayer {
             }
         }
         runCatching { installBluetoothRouteObserver() }
-        syncSettings()
-        old.init()
+        runCatching { syncSettings() }
+            .onFailure { InAppLogger.error("Music/PlayerBridge", "settings sync failed: ${it.message}") }
+        runCatching { old.init() }
+            .onFailure { InAppLogger.error("Music/PlayerBridge", "player init failed: ${it.stackTraceToString().take(1200)}") }
         runCatching {
             val slot = MusicAccountData.slot.value
             queueSlot = slot
