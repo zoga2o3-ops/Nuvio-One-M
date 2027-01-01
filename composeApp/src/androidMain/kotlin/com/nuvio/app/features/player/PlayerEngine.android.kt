@@ -998,6 +998,27 @@ private fun ExoPlayerSurface(
                     return
                 }
 
+                if (com.nuvio.app.livetv.player.LiveTvReconnect.isLive(sourceUrl)) {
+                    val channelKey = com.nuvio.app.livetv.player.LiveTvReconnect.armedChannel
+                    com.nuvio.app.livetv.player.LiveTvRefused.note(context, channelKey, error, "full screen")
+                    // Refused by the provider: its playlist may have a new link for the channel.
+                    if (com.nuvio.app.livetv.player.LiveTvRefused.worthNewLink(channelKey, error)) {
+                        coroutineScope.launch {
+                            val fresh = com.nuvio.app.livetv.player.LiveTvRefused.newLink(context, channelKey, sourceUrl)
+                            if (!com.nuvio.app.livetv.player.LiveTvReconnect.isLive(sourceUrl)) return@launch
+                            val open = com.nuvio.app.features.livetv.LiveTvHost.openChannel
+                            if (fresh != null && open != null) {
+                                com.nuvio.app.livetv.player.LiveTvReconnect.arm(fresh.url, fresh.key)
+                                open(com.nuvio.app.livetv.ui.liveTvRequest(fresh, null, System.currentTimeMillis()))
+                            } else retryLiveOrGiveUp(error)
+                        }
+                        return
+                    }
+                }
+                retryLiveOrGiveUp(error)
+            }
+
+            private fun retryLiveOrGiveUp(error: PlaybackException) {
                 // A Live TV channel that drops is tried again a few times before it's given up on.
                 if (com.nuvio.app.livetv.player.LiveTvReconnect.canRetry(sourceUrl)) {
                     val wait = com.nuvio.app.livetv.player.LiveTvReconnect.nextDelayMs()

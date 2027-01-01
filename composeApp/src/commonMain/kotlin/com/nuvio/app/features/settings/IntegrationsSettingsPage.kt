@@ -5,7 +5,7 @@ import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.foundation.lazy.LazyListScope
-import com.nuvio.app.features.discord.DiscordRpcPlatform
+import com.nuvio.app.features.discord.DiscordHost
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_settings_page_debrid
 import nuvio.composeapp.generated.resources.compose_settings_page_discord_rpc
@@ -69,7 +69,7 @@ internal fun LazyListScope.integrationsContent(
                     isTablet = isTablet,
                     onClick = onOmdbClick,
                 )
-                if (DiscordRpcPlatform.isSupported) {
+                if (DiscordHost.door != null) {
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
                         title = stringResource(Res.string.compose_settings_page_discord_rpc),

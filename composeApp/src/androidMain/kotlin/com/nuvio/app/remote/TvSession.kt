@@ -17,7 +17,8 @@ internal val tvClient = OkHttpClient.Builder()
     .readTimeout(2, TimeUnit.SECONDS)
     .pingInterval(10, TimeUnit.SECONDS).build()
 
-internal suspend fun hello(client: OkHttpClient, host: String): Hello? = withContext(Dispatchers.IO) {
+/** [refused] is told when something is on at that address, but nothing takes remotes there. [missed] is told why there was no answer. */
+internal suspend fun hello(client: OkHttpClient, host: String, missed: (RemoteLog.Miss) -> Unit = {}, refused: () -> Unit = {}): Hello? = withContext(Dispatchers.IO) {
     try {
         val request = Request.Builder().url("http://$host:$LINK_PORT$HELLO_PATH").build()
         client.newCall(request).execute().use {
@@ -25,7 +26,12 @@ internal suspend fun hello(client: OkHttpClient, host: String): Hello? = withCon
             if (!it.isSuccessful || source.request(4097)) null
             else Wire.readHello(source.readUtf8())?.takeIf { h -> h.v == LINK_VERSION }
         }
-    } catch (_: java.io.IOException) { null }
+    } catch (e: java.io.IOException) {
+        val why = RemoteLog.missOf(e)
+        missed(why)
+        if (why == RemoteLog.Miss.REFUSED) refused()
+        null
+    }
 }
 
 // Each attempt owns its own input and socket. Nothing queues across reconnects.

@@ -177,7 +177,7 @@ internal class RoadDraft(val model: CommunityModel, start: RoadMap, /** It is on
 
     fun toggleSeason(s: RoadItem.Stop, n: Int) {
         val all = seasonsOf(s) ?: return
-        val now = s.seasons.ifEmpty { all.map { it.number } }
+        val now = RoadEdit.chosen(s, all)
         val next = if (n in now) now - n else now + n
         if (next.isEmpty()) scope.launch { Hub.say(getString(Res.string.hub_keep_at_least_one_season)) } else put(RoadEdit.withSeasons(s, next, all))
     }

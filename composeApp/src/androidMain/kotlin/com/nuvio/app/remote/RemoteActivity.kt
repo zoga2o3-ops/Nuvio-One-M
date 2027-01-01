@@ -140,7 +140,7 @@ class RemoteActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        TvShare.showing.value = true
+        TvShare.screen(true)
         if (ready) resumeRemote()
     }
 
@@ -153,7 +153,7 @@ class RemoteActivity : ComponentActivity() {
         attempt?.cancel()
         search?.cancel()
         session = null
-        TvShare.showing.value = false
+        TvShare.screen(false)
         super.onStop()
     }
 
@@ -176,7 +176,7 @@ class RemoteActivity : ComponentActivity() {
         found.clear()
         event("clear")
         fun step(name: String) = event("scan", JSONObject().put("step", name))
-        val network = homeNetwork(this) ?: return step("wifi")
+        val network = homeNetwork(this) ?: return step("wifi").also { RemoteLog.note("can't search: no Wi-Fi") }
         step("on")
         search = lifecycleScope.launch {
             sweep(this@RemoteActivity, network) { address, tv ->
@@ -226,9 +226,9 @@ class RemoteActivity : ComponentActivity() {
             step("wait")
             var busy = false
             val end = try {
-                val network = homeNetwork(this@RemoteActivity) ?: throw java.io.IOException("No Wi-Fi")
+                val sockets = socketsTo(this@RemoteActivity, host) ?: throw java.io.IOException("No Wi-Fi")
                 val key = withContext(Dispatchers.IO) { AdbKey.load(File(noBackupFilesDir, "tv_adb.key")) }
-                TvAdb.use(host, key, network.socketFactory, asking = { step("allow") }) { adb ->
+                TvAdb.use(host, key, sockets, asking = { step("allow") }) { adb ->
                     step("work")
                     if (undo) HomeSetup.undo(adb::shell) else HomeSetup.run(adb::shell)
                 }
@@ -258,15 +258,23 @@ class RemoteActivity : ComponentActivity() {
         id = expected
         title = found[address]?.name ?: if (expected.isNotEmpty() && expected == storage.optString("last")) storage.optString("name", host) else host
         event("connecting", JSONObject().put("name", title))
+        val which = "connect (${if (storage.has("tv:$expected")) "saved TV" else if (expected.isNotEmpty()) "TV from the search" else "typed address"})"
+        RemoteLog.note("$which: started, ${RemoteLog.whereIs(this, address)}")
         attempt = lifecycleScope.launch {
             var terminal = false
             var connected = false
+            var off = false
             var shared: ((Msg) -> Boolean)? = null
             try {
-                val network = homeNetwork(this@RemoteActivity) ?: return@launch
-                val client = tvClient.newBuilder().socketFactory(network.socketFactory).build()
-                val tv = hello(client, address) ?: return@launch
-                if (expected.isNotEmpty() && expected != tv.id) return@launch
+                val sockets = socketsTo(this@RemoteActivity, address) ?: return@launch RemoteLog.note("$which: no network to reach it")
+                val client = tvClient.newBuilder().socketFactory(sockets).build()
+                val tv = hello(client, address, { RemoteLog.note("$which: " + when (it) {
+                    RemoteLog.Miss.REFUSED -> "something is there, but Nuvio One isn't taking remotes"
+                    RemoteLog.Miss.BLOCKED -> "blocked on this phone"
+                    RemoteLog.Miss.SILENT -> "no answer"
+                }) }) { off = true } ?: return@launch
+                if (expected.isNotEmpty() && expected != tv.id) return@launch RemoteLog.note("$which: another TV has that address now")
+                RemoteLog.note("$which: the TV answered")
                 id = tv.id
                 title = tv.name.ifBlank { address }
                 val slot = "tv:" + id
@@ -276,6 +284,7 @@ class RemoteActivity : ComponentActivity() {
                     storage.put(slot, it)
                     persist()
                 }, { wrong ->
+                    RemoteLog.note(if (wrong) "$which: wrong code" else "$which: waiting for the TV's code")
                     event("code", JSONObject().put("name", title).put("wrong", wrong))
                 }, ::told) { msg ->
                     if (msg is State && shared == null) shared = link::send.also { TvShare.line.value = it }
@@ -283,20 +292,16 @@ class RemoteActivity : ComponentActivity() {
                     when (msg) {
                         Denied -> {
                             terminal = true
+                            RemoteLog.note("$which: the TV said no")
                             val removed = storage.has(slot)
-                            storage.remove(slot)
-                            if (storage.optString("last") == id) storage.remove("last")
-                            persist()
+                            store.forget(id)
                             event(if (removed) "removed" else "denied")
                         }
-                        is PairNo -> { terminal = true; event("exhausted") }
+                        is PairNo -> { terminal = true; RemoteLog.note("$which: too many wrong codes"); event("exhausted") }
                         is State -> {
+                            if (!connected) RemoteLog.note("$which: connected")
                             connected = true
-                            if (storage.optString("last") != id || storage.optString("host") != address ||
-                                storage.optString("name") != msg.name) {
-                                storage.put("last", id).put("host", address).put("name", msg.name)
-                                persist()
-                            }
+                            store.used(id, address, msg.name)
                             event("state", JSONObject(Wire.write(msg)).put("low", msg.sound.low))
                         }
                         is Notice -> event("message", JSONObject(Wire.write(msg)))
@@ -326,7 +331,8 @@ class RemoteActivity : ComponentActivity() {
                         event("setup", JSONObject().put("step", "away"))
                     }
                     if (!terminal) {
-                        event("lost", JSONObject().put("name", title))
+                        RemoteLog.note(if (connected) "$which: connection lost" else "$which: didn't work")
+                        event("lost", JSONObject().put("name", title).put("off", off))
                         if ((connected || retry) && storage.optString("last") == id && id.isNotEmpty()) {
                             scan(recover = true)
                         }
@@ -396,5 +402,5 @@ class RemoteActivity : ComponentActivity() {
 internal fun validHost(host: String): Boolean {
     val parts = host.split('.')
     if (parts.size != 4 || parts.any { it.toIntOrNull()?.toString() != it || it.toInt() !in 0..255 }) return false
-    return java.net.InetAddress.getByAddress(parts.map { it.toInt().toByte() }.toByteArray()).isSiteLocalAddress
+    return inTailnet(host) || java.net.InetAddress.getByAddress(parts.map { it.toInt().toByte() }.toByteArray()).isSiteLocalAddress
 }

@@ -542,7 +542,6 @@ object MusicPlayer {
         MusicAutoEq.init(app)
         MusicBitPerfectUsb.init(app)
         MusicDownloads.init(app)
-        MusicDiscordPresence.start()
         MusicWebDav.init(app)
         MusicScrobbler.init(app)
         MusicMixItStore.init(app)

@@ -147,6 +147,7 @@ internal fun AddonsSettingsPageContent(
         )
 
         SectionHeader(stringResource(Res.string.addons_section_installed))
+        RoadMapsCard()
         if (uiState.addons.isEmpty()) {
             EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
         } else {
@@ -264,6 +265,43 @@ internal fun AddonsSettingsPageContent(
                 }
             },
         )
+    }
+}
+
+/** Franchise Road Maps come with the app: they can be switched off, not removed. */
+@Composable
+private fun RoadMapsCard() {
+    val source = com.nuvio.app.features.hub.HubHost.roadMapsOn ?: return
+    val set = com.nuvio.app.features.hub.HubHost.setRoadMapsOn ?: return
+    val on by remember { source() }.collectAsStateWithLifecycle(initialValue = null)
+    NuvioSurfaceCard {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(Res.string.hub_franchise_road_maps),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(Res.string.addons_road_maps_line),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = on == true,
+                onCheckedChange = set,
+                enabled = on != null,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
+        }
     }
 }
 

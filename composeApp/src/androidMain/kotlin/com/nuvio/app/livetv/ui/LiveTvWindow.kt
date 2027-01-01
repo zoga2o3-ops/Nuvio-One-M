@@ -31,15 +31,19 @@ import com.nuvio.app.features.player.FloatingVideoSource
 import com.nuvio.app.livetv.data.StalkerLinks
 import com.nuvio.app.livetv.model.LiveChannel
 import com.nuvio.app.livetv.player.LiveTvReconnect
+import com.nuvio.app.livetv.player.LiveTvRefused
 import com.nuvio.app.livetv.player.StalkerPlayback
 import com.nuvio.app.livetv.player.liveTvHttpFactory
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * A channel in a small player on a Live TV page. It belongs to the app rather than to the page, so it goes on in the
  * small window over the other pages. One at a time: that is one connection to the provider.
  */
 internal class LiveTvWindow : FloatingVideoSource() {
+    private val scope = MainScope()
     var key by mutableStateOf<String?>(null)
         private set
     var channel: LiveChannel? = null
@@ -84,7 +88,23 @@ internal class LiveTvWindow : FloatingVideoSource() {
             .build()
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) { buffering = state == Player.STATE_BUFFERING }
-            override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
+            override fun onPlayerError(error: PlaybackException) {
+                LiveTvRefused.note(context, request.channelKey, error, "small player")
+                if (!request.catchup && LiveTvRefused.worthNewLink(request.channelKey, error)) {
+                    buffering = true
+                    scope.launch {
+                        val fresh = LiveTvRefused.newLink(context.applicationContext, request.channelKey, request.url)
+                        // Closed, or on another channel, in the meantime.
+                        if (player !== exo) return@launch
+                        if (fresh != null && !suspended && !hidden) {
+                            start(context, key, request.copy(url = fresh.url, headers = fresh.headers), channel?.let { fresh })
+                        } else { failed = true; buffering = false }
+                    }
+                    return
+                }
+                failed = true
+                buffering = false
+            }
             override fun onVideoSizeChanged(videoSize: VideoSize) { pictureSize = videoSize.takeIf { it.width > 0 && it.height > 0 } }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) paused = false

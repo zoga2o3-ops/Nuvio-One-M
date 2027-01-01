@@ -55,9 +55,11 @@ data class FranchiseChoices(
     val hidden: Set<String> = emptySet(),
     /** Newly added franchises this profile has already opened. */
     val opened: Set<String> = emptySet(),
-    val routes: Map<String, String> = emptyMap()
+    val routes: Map<String, String> = emptyMap(),
+    /** The row on Home is switched off, in Add-ons. */
+    val off: Boolean = false
 ) {
-    fun encode(): String = JSONObject().put("hidden", JSONArray(hidden)).put("opened", JSONArray(opened))
+    fun encode(): String = JSONObject().apply { if (off) put("off", true) }.put("hidden", JSONArray(hidden)).put("opened", JSONArray(opened))
         .put("routes", JSONObject(routes)).toString()
 
     companion object {
@@ -65,7 +67,7 @@ data class FranchiseChoices(
             val o = JSONObject(json ?: return FranchiseChoices())
             fun set(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).mapTo(LinkedHashSet()) { a.getString(it) } }.orEmpty()
             fun map(k: String) = o.optJSONObject(k)?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty()
-            FranchiseChoices(set("hidden"), set("opened"), map("routes"))
+            FranchiseChoices(set("hidden"), set("opened"), map("routes"), o.optBoolean("off"))
         }.getOrDefault(FranchiseChoices())
     }
 }
@@ -151,6 +153,10 @@ class FranchiseRepository private constructor(context: Context) {
     }
 
     private val choices: Flow<FranchiseChoices> = saved(CHOICES).map(FranchiseChoices::decode).distinctUntilChanged()
+
+    /** Whether the row is on Home, for this profile. */
+    val onHome: Flow<Boolean> = choices.map { !it.off }.distinctUntilChanged()
+    fun setOnHome(on: Boolean) = choose { it.copy(off = !on) }
 
     private fun choose(change: (FranchiseChoices) -> FranchiseChoices) {
         scope.launch { write(CHOICES) { change(FranchiseChoices.decode(it)).encode() } }
@@ -750,14 +756,14 @@ class FranchiseRepository private constructor(context: Context) {
 
     private val seasonLists = ConcurrentHashMap<String, List<SeasonInfo>>()
 
-    /** The show's seasons that have episodes, without its specials. Null when they can't be looked up now. */
+    /** The show's seasons that have episodes; its specials are season 0, at the end. Null when they can't be looked up now. */
     suspend fun seasons(stop: RoadItem.Stop): List<SeasonInfo>? {
         val key = stop.tmdb?.toString() ?: stop.imdb ?: return null
         seasonLists[key]?.let { return it }
         val id = stop.tmdb ?: attempt { TmdbService.ensureTmdbId(stop.imdb!!, "series")?.toIntOrNull() } ?: return null
         return attempt { tmdb("tv/$id").seasons() }?.mapNotNull { (n, episodes, date) ->
-            if (n < 1 || episodes < 1) null else SeasonInfo(n, episodes, RoadEdit.yearOf(date), RoadEdit.dayOf(date))
-        }?.sortedBy { it.number }?.takeIf { it.isNotEmpty() }?.also { seasonLists[key] = it }
+            if (n < 0 || episodes < 1) null else SeasonInfo(n, episodes, RoadEdit.yearOf(date), RoadEdit.dayOf(date))
+        }?.sortedBy { if (it.number == 0) Int.MAX_VALUE else it.number }?.takeIf { it.isNotEmpty() }?.also { seasonLists[key] = it }
     }
 
     companion object {

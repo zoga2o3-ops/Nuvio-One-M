@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_batch_open">Select songs to download</string>
+    <string name="music_batch_title">Select songs</string>
+    <string name="music_batch_search">Search your songs</string>
+    <string name="music_batch_recent">Recent</string>
+    <string name="music_batch_all">Select all</string>
+    <string name="music_batch_none">Deselect all</string>
+    <string name="music_batch_download">Download</string>
+    <string name="music_batch_picked">%1$s picked</string>
+    <string name="music_batch_size">About %1$s</string>
+    <string name="music_batch_pick">Pick songs to download</string>
+    <string name="music_batch_pick_detail">Tap a song, or Select all</string>
+    <string name="music_batch_have">Already downloaded</string>
+    <string name="music_batch_all_have">All downloaded</string>
+    <string name="music_batch_on_its_way">Downloading</string>
+    <string name="music_batch_failed_before">Didn't download last time</string>
+    <string name="music_batch_group_picked">%1$d of %2$d songs picked</string>
+    <string name="music_batch_open_group">Choose songs in %1$s</string>
+    <string name="music_batch_group_loading">Getting the songs</string>
+    <string name="music_batch_group_error">Couldn't get the songs. Tap to try again.</string>
+    <string name="music_batch_empty">Nothing here yet</string>
+    <string name="music_batch_not_found">Nothing found</string>
+    <string name="music_batch_not_found_body">Check the spelling, or try fewer words.</string>
+    <string name="music_batch_leave_title">Leave without downloading?</string>
+    <string name="music_batch_leave_body">You picked %1$s.</string>
+    <string name="music_batch_leave">Leave</string>
+    <string name="music_batch_started">Downloading %1$s</string>
+    <string name="music_batch_retry_all">Retry all</string>
+    <string name="music_batch_deleted">%1$s deleted</string>
+    <string name="music_batch_undo">Undo</string>
+    <string name="music_batch_clear_title">Delete %1$s from this device?</string>
+    <string name="music_batch_clear_body">They stay in your library, and you can download them again.</string>
+</resources>

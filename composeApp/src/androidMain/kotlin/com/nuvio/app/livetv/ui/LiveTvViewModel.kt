@@ -398,6 +398,17 @@ class LiveTvViewModel(context: Context) : ViewModel() {
         viewModelScope.launch { repository.addPlaylist(name, url) }
     }
 
+    /** Keeps the M3U file at [uri] as a playlist, or as the newer file of [playlistId]. [onDone] says whether it had channels in it. */
+    fun addM3uFile(context: Context, name: String, uri: android.net.Uri, playlistId: String? = null, onDone: (Boolean) -> Unit) {
+        val app = context.applicationContext
+        viewModelScope.launch {
+            val fileId = repository.playlistFileId(name, playlistId)
+            val kept = com.nuvio.app.livetv.data.PlaylistFilePick.keep(app, uri, fileId)
+            if (kept) repository.addPlaylistFile(name, fileId, playlistId)
+            onDone(kept)
+        }
+    }
+
     fun addXtream(name: String, server: String, username: String, password: String) {
         viewModelScope.launch { repository.addXtream(name, server, username, password) }
     }

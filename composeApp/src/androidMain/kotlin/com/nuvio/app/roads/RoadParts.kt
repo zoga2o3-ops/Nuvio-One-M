@@ -174,12 +174,15 @@ internal fun Face(who: FranchiseCharacter, faces: Map<String, String>, color: Co
 internal fun partWords(n: FranchiseNode): String {
     if (!n.tv) return ""
     if (n.seasons.isEmpty()) return stringResource(Res.string.hub_all_seasons)
-    if (n.seasons == listOf(0)) return stringResource(Res.string.hub_special)
-    val s = when {
-        n.seasons.size == 1 -> stringResource(Res.string.hub_season, n.seasons[0])
-        n.seasons.last() - n.seasons.first() == n.seasons.size - 1 -> stringResource(Res.string.hub_seasons_to, n.seasons.first(), n.seasons.last())
-        else -> stringResource(Res.string.hub_seasons_178b, n.seasons.joinToString(", "))
-    }
+    if (n.seasons == listOf(0) && n.episodeFrom != null && n.episodeTo == n.episodeFrom) return stringResource(Res.string.hub_special)
+    val l = n.seasons.filter { it > 0 }
+    val specials = if (0 in n.seasons) stringResource(Res.string.hub_specials) else null
+    val s = listOfNotNull(when {
+        l.isEmpty() -> null
+        l.size == 1 -> stringResource(Res.string.hub_season, l[0])
+        l.last() - l.first() == l.size - 1 -> stringResource(Res.string.hub_seasons_to, l.first(), l.last())
+        else -> stringResource(Res.string.hub_seasons_178b, l.joinToString(", "))
+    }, specials).joinToString(" + ")
     val from = n.episodeFrom ?: return s
     return s + ", " + when (n.episodeTo) { null -> stringResource(Res.string.hub_from_episode, from); from -> stringResource(Res.string.hub_episode_0878, from); else -> stringResource(Res.string.hub_episodes_to, from, n.episodeTo) }
 }

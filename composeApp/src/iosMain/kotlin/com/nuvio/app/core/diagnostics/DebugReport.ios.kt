@@ -128,7 +128,7 @@ private object IosDebugReportBuilder {
 
     private fun recentLog(maxLines: Int = 800): String {
         val lines = runCatching {
-            InAppLogger.lines.value.takeLast(maxLines).joinToString("\n")
+            InAppLogger.lines.takeLast(maxLines).joinToString("\n")
         }.getOrDefault("")
         return lines.ifBlank { "No recent log lines were available." }
     }

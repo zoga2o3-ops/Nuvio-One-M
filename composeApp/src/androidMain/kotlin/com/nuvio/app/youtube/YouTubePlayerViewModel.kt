@@ -145,6 +145,7 @@ class YouTubePlayerViewModel (private val context: Context) : ViewModel() {
             }
             result.fold(
                 onSuccess = { (meta, signed) ->
+                    OneTubeAbout.note(id, meta.author)
                     notificationStateRefs = meta.notificationStates?.toList().orEmpty()
                     _state.update { it.copy(info = toInfo(id, meta), loading = false, signedIn = signed) }
                 },

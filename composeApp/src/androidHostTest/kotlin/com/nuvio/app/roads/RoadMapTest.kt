@@ -71,6 +71,25 @@ class RoadMapTest {
     }
 
     @Test
+    fun `specials are chosen on their own`() {
+        val all = seasons + SeasonInfo(0, 20, 2009)
+        // The whole show is still its seasons only.
+        assertEquals(listOf(1, 2, 3), RoadEdit.chosen(show, all))
+        assertEquals(emptyList<Int>(), RoadEdit.withSeasons(show, listOf(1, 2, 3), all).seasons)
+        val both = RoadEdit.withSeasons(show, listOf(1, 2, 3, 0), all)
+        assertEquals(listOf(0, 1, 2, 3) to 2010, both.seasons to both.year)
+        assertEquals("S1–3 + Specials", both.node().partLabel)
+        assertEquals(listOf(0) to 2009, RoadEdit.withSeasons(show, listOf(0), all).let { it.seasons to it.year })
+        val each = RoadEdit.perSeason(listOf(show), show, all)
+        assertEquals("Show:1 Show:2 Show:3 Show:0", each.text())
+        val split = RoadEdit.split(each, each[3] as RoadItem.Stop, all[3], 5)
+        assertEquals("Show:1 Show:2 Show:3 Show:0e1-5 Show:0e6-20", split.text())
+        assertEquals("Specials E1–5", (split[3] as RoadItem.Stop).node().partLabel)
+        // A show with one season can still be split when it has specials.
+        assertEquals(1, RoadEdit.oneSeason(show, listOf(seasons[0], all[3]))?.number)
+    }
+
+    @Test
     fun `chapters without titles are dropped when saving`() {
         val l = listOf(RoadItem.Chapter("Empty"), RoadItem.Chapter(" "), movie(1), RoadItem.Chapter("End"))
         assertEquals("#Chapter Movie1", RoadEdit.tidy(l, "Chapter").text())

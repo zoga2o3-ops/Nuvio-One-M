@@ -874,7 +874,7 @@ private fun MobileSettingsScreen(
                     apiKey = omdbApiKey,
                 )
                 SettingsPage.LiveTv -> item { com.nuvio.app.features.livetv.LiveTvHost.settingsContent?.invoke() }
-                SettingsPage.DiscordRpc -> discordRpcSettingsContent(
+                SettingsPage.DiscordRpc -> discordSettingsContent(
                     isTablet = false,
                 )
                 SettingsPage.Usenet -> usenetSettingsContent(
@@ -1342,7 +1342,7 @@ private fun TabletSettingsScreen(
                         apiKey = omdbApiKey,
                     )
                     SettingsPage.LiveTv -> item { com.nuvio.app.features.livetv.LiveTvHost.settingsContent?.invoke() }
-                    SettingsPage.DiscordRpc -> discordRpcSettingsContent(
+                    SettingsPage.DiscordRpc -> discordSettingsContent(
                         isTablet = true,
                     )
                     SettingsPage.Usenet -> usenetSettingsContent(

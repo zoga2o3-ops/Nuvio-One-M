@@ -101,7 +101,10 @@ private fun openRoad(id: String) { HubHost.open?.invoke(HubPages.ROAD, id) }
 @Composable
 internal fun RoadsHomeRow() {
     val context = LocalContext.current
-    val covers by remember { FranchiseRepository.get(context) }.covers.collectAsState()
+    val roads = remember { FranchiseRepository.get(context) }
+    val on by roads.onHome.collectAsState(false)
+    if (!on) return
+    val covers by roads.covers.collectAsState()
     val list = covers ?: return
     if (list.isEmpty()) return
     Column(Modifier.padding(bottom = 12.dp)) {

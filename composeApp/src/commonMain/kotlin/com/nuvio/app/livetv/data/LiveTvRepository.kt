@@ -54,6 +54,7 @@ import kotlin.time.Instant
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +71,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.io.IOException
@@ -265,6 +267,21 @@ class LiveTvRepository(
         return id
     }
 
+    /** The file id a picked M3U file is kept under: the one of [playlistId] or of a file playlist called [name], else a new one. */
+    suspend fun playlistFileId(name: String, playlistId: String? = null): String =
+        filePlaylist(name, playlistId)?.let { PlaylistUploads.idOf(it.url) } ?: musicRandomId()
+
+    private suspend fun filePlaylist(name: String, playlistId: String?): PlaylistSource? =
+        prefs.currentPlaylists().filter { PlaylistUploads.isUpload(it.url) }
+            .firstOrNull { if (playlistId != null) it.id == playlistId else it.name.equals(name.trim(), ignoreCase = true) }
+
+    /** A picked M3U file, already kept under [fileId], as a playlist. A file added again under the same name takes the place of the one before. */
+    suspend fun addPlaylistFile(name: String, fileId: String, playlistId: String? = null) {
+        val old = filePlaylist(name, playlistId)
+        if (old == null) addPlaylist(name, PlaylistUploads.SCHEME + fileId)
+        else scope.launch { refreshInternal(forcePlaylists = false, forceEpg = false, forceIds = setOf(old.id)) }
+    }
+
     suspend fun addXtream(
         name: String,
         server: String,
@@ -350,6 +367,7 @@ class LiveTvRepository(
     }
 
     suspend fun removePlaylist(id: String) {
+        val removed = prefs.currentPlaylists().firstOrNull { it.id == id }
         prefs.updatePlaylists { list -> list.filterNot { it.id == id } }
         prefs.forgetPlaylist(id)
         runCatching {
@@ -357,6 +375,7 @@ class LiveTvRepository(
             if (n > 0) LIVE_REPORT.add("Playlist deleted: took out $n saved settings for its channels and groups")
         }.onFailure { InAppLogger.warn(TAG, "Clean-up of deleted playlist failed: ${it.message}") }
         LiveTvFiles.delete(playlistFile(id))
+        removed?.url?.takeIf(PlaylistUploads::isUpload)?.let { LiveTvFiles.delete(PlaylistUploads.waiting(PlaylistUploads.idOf(it))) }
         LiveTvFiles.delete(groupOrderFile(id))
         embeddedEpgUrls.remove(id)
         dropPlaylistNow(id)
@@ -1282,6 +1301,79 @@ class LiveTvRepository(
         mutex.withLock { rebuildLocked() }
     }
 
+    /** When each playlist was last downloaded again because one of its channels was refused. */
+    private val relinkedAt = HashMap<String, Long>()
+
+    /** A line in the Live TV report about a channel that didn't play. Never its address. */
+    suspend fun noteNotPlayed(channelKey: String?, what: String) {
+        val channel = _channels.value.firstOrNull { it.key == channelKey }
+        val pl = channel?.let { c -> prefs.currentPlaylists().firstOrNull { it.id == c.sourceId } }
+        val kind = when {
+            pl == null -> "other"
+            pl.isAddon -> "add-on"
+            pl.isStalker -> "portal"
+            pl.isSeries -> "24/7"
+            pl.isXtream -> "login"
+            else -> "playlist link"
+        }
+        val age = pl?.let { playlistFile(it.id) }?.takeIf { LiveTvFiles.exists(it) }
+            ?.let { ", channel list ${(nowMs() - LiveTvFiles.lastModified(it)) / HOUR} h old" }.orEmpty()
+        LIVE_REPORT.add("Channel \"${channel?.name ?: "unknown"}\" $what (source: $kind$age)")
+    }
+
+    /**
+     * [refusedUrl] was turned away by the provider: the channel's playlist is downloaded again (once in ten minutes)
+     * and the channel comes back with its new link. Null when its link is still the same. Lists made from a login
+     * aren't asked for again: their links are written from the login, so they would come out the same.
+     */
+    suspend fun newLinkFor(channelKey: String, refusedUrl: String): LiveChannel? {
+        fun renewed() = _channels.value.firstOrNull { it.key == channelKey }?.takeIf { it.url != refusedUrl }
+        // Only the channel's own live link: a replay has another address.
+        val channel = _channels.value.firstOrNull { it.key == channelKey && it.url == refusedUrl } ?: return null
+        val pl = prefs.currentPlaylists().firstOrNull { it.id == channel.sourceId } ?: return null
+        if (pl.isXtream || pl.isStalker || pl.isAddon || pl.isSeries || !pl.url.startsWith("http", ignoreCase = true)) return null
+        val answer = CompletableDeferred<LiveChannel?>()
+        // In the app's own scope: leaving the channel doesn't stop a download halfway.
+        scope.launch {
+            try {
+                manualQueued.value = true
+                mutex.withLock {
+                    manualQueued.value = false
+                    // Another channel that was refused may have brought the new links already.
+                    renewed()?.let { answer.complete(it); return@withLock }
+                    val now = nowMs()
+                    if (now - (relinkedAt[pl.id] ?: 0L) < 10 * 60_000L) return@withLock
+                    relinkedAt[pl.id] = now
+                    LIVE_REPORT.add("Playlist \"${pl.name}\": a channel was refused; downloading the list again for new links")
+                    val file = playlistFile(pl.id)
+                    try {
+                        // The whole list, not "only if changed".
+                        LiveTvFiles.delete("$file.meta")
+                        if (downloadM3u(pl, file)) {
+                            val before = _channels.value.mapTo(HashSet()) { it.key }
+                            buildChannels()
+                            saveChannels()
+                            val fresh = renewed()
+                            LIVE_REPORT.add("Playlist \"${pl.name}\": " + if (fresh != null) "the channel has a new link" else "the channel's link is the same")
+                            answer.complete(fresh)
+                            // Channels that are new in the list get their guide.
+                            if (_channels.value.any { it.key !in before }) buildPrograms(prefs.currentSettings(), collectEpgTargets())
+                        } else LIVE_REPORT.add("Playlist \"${pl.name}\": no new links")
+                    } finally {
+                        _status.value = LiveTvStatus(loading = false, loadedOnce = true)
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LIVE_REPORT.add("Playlist \"${pl.name}\": couldn't be downloaded again (${e::class.simpleName})")
+            } finally {
+                answer.complete(null)
+            }
+        }
+        return withTimeoutOrNull(60_000L) { answer.await() }
+    }
+
     private suspend fun refreshInternal(
         forcePlaylists: Boolean,
         forceEpg: Boolean,
@@ -1375,6 +1467,8 @@ class LiveTvRepository(
             outOfTheWay()
             val file = playlistFile(pl.id)
             val stale = UpdateInterval.due(settings.playlistRefreshHours, if (LiveTvFiles.exists(file)) LiveTvFiles.lastModified(file) else null, now)
+            // A playlist file picked on another device can't be fetched here: said once, not at every check.
+            if (!forcePlaylists && pl.id !in forceIds && PlaylistUploads.isUpload(pl.url) && !LiveTvFiles.exists(file) && pl.lastError != null) continue
             // 24/7 series playlists are generated on this device: they are only re-read when
             // forced by id (create/remove) or first created, never on the automatic cycle.
             if ((forcePlaylists || stale || pl.id in forceIds) &&
@@ -3326,6 +3420,20 @@ class LiveTvRepository(
      * playlist; its channels and embedded guide then use the same agent.
      */
     private suspend fun downloadM3u(pl: PlaylistSource, target: String): Boolean {
+        // A picked file has no address to ask: the newest file picked is the playlist.
+        if (PlaylistUploads.isUpload(pl.url)) {
+            val waiting = PlaylistUploads.waiting(PlaylistUploads.idOf(pl.url))
+            if (LiveTvFiles.exists(waiting)) {
+                if (!LiveTvFiles.replace(waiting, target)) error("Couldn't save the playlist file")
+                LiveTvFiles.setLastModified(target, nowMs())
+                markChanged(target)
+                LIVE_REPORT.add("Playlist \"${pl.name}\": the picked file (${sizeLabel(LiveTvFiles.length(target))} zipped) is in")
+                return true
+            }
+            if (!LiveTvFiles.exists(target)) error(getString(Res.string.ltv_file_elsewhere))
+            LiveTvFiles.setLastModified(target, nowMs())
+            return false
+        }
         val url = pl.resolvedUrl()
         val progressLabel = "Downloading playlist \"${pl.name}\""
         if (pl.userAgent.isNotBlank()) {
@@ -3442,120 +3550,55 @@ class LiveTvRepository(
             )
         }
 
-        // iOS streams the download straight to its file (plain bytes): no multi-copy memory
-        // build-up for large playlists/guides (the old in-memory buffer grew by doubling).
-        if (LiveTvPlatform.streamsDownloadsToDisk) {
-            downloadLabel?.let { LIVE_REPORT.add("$it download: streaming body to disk") }
-            val tempName = "$target.download"
-            LiveTvFiles.delete(tempName)
-            val prefix = ByteArray(16 * 1024)
-            var prefixLen = 0
-            try {
-                while (true) {
-                    val n = channel.readAvailable(buf, 0, buf.size)
-                    if (n == -1) break
-                    if (n == 0) {
-                        if (!channel.awaitContent()) break
-                        continue
-                    }
-                    if (prefixLen < prefix.size) {
-                        val copy = minOf(n, prefix.size - prefixLen)
-                        buf.copyInto(prefix, prefixLen, 0, copy)
-                        prefixLen += copy
-                    }
-                    if (!LiveTvFiles.appendBytes(tempName, buf, 0, n)) error("Couldn't save the download")
-                    read += n
-                    showProgress()
+        // Written to its file as it comes in. Guides of 80 MB and more used to be held in memory
+        // whole, and then copied and zipped there, which filled up the app's memory.
+        // Saved zipped: guide files (XMLTV) and big playlists shrink to about a tenth. Ones that
+        // already arrive zipped (.xml.gz) are kept as they are.
+        val tempName = "$target.download"
+        val temp = LiveTvFiles.path(tempName) ?: error("Couldn't save the download")
+        val file = openDownloadFile(temp)
+        try {
+            while (true) {
+                val n = channel.readAvailable(buf, 0, buf.size)
+                if (n == -1) break
+                if (n == 0) {
+                    if (!channel.awaitContent()) break
+                    continue
                 }
-                downloadLabel?.let {
-                    LIVE_REPORT.add("$it download: body read ${sizeLabel(read)} in ${nowMs() - downloadStartedAt} ms (memory ${memoryLabel()})")
-                }
-                if (read <= 0L) noAnswer(checkPlaylist)
-                val head = prefix.copyOf(prefixLen)
-                if (checkPlaylist) {
-                    if (isGzipBytes(head)) {
-                        // Decode before checking; if decompression itself fails let the normal
-                        // read path report that instead of mistaking gzip data for media.
-                        val all = LiveTvFiles.readBytes(tempName) ?: error("Couldn't read the download")
-                        LiveTvPlatform.gunzipBytes(all)?.let { decoded ->
-                            notAPlaylistReason(decoded)?.let { throw NotAPlaylistException(it) }
-                        }
-                    } else {
-                        notAPlaylistReason(head)?.let { throw NotAPlaylistException(it) }
-                    }
-                }
+                file.write(buf, n)
+                read += n
+                showProgress()
+            }
+            file.close()
+            downloadLabel?.let {
+                LIVE_REPORT.add("$it download: body read ${sizeLabel(read)} in ${nowMs() - downloadStartedAt} ms (memory ${memoryLabel()})")
+            }
+            // An empty answer would replace the good copy.
+            if (read <= 0L) noAnswer(checkPlaylist)
+            // When it can't be unzipped, the normal read path reports that instead.
+            if (checkPlaylist) unzippedPrefix(temp, 16 * 1024)?.let(::notAPlaylistReason)?.let { throw NotAPlaylistException(it) }
+            val serverDate = response.headers["Last-Modified"]?.let { " (server's date: $it)" }.orEmpty()
+            fun rememberVersion() {
                 runCatching {
                     LiveTvFiles.write(meta, response.headers["ETag"].orEmpty() + "\n" + response.headers["Last-Modified"].orEmpty())
                 }
-                val same = LiveTvFiles.exists(target) &&
-                    LiveTvFiles.length(target) == read &&
-                    sameDecoded(target, tempName)
-                val serverDate = response.headers["Last-Modified"]?.let { " (server's date: $it)" }.orEmpty()
-                if (same) {
-                    LiveTvFiles.setLastModified(target, nowMs())
-                    reportAs?.let { LIVE_REPORT.add("Guide \"$it\": downloaded ${sizeLabel(read)}, same as the copy we had$serverDate") }
-                    return@withContext false
-                }
-                reportAs?.let { LIVE_REPORT.add("Guide \"$it\": downloaded, new copy ${sizeLabel(read)}$serverDate") }
-                if (!LiveTvFiles.replace(tempName, target)) error("Couldn't save the download")
-                markChanged(target)
-                return@withContext true
-            } finally {
-                LiveTvFiles.delete(tempName)
             }
-        }
-        downloadLabel?.let { LIVE_REPORT.add("$it download: buffering body in memory") }
-        val raw = LiveTvDataWriter(64 * 1024)
-        while (true) {
-            val n = channel.readAvailable(buf, 0, buf.size)
-            if (n == -1) break
-            if (n == 0) {
-                if (!channel.awaitContent()) break
-                continue
+            if (LiveTvFiles.exists(target) && sameDecoded(target, tempName)) {
+                rememberVersion()
+                LiveTvFiles.setLastModified(target, nowMs())
+                reportAs?.let { LIVE_REPORT.add("Guide \"$it\": downloaded ${sizeLabel(read)}, same as the copy we had$serverDate") }
+                return@withContext false
             }
-            raw.write(buf, 0, n)
-            read += n
-            showProgress()
+            if (!LiveTvFiles.replace(tempName, target)) error("Couldn't save the download")
+            // Only once it's saved: the server is asked for changes since this version from now on.
+            rememberVersion()
+            markChanged(target)
+            reportAs?.let { LIVE_REPORT.add("Guide \"$it\": downloaded ${sizeLabel(read)}, new copy saved as ${sizeLabel(LiveTvFiles.length(target))}$serverDate") }
+            true
+        } finally {
+            runCatching { file.close() }
+            LiveTvFiles.delete(tempName)
         }
-        downloadLabel?.let {
-            LIVE_REPORT.add("$it download: body read ${sizeLabel(read)} in ${nowMs() - downloadStartedAt} ms (memory ${memoryLabel()})")
-        }
-        // Zipping nothing still makes a file, which would replace the good copy.
-        if (read <= 0L) noAnswer(checkPlaylist)
-        val bodyBytes = raw.toByteArray()
-        if (checkPlaylist) {
-            if (isGzipBytes(bodyBytes)) {
-                // Decode before checking; if decompression itself fails let the normal read path
-                // report that instead of mistaking the compressed body for media.
-                LiveTvPlatform.gunzipBytes(bodyBytes)?.let { decoded ->
-                    notAPlaylistReason(decoded)?.let { throw NotAPlaylistException(it) }
-                }
-            } else {
-                notAPlaylistReason(bodyBytes)?.let { throw NotAPlaylistException(it) }
-            }
-        }
-        // Saved zipped: guide files (XMLTV) and big playlists shrink to about a tenth,
-        // and plain guides of several hundred MB made the app take up close to 1 GB.
-        // Ones that already arrive zipped (.xml.gz) are kept as they are.
-        val stored = if (isGzipBytes(bodyBytes)) bodyBytes else (LiveTvPlatform.gzipBytes(bodyBytes, bestSpeed = true) ?: error("Couldn't compress the download"))
-        if (stored.isEmpty()) error("Empty response")
-        runCatching {
-            LiveTvFiles.write(meta, response.headers["ETag"].orEmpty() + "\n" + response.headers["Last-Modified"].orEmpty())
-        }
-        val same = LiveTvFiles.exists(target) && (
-            if (isGzipFile(target) == isGzipBytes(stored)) LiveTvFiles.length(target) == stored.size.toLong() && sameContent(target, stored)
-            else sameDecoded(target, stored)
-        )
-        val serverDate = response.headers["Last-Modified"]?.let { " (server's date: $it)" }.orEmpty()
-        if (same) {
-            LiveTvFiles.setLastModified(target, nowMs())
-            reportAs?.let { LIVE_REPORT.add("Guide \"$it\": downloaded ${sizeLabel(LiveTvFiles.length(target))} zipped, same as the copy we had$serverDate") }
-            return@withContext false
-        }
-        reportAs?.let { LIVE_REPORT.add("Guide \"$it\": downloaded, new copy ${sizeLabel(stored.size.toLong())} zipped$serverDate") }
-        if (!LiveTvFiles.writeBytes(target, stored)) error("Couldn't save the download")
-        markChanged(target)
-        true
     }
 
     /**
@@ -3591,8 +3634,7 @@ class LiveTvRepository(
      * was reported as "new content" at every start, redoing every guide and the Sports search.
      */
     private fun sameDecoded(a: String, b: String): Boolean {
-        val other = LiveTvFiles.readBytes(b) ?: return false
-        return sameDecoded(a, other)
+        return sameUnzipped(LiveTvFiles.path(a) ?: return false, LiveTvFiles.path(b) ?: return false)
     }
 
     private fun sameDecoded(a: String, b: ByteArray): Boolean {
@@ -3600,13 +3642,6 @@ class LiveTvRepository(
             val left = maybeGunzip(LiveTvFiles.readBytes(a) ?: return false)
             val right = maybeGunzip(b)
             platformMd5Hex(left) == platformMd5Hex(right)
-        }.getOrDefault(false)
-    }
-
-    private fun sameContent(a: String, b: ByteArray): Boolean {
-        return runCatching {
-            val left = LiveTvFiles.readBytes(a) ?: return false
-            platformMd5Hex(left) == platformMd5Hex(b)
         }.getOrDefault(false)
     }
 

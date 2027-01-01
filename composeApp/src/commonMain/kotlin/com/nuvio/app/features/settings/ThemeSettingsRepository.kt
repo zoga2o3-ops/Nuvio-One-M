@@ -106,6 +106,10 @@ object ThemeSettingsRepository {
     /** Whether Curio is pinned to the phone bar. It shares the pin slots with the tabs. */
     val navPinnedCurio: StateFlow<Boolean> = _navPinnedCurio.asStateFlow()
 
+    private val _navPinnedRemote = MutableStateFlow(false)
+    /** Whether the TV remote is pinned to the phone bar. It shares the pin slots too. */
+    val navPinnedRemote: StateFlow<Boolean> = _navPinnedRemote.asStateFlow()
+
     private val _navNewPins = MutableStateFlow(DEFAULT_NAV_NEW_PINS)
     /** Section ids on the Floating button and Auto-hide bars, in order. Classic keeps its own pins. */
     val navNewPins: StateFlow<List<String>> = _navNewPins.asStateFlow()
@@ -167,6 +171,7 @@ object ThemeSettingsRepository {
         _navMoreHidden.value = false
         _navPinnedTabs.value = DEFAULT_NAV_PINNED_TABS
         _navPinnedCurio.value = false
+        _navPinnedRemote.value = false
         _navNewPins.value = DEFAULT_NAV_NEW_PINS
         applyLiquidGlassEffectsEnabled(true)
     }
@@ -212,6 +217,7 @@ object ThemeSettingsRepository {
         parseNavPins(ThemeSettingsStorage.loadNavPinnedTabs()).let { pins ->
             _navPinnedTabs.value = pins.tabs
             _navPinnedCurio.value = pins.curio
+            _navPinnedRemote.value = pins.remote
         }
         _navNewPins.value = parseNavNewPins(ThemeSettingsStorage.loadNavNewPins())
         navBarDefaultIconColorDraftDirty = false
@@ -326,8 +332,8 @@ object ThemeSettingsRepository {
         ThemeSettingsStorage.saveNavMoreHidden(hidden)
     }
 
-    /** The current pins, tabs and Curio together. */
-    internal fun navPins(): NavPins = NavPins(_navPinnedTabs.value, _navPinnedCurio.value)
+    /** The current pins, tabs, Curio and the TV remote together. */
+    internal fun navPins(): NavPins = NavPins(_navPinnedTabs.value, _navPinnedCurio.value, _navPinnedRemote.value)
 
     internal fun setNavPins(pins: NavPins) {
         ensureLoaded()
@@ -335,6 +341,7 @@ object ThemeSettingsRepository {
         if (navPins() == normalized) return
         _navPinnedTabs.value = normalized.tabs
         _navPinnedCurio.value = normalized.curio
+        _navPinnedRemote.value = normalized.remote
         ThemeSettingsStorage.saveNavPinnedTabs(encodeNavPins(normalized))
     }
 
@@ -352,7 +359,7 @@ object ThemeSettingsRepository {
     }
 
     fun setNavPinnedTabs(tabs: List<AppScreenTab>) {
-        setNavPins(NavPins(tabs, _navPinnedCurio.value))
+        setNavPins(navPins().copy(tabs = tabs))
     }
 
     fun setYouTubeTabEnabled(enabled: Boolean) {

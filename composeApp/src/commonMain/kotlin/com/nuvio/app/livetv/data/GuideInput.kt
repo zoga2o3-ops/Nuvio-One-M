@@ -7,6 +7,22 @@ internal interface GuideReader : AutoCloseable {
 // A platform without a streaming reader uses the existing text loader.
 internal expect fun openGuideReader(path: String, progress: ((Long) -> Unit)?): GuideReader?
 
+/** A download written to its file as it comes in, so a big guide is never in memory whole. */
+internal interface DownloadFile : AutoCloseable {
+    fun write(bytes: ByteArray, count: Int)
+    /** Throws when the last of it couldn't be saved. Closing again does nothing. */
+    override fun close()
+}
+
+/** Starts [path] over. Android zips what doesn't already arrive zipped. */
+internal expect fun openDownloadFile(path: String): DownloadFile
+
+/** Whether two files hold the same once unzipped. False when either can't be read. */
+internal expect fun sameUnzipped(a: String, b: String): Boolean
+
+/** The first [most] bytes of a file once unzipped, null when it can't be read. */
+internal expect fun unzippedPrefix(path: String, most: Int): ByteArray?
+
 /** The text's lines, read as they're asked for, so a big playlist is never in memory whole. Can be gone through once. */
 internal fun GuideReader.lines(): Sequence<String> = sequence {
     val chars = CharArray(32 * 1024)

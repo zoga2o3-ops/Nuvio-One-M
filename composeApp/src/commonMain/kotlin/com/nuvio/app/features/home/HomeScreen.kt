@@ -1603,7 +1603,10 @@ private suspend fun resolveHomeNextUpCandidate(
         entries = watchProgressEntries,
         contentId = contentId,
     )
-    val resolvedWatchedItems = watchedItems
+    // Only this show's own history: going through all of it for every show is slow with thousands of episodes.
+    val resolvedWatchedItems = watchedItems.filter { item -> item.id == contentId || item.id == meta.id }
+    val resolvedFinishedVideos = resolvedProgressEntries.filter { entry -> entry.isEffectivelyCompleted }
+        .mapTo(HashSet()) { entry -> entry.videoId }
     val resolvedWatchedKeys = resolvedWatchedItems.mapTo(linkedSetOf()) { item ->
         watchedItemKey(item.type, item.id, item.season, item.episode)
     }
@@ -1615,12 +1618,7 @@ private suspend fun resolveHomeNextUpCandidate(
             isEpisodeWatched = { episode ->
                 watchedItemKey(meta.type, meta.id, episode.season, episode.episode) in resolvedWatchedKeys
             },
-            isEpisodeCompleted = { episode ->
-                val playbackId = meta.episodePlaybackId(episode)
-                resolvedProgressEntries.any { entry ->
-                    entry.videoId == playbackId && entry.isEffectivelyCompleted
-                }
-            },
+            isEpisodeCompleted = { episode -> meta.episodePlaybackId(episode) in resolvedFinishedVideos },
         )
     }
 

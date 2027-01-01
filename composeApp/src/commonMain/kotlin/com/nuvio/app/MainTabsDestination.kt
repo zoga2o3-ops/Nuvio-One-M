@@ -8,9 +8,12 @@ import com.nuvio.app.core.ui.NativeTabBridge
 import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.features.settings.togglePinnedTab
+import com.nuvio.app.features.settings.remoteLauncher
 import com.nuvio.app.features.settings.togglePinnedCurio
+import com.nuvio.app.features.settings.togglePinnedRemote
 import com.nuvio.app.features.settings.togglePinnedNavTab
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
@@ -78,7 +81,9 @@ import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import com.nuvio.app.core.ui.glass.LiquidGlassEffectDefaults
 import com.nuvio.app.core.ui.glass.LiquidGlassEffectSettings
 import com.nuvio.app.core.ui.glass.LiquidGlassStyle
+import nuvio.composeapp.generated.resources.nav_remote
 import nuvio.composeapp.generated.resources.settings_curio_title
+import nuvio.composeapp.generated.resources.tv_remote_title
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_nav_home
 import nuvio.composeapp.generated.resources.compose_nav_library
@@ -393,6 +398,9 @@ internal fun mainFloatingNavigationItems(
     val enabledTabs = rememberNavEnabledTabs(showLiveTv)
     val pinned by ThemeSettingsRepository.navPinnedTabs.collectAsStateWithLifecycle()
     val pinnedCurio by ThemeSettingsRepository.navPinnedCurio.collectAsStateWithLifecycle()
+    val pinnedRemote by ThemeSettingsRepository.navPinnedRemote.collectAsStateWithLifecycle()
+    // Opens on top as its own screen, so it is never the selected one.
+    val openRemote = remoteLauncher?.invoke()
     val hideNavMore by ThemeSettingsRepository.navMoreHidden.collectAsStateWithLifecycle()
     val barTabs = pinned.filter { it in enabledTabs }
     val overflowTabs = enabledTabs.filter { it != AppScreenTab.Home && it !in barTabs }
@@ -459,7 +467,15 @@ internal fun mainFloatingNavigationItems(
             label = stringResource(Res.string.settings_curio_title),
         ),
     )
-    if ((overflowTabs.isNotEmpty() || onCurioClick != null) && !hideNavMore) add(
+    if (pinnedRemote && openRemote != null) add(
+        FloatingNavigationItem(
+            selected = false,
+            onClick = openRemote,
+            icon = Icons.Rounded.SettingsRemote,
+            label = stringResource(Res.string.nav_remote),
+        ),
+    )
+    if ((overflowTabs.isNotEmpty() || onCurioClick != null || openRemote != null) && !hideNavMore) add(
         FloatingNavigationItem(
             selected = highlightedTab in overflowTabs || (curioOpen && !pinnedCurio),
             onClick = onMoreClick,
@@ -501,6 +517,7 @@ internal fun rememberNewStyleSections(showLiveTv: Boolean, hasCurio: Boolean): L
         if (com.nuvio.app.features.music.MusicHost.available && sections.music) add("music")
         if (showLiveTv && sections.liveTv) add("livetv")
         if (hasCurio) add("curio")
+        if (remoteLauncher != null) add("remote")
     }
 }
 
@@ -511,6 +528,7 @@ private fun newStyleSectionLabel(id: String): String = when (id) {
     "music" -> "Music"
     "livetv" -> "Live TV"
     "curio" -> stringResource(Res.string.settings_curio_title)
+    "remote" -> stringResource(Res.string.nav_remote)
     else -> id
 }
 
@@ -594,6 +612,18 @@ private fun mainNewStyleNavigationItems(
                     id = id,
                 ),
             )
+            // So does the TV remote, on top of everything.
+            "remote" -> remoteLauncher?.invoke()?.let { open ->
+                add(
+                    FloatingNavigationItem(
+                        selected = false,
+                        onClick = open,
+                        icon = Icons.Rounded.SettingsRemote,
+                        label = label,
+                        id = id,
+                    ),
+                )
+            }
         }
     }
     add(
@@ -770,6 +800,27 @@ private fun NavMoreSheet(
                     },
                 )
             }
+            remoteLauncher?.invoke()?.let { openRemote ->
+                val pinnedRemote by ThemeSettingsRepository.navPinnedRemote.collectAsStateWithLifecycle()
+                NuvioBottomSheetActionRow(
+                    title = stringResource(Res.string.tv_remote_title),
+                    onClick = {
+                        openRemote()
+                        onDismiss()
+                    },
+                    selected = pinnedRemote,
+                    trailingContent = {
+                        Text(
+                            text = stringResource(if (pinnedRemote) Res.string.nav_more_unpin else Res.string.nav_more_pin),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.nuvio.colors.accent,
+                            modifier = Modifier.clickable {
+                                ThemeSettingsRepository.setNavPins(togglePinnedRemote(ThemeSettingsRepository.navPins()))
+                            }.padding(start = 12.dp),
+                        )
+                    },
+                )
+            }
             Text(
                 text = stringResource(Res.string.nav_more_hint),
                 style = MaterialTheme.typography.bodySmall,
@@ -794,6 +845,9 @@ internal fun MainClassicNavigationBar(
     val enabledTabs = rememberNavEnabledTabs(showLiveTv)
     val pinned by ThemeSettingsRepository.navPinnedTabs.collectAsStateWithLifecycle()
     val pinnedCurio by ThemeSettingsRepository.navPinnedCurio.collectAsStateWithLifecycle()
+    val pinnedRemote by ThemeSettingsRepository.navPinnedRemote.collectAsStateWithLifecycle()
+    // Opens on top as its own screen, so it is never the selected one.
+    val openRemote = remoteLauncher?.invoke()
     val hideNavMore by ThemeSettingsRepository.navMoreHidden.collectAsStateWithLifecycle()
     val barTabs = pinned.filter { it in enabledTabs }
     val overflowTabs = enabledTabs.filter { it != AppScreenTab.Home && it !in barTabs }
@@ -847,7 +901,13 @@ internal fun MainClassicNavigationBar(
             icon = Icons.Rounded.AutoAwesome,
             contentDescription = stringResource(Res.string.settings_curio_title),
         )
-        if ((overflowTabs.isNotEmpty() || onCurioClick != null) && !hideNavMore) NavItem(
+        if (pinnedRemote && openRemote != null) NavItem(
+            selected = false,
+            onClick = openRemote,
+            icon = Icons.Rounded.SettingsRemote,
+            contentDescription = stringResource(Res.string.nav_remote),
+        )
+        if ((overflowTabs.isNotEmpty() || onCurioClick != null || openRemote != null) && !hideNavMore) NavItem(
             selected = highlightedTab in overflowTabs || (curioOpen && !pinnedCurio),
             onClick = { moreOpen = true },
             icon = Icons.Filled.MoreHoriz,

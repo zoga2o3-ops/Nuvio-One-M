@@ -292,22 +292,29 @@ internal object RoadEdit {
         return items.toMutableList().apply { add(to, removeAt(from)) }
     }
 
-    /** [chosen] of [all] seasons at this stop; all of them is the whole show. */
+    private fun regular(all: List<SeasonInfo>): List<Int> = all.map { it.number }.filter { it > 0 }.sorted()
+
+    /** The seasons this stop has now. A whole show doesn't have its specials, they are chosen on their own. */
+    fun chosen(stop: RoadItem.Stop, all: List<SeasonInfo>): List<Int> = stop.seasons.ifEmpty { regular(all) }
+
+    /** [chosen] of [all] seasons at this stop; all of them but the specials is the whole show. */
     fun withSeasons(stop: RoadItem.Stop, chosen: Collection<Int>, all: List<SeasonInfo>): RoadItem.Stop {
         val list = chosen.distinct().sorted()
-        val whole = list.containsAll(all.map { it.number })
-        val first = all.firstOrNull { it.number == (if (whole) all.first().number else list.first()) }
+        // The whole show is its seasons without the specials, as everywhere else in the app.
+        val whole = list == regular(all)
+        val first = all.firstOrNull { it.number == (list.firstOrNull { n -> n > 0 } ?: list.first()) }
         return stop.copy(seasons = if (whole) emptyList() else list, year = first?.year ?: stop.year, date = first?.date, episodeFrom = null, episodeTo = null)
     }
 
     /** The one season this stop is about, when it is only one. */
     fun oneSeason(stop: RoadItem.Stop, all: List<SeasonInfo>): SeasonInfo? {
-        val number = stop.seasons.singleOrNull() ?: if (stop.seasons.isEmpty()) all.singleOrNull()?.number else null
+        val number = stop.seasons.singleOrNull() ?: if (stop.seasons.isEmpty()) regular(all).singleOrNull() else null
         return all.firstOrNull { it.number == number }
     }
 
     fun episodes(stop: RoadItem.Stop, season: SeasonInfo): IntRange = (stop.episodeFrom ?: 1)..maxOf(stop.episodeTo ?: season.episodes, stop.episodeFrom ?: 1)
 
+    /** One stop for each season. Out of a whole show the specials get one too, after the seasons. */
     fun perSeason(items: List<RoadItem>, stop: RoadItem.Stop, all: List<SeasonInfo>): List<RoadItem> = items.flatMap { x ->
         if (x.uid != stop.uid) listOf(x)
         else stop.seasons.ifEmpty { all.map { it.number } }.mapIndexed { i, n ->

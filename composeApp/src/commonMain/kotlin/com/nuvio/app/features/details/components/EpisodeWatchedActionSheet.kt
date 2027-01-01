@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +50,7 @@ fun EpisodeWatchedActionSheet(
     onToggleSeasonWatched: () -> Unit,
     showPlayManually: Boolean = false,
     onPlayManually: (() -> Unit)? = null,
+    onPlayOnTv: (() -> Unit)? = null,
     userRating: Int? = null,
     onRate: (() -> Unit)? = null,
 ) {
@@ -123,6 +125,18 @@ fun EpisodeWatchedActionSheet(
                     userRating = userRating,
                     onClick = {
                         onRate()
+                        coroutineScope.launch {
+                            dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
+                        }
+                    },
+                )
+            }
+            if (onPlayOnTv != null) {
+                NuvioBottomSheetActionRow(
+                    icon = Icons.Default.Tv,
+                    title = stringResource(Res.string.tv_play),
+                    onClick = {
+                        onPlayOnTv()
                         coroutineScope.launch {
                             dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
                         }

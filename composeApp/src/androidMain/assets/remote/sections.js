@@ -28,6 +28,8 @@ const EMPTY={
 }
 
 let tab='remote', stack=[], can={}, about={}, kinds='All', libKind='All', libSort='Last added', query='', askTimer, field={}, fieldShut=false, typed=''
+/* Choosing where something plays from: the TV's list of sources, for [srcFor]. */
+let srcFor=null, srcQ='All', srcPage=null, srcWait=false
 let who='', whoPin='', whoWrong='', whoWait=false, dice={kind:'any',mood:'any',length:'any'}, rolling=false, menu='', npView='', handsOn=0, movedTo=-1, filmAt=0, filmDepth=1, filmOpen=false, filmId=''
 const pagesHad=new Map(), chosen={}, items=new Map(), asked=new Set(), scrolls=new Map()
 
@@ -41,6 +43,7 @@ function ask(id,t=chosen[id]||''){
   send('browse',{id,tab:t})
 }
 function gotPage(p){
+  if(p.id==='sources') return gotSources(p)
   // Asked for by a sheet, beside the page that is open.
   const aside=p.id==='music'&&p.tab==='playlists'&&sheet==='addpl'
   const wanted=chosen[p.id]
@@ -56,6 +59,21 @@ function gotPage(p){
   // A song that was moved is another row now.
   if(p.id==='queue'){ if(movedTo>=0&&sheet==='song') menu=p.rows?.[0]?.items?.[movedTo]?.id||menu; movedTo=-1 }
 }
+const has4=q=>(srcPage?.rows?.[0]?.items||[]).some(s=>s.title===q)
+function gotSources(p){
+  // Another phone screen asked for these, or nobody here does any more.
+  if(!srcFor) return
+  if(p.title==='@starting'||p.title==='@gone'){ if(sheet==='sources') sheet=''; if(p.title==='@starting') say('Starting on '+nameTV); srcFor=srcPage=null; srcWait=false; return }
+  srcPage=p; srcWait=false
+  if(srcQ!=='All'&&!has4(srcQ)) srcQ='All'
+}
+function choose(it){
+  srcFor=it; srcPage=null; srcQ='All'; srcWait=false; menu=''; sheet='sources'
+  send('do',{id:it.id,act:'choose'})
+}
+/* Closed without choosing: the TV goes back to where it was. */
+function dropSources(){ if(srcFor&&!srcWait) send('do',{id:'sources',act:'stop'}); srcFor=srcPage=null; srcWait=false }
+const gb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>0?Math.max(1,Math.round(n/1e6))+' MB':''
 const pageOf=id=>pagesHad.get(keyOf(id,chosen[id]||''))||pagesHad.get(keyOf(id))
 function gotCan(c){
   const back=!has(), other=can.once!==undefined&&(can.who||'')!==(c.who||'')
@@ -84,7 +102,7 @@ function gotPin(m){
   whoPin=''
   whoWrong=m.wait>0?`Too many tries. Try again in ${m.wait} seconds.`:"That PIN isn't right. Try again."
 }
-function forgetTv(){ pagesHad.clear(); items.clear(); asked.clear(); thumbs.clear(); wanted.clear(); can={}; about={}; field={}; stack=[]; for(const k in chosen) delete chosen[k] }
+function forgetTv(){ srcFor=srcPage=null; srcWait=false; if(sheet==='sources') sheet=''; pagesHad.clear(); items.clear(); asked.clear(); thumbs.clear(); wanted.clear(); can={}; about={}; field={}; stack=[]; for(const k in chosen) delete chosen[k] }
 
 /* ---- pictures: small ones, asked for as they come into view, a few at a time ---- */
 const thumbs=new Map(), wanted=new Map()
@@ -126,7 +144,9 @@ const onTv='<span class="st ok">On the TV</span>'
 const bar=it=>it.done>0?`<s><u style="width:${Math.min(100,it.done*100)}%"></u></s>`:''
 const kindName=k=>k==='show'?'Show':'Movie'
 const tap=(it,cls,left,sub,right='',extra='')=>`<button class="item ${cls} ${it.on?'onn':''}" data-a="it:${it.id}">${left}<span class="tx"><b>${esc(it.title)}</b>${sub?`<small>${sub}</small>`:''}${extra}</span>${right}</button>`
+const epLine=it=>`<button class="item lb1" data-a="it:${it.id}"><span class="eth">${small(it.art,'')}</span><span class="tx"><b>${esc(it.title||it.sub)}</b><small>${esc(it.sub)}${it.done>=1?' · Watched':''}</small>${it.done<1?bar(it):''}</span>${I.play}</button>`
 function line(it){
+  if(it.kind==='episode') return epLine(it)
   if(it.kind==='live') return tap(it,'',it.art?small(it.art,'lgi'):badge('lg',it.title),esc(it.sub||''),it.on?onTv:it.left?`<span class="vl num">${it.left} min</span>`:'',bar(it))
   if(it.kind==='playlist') return tap(it,'',small(it.art,'cv','<span class="cv"></span>'),esc(songs(it.sub)),I.right)
   if(it.kind==='album') return tap(it,'',small(it.art,'cv','<span class="cv"></span>'),esc(it.sub||''),I.right)
@@ -199,8 +219,17 @@ function searchBody(){
   const rows=(p?.rows||[]).filter(r=>kinds==='All'||FOUND[kinds].includes(r.title))
   return field+chips('kind',[['All','All'],...Object.keys(FOUND).map(k=>[k,k])],kinds)+`<div class="body">${rows.map(shelf).join('')}${!p||p.loading?waiting1:rows.length?'':'<div class="none"><b>Nothing found</b><p>Check the spelling, or try fewer words.</p></div>'}</div>`
 }
+function showPage(id,it){
+  const p=pageOf(id), next=p?.rows?.find(r=>r.title==='@upnext')?.items?.[0], eps=p?.rows?.find(r=>r.title!=='@upnext'), a=it.acts||[]
+  const first=next||(a.includes('play')?it:null)
+  return `<div class="bar sub"><button class="ib" data-a="back" aria-label="Back">${I.arrow}</button><h2>${esc(it.title)}</h2></div><div class="body"><div class="shb shw">${replaces()}
+    <div class="col2">${first?`<button class="btn pri" data-a="it:${first.id}">${I.play}${first.done>0&&first.done<1?'Resume':'Play'} ${esc(first.sub)} on TV</button>`:''}${first?.acts?.includes('start')?button('from:'+first.id,'Play from the start'):''}${button('opens:'+id,'Open its page on the TV')}</div>
+    ${a.some(x=>/love/.test(x))?rateButtons(a):''}</div>
+    ${p?.tabs?.length>1?chips('se',p.tabs.map(t=>[t.id,t.name]),chosen[id]||p.tab):''}${!p||p.loading?waiting1:eps?eps.items.map(line).join(''):'<div class="none"><b>No episodes found</b><p>Open its page on the TV instead.</p></div>'}</div>`
+}
 function subPage(){
   const id=stack[stack.length-1], p=pagesHad.get(keyOf(id)), it=items.get(id)
+  if(it?.kind==='show'&&it.acts?.includes('episodes')) return showPage(id,it)
   const list=p?.rows?.flatMap(r=>r.items||[])||[], music=list[0]?.kind==='music'
   return `<div class="bar sub"><button class="ib" data-a="back" aria-label="Back">${I.arrow}</button><h2>${esc(p?.title||it?.title||'')}</h2></div><div class="body">${music?`<div class="lb"><button class="btn pri" data-a="it:${list[0].id}">${I.play}Play on TV</button><button class="btn" data-a="mix">${I.shuf}Shuffle</button></div>`:''}${rowsOf('',p)}</div>`
 }
@@ -314,6 +343,15 @@ const replaces=()=>playing&&['movie','show','live','video'].includes(playing.kin
 const rateButtons=a=>`<div class="rt3">${[['love','Love it',I.heart],['like','Like it',I.like],['dislike','Not for me',I.dis]].map(([v,t,i])=>`<button class="kb ${a.includes('un'+v)?'set':''}" data-a="rate:${a.includes('un'+v)?'un':''}${v}">${i}<span>${t}</span></button>`).join('')}</div>`
 const sw=(a,t,sub,icon,on)=>item(a,t,sub,icon,`<span class="sw ${on?'on':''}"></span>`)
 const SHEETS={
+  sources(){
+    const it=srcFor, all=srcPage?.rows?.[0]?.items||[], list=all.filter(s=>srcQ==='All'||s.title===srcQ), kinds=['All',...new Set(all.map(s=>s.title).filter(Boolean))]
+    if(!it) return ''
+    const sub=it.kind==='episode'?it.sub+' · '+it.title:it.sub||''
+    const body=srcWait?`<div class="look"><div class="spin"></div>Starting on ${esc(nameTV)}</div>`:!srcPage||srcPage.loading&&!all.length?`<div class="look"><div class="spin"></div>${esc(nameTV)} is looking for sources</div>`:
+      !all.length?'<p class="mut">No sources found. Check the add-ons on the TV.</p>':
+      list.map(s=>`<button class="item src" data-a="src:${s.id}">${s.title?`<span class="ql">${esc(s.title)}</span>`:''}<span class="tx"><b>${esc(s.sub)}</b><small>${esc(s.note||'')}</small></span><span class="vl num">${gb(s.at)}</span></button>`).join('')+(srcPage.loading?waiting1:'')
+    return `<div class="sht"><h3>${esc(it.show||it.title)}</h3><p>${esc(sub)}</p>${srcPage?.title==='@failed'&&!srcWait?'<p class="err" role="status">That one didn\'t play. Choose another.</p>':''}</div>${!srcWait&&kinds.length>2?chips('sq',kinds.map(k=>[k,k]),srcQ):''}<div class="shb">${body}</div><div class="shf">${button('close','Cancel')}${srcWait?'':button('src:best','Let the TV pick','pri')}</div>`
+  },
   pick(){
     const it=items.get(menu), a=it?.acts||[]
     if(!it) return ''
@@ -414,6 +452,7 @@ const SHEETS={
 
 /* ---- taps. True when it was one of these. ---- */
 function play(it,act='play'){
+  if(act==='play'&&(it.acts||[]).includes('choose')) return choose(it)
   send('do',{id:it.id,act})
   sheet=''; menu=''
   say(act==='open'?'Opening on '+nameTV:'Starting on '+nameTV)
@@ -462,8 +501,18 @@ function sectionAct(a,v,rest){
     case 'stopnow': send('stop'); sheet=''; break
     case 'yopt': case 'speed': case 'quality': sheet=a; break
     case 'spd': send('do',{id:'',act:'speed:'+v}); playing.speed=+v; sheet=''; break
+    case 'src':
+      srcWait=true
+      send('do',v==='best'?{id:'sources',act:'best'}:{id:v,act:'play'})
+      break
+    case 'sq': srcQ=v; break
+    case 'se': chosen[stack[stack.length-1]]=v; scrolls.delete(place()); ask(stack[stack.length-1],v); break
+    case 'from': if(items.get(v)) play(items.get(v),'start'); break
+    case 'opens': if(items.get(v)) play(items.get(v),'open'); break
     case 'it':
       if(!it) return true
+      if(it.kind==='episode'){ play({...it,show:items.get(stack[stack.length-1])?.title}); break }
+      if(it.kind==='show'&&it.acts?.includes('episodes')&&!(it.on&&playing)){ menu=v; stack.push(v); sheet=''; ask(v,chosen[v]||''); break }
       if(it.kind==='game'){ menu=v; sheet='game'; ask(v); break }
       if(it.page){ stack.push(v); ask(v); break }
       if(it.on&&playing){ showPlaying(); sheet=''; break }
@@ -538,7 +587,7 @@ function sectionBack(){
   if(page==='main'&&tab!=='remote'){ tab='remote'; return true }
   return false
 }
-const closed=()=>{ if(sheet==='type') fieldShut=true }
+const closed=()=>{ if(sheet==='type') fieldShut=true; if(sheet==='sources') dropSources() }
 
 /* ---- typing here ---- */
 document.addEventListener('input',e=>{

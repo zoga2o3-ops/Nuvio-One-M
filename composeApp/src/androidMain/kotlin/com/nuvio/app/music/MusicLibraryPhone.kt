@@ -439,7 +439,10 @@ internal fun MusicLibraryPhone(
                     isPlaying = playback.isPlaying,
                     onPlay = onPlay
                 )
-                else -> DownloadsPage(onPlay = onPlay)
+                else -> DownloadsPage(
+                    onPlay = onPlay,
+                    pick = MusicPickSources(allLiked, recents, playlists, accountPlaylists)
+                )
             }
         }
     }
@@ -964,8 +967,8 @@ private fun CachedPage(
 
 /** The Downloads page: the whole downloads manager, in the Library, with no page of its own to open. */
 @Composable
-private fun DownloadsPage(onPlay: (List<Song>, Int) -> Unit) {
-    MusicDownloadsScreen(onClose = {}, onPlay = onPlay, embedded = true)
+private fun DownloadsPage(onPlay: (List<Song>, Int) -> Unit, pick: MusicPickSources) {
+    MusicDownloadsScreen(onClose = {}, onPlay = onPlay, embedded = true, pick = pick)
 }
 
 /** Mockup tokens for the Imported page that the shared palette has no name for. */

@@ -1,6 +1,9 @@
 package com.nuvio.app.livetv.ui
 
+import android.net.Uri
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -25,6 +29,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.hub.*
+import com.nuvio.app.livetv.data.PlaylistFilePick
+import com.nuvio.app.livetv.data.PlaylistUploads
 import com.nuvio.app.livetv.data.StalkerClient
 import com.nuvio.app.livetv.data.addonCatalogPlaylist
 import com.nuvio.app.livetv.model.EpgSource
@@ -39,6 +45,7 @@ internal fun playlistKind(p: PlaylistSource): String = when {
     p.isAddon -> stringResource(Res.string.ltv_kind_addon)
     p.isStalker -> stringResource(Res.string.live_tv_ui_stalker_portal)
     p.isXtream -> "Xtream"
+    PlaylistUploads.isUpload(p.url) -> stringResource(Res.string.ltv_kind_file)
     else -> "M3U"
 }
 
@@ -46,6 +53,7 @@ private fun playlistIcon(p: PlaylistSource): ImageVector = when {
     p.isAddon -> Icons.Rounded.Extension
     p.isStalker -> Icons.Rounded.Router
     p.isXtream -> Icons.Rounded.Person
+    PlaylistUploads.isUpload(p.url) -> Icons.Rounded.Description
     else -> Icons.Rounded.Link
 }
 
@@ -110,9 +118,18 @@ internal fun LiveTvSourcesPage(vm: LiveTvViewModel, onDismiss: () -> Unit) {
         }
     }
 
+    // A newer file for a playlist that came from a file.
+    val context = LocalContext.current
+    var newerFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val unreadable = stringResource(Res.string.live_tv_settings_pick_file_failed)
+    val newerPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val p = all.firstOrNull { it.id == newerFor }
+        newerFor = null
+        if (uri != null && p != null) vm.addM3uFile(context, p.name, uri, p.id) { ok -> if (!ok) tell(context, unreadable) }
+    }
     playlists.firstOrNull { it.id == open }?.let { p ->
         PlaylistSheet(
-            p, accounts[p.id], shown(p), onUpdate = { vm.refreshOne(p.id) }, onEdit = { edit = p.id }, onShow = { show(p, it) },
+            p, accounts[p.id], shown(p), onUpdate = { if (PlaylistUploads.isUpload(p.url)) { newerFor = p.id; newerPicker.launch(arrayOf("*/*")) } else vm.refreshOne(p.id) }, onEdit = { edit = p.id }, onShow = { show(p, it) },
             onUse = { vm.setPlaylistEnabled(p.id, it) }, onRemove = { vm.removePlaylist(p.id) }, onDismiss = { open = null }
         )
     }
@@ -150,7 +167,8 @@ private fun PlaylistSheet(
         )
         LiveChips { facts.forEach { (name, value) -> Column(Modifier.padding(end = 18.dp)) { HubText(name, size = 13, color = Hub.muted); HubText(value, size = 16, weight = FontWeight.SemiBold) } } }
         HubGroup(inSheet = true) {
-            HubItem(stringResource(Res.string.ltv_update_now), icon = Icons.Rounded.Refresh, enabled = p.enabled) { close { onDismiss(); onUpdate() } }
+            if (PlaylistUploads.isUpload(p.url)) HubItem(stringResource(Res.string.ltv_newer_file), sub = stringResource(Res.string.ltv_newer_file_line), icon = Icons.Rounded.Description, enabled = p.enabled) { close { onDismiss(); onUpdate() } }
+            else HubItem(stringResource(Res.string.ltv_update_now), icon = Icons.Rounded.Refresh, enabled = p.enabled) { close { onDismiss(); onUpdate() } }
             HubItem(stringResource(Res.string.action_edit), sub = stringResource(Res.string.ltv_edit_playlist_line), icon = Icons.Rounded.Edit, opens = true) { close { onDismiss(); onEdit() } }
             HubSwitchItem(stringResource(Res.string.ltv_show_on_profile), shown, stringResource(Res.string.ltv_show_on_profile_line), Icons.Rounded.Person) { onShow(!shown) }
             HubSwitchItem(stringResource(Res.string.ltv_use_playlist), p.enabled, stringResource(Res.string.ltv_use_playlist_line), Icons.Rounded.PowerSettingsNew) { onUse(!p.enabled) }
@@ -192,19 +210,19 @@ internal fun AddEpgDialog(onDismiss: () -> Unit, onAdd: (name: String, url: Stri
     }
 }
 
-/** Three words side by side that share the whole width. */
+/** A few words side by side that share the whole width. */
 @Composable
 internal fun LiveSegments(names: List<String>, picked: Int, modifier: Modifier = Modifier, icons: List<ImageVector> = emptyList(), onPick: (Int) -> Unit) =
     Row(modifier.fillMaxWidth().clip(CircleShape).background(Hub.card).padding(3.dp)) {
         names.forEachIndexed { i, name ->
             val on = i == picked
             Row(
-                Modifier.weight(1f).clip(CircleShape).background(if (on) Hub.text else Color.Transparent).selectable(on, role = Role.Tab) { onPick(i) }.heightIn(min = 42.dp).padding(horizontal = 6.dp),
+                Modifier.weight(1f).clip(CircleShape).background(if (on) Hub.text else Color.Transparent).selectable(on, role = Role.Tab) { onPick(i) }.heightIn(min = 42.dp).padding(horizontal = if (names.size > 3) 3.dp else 6.dp),
                 Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically
             ) {
                 val color = if (on) Hub.page else Hub.muted
                 icons.getOrNull(i)?.let { HubIcon(it, color, 19.dp) }
-                HubText(name, size = 14, weight = FontWeight.SemiBold, color = color, maxLines = 1, align = TextAlign.Center)
+                HubText(name, size = if (names.size > 3) 13 else 14, weight = FontWeight.SemiBold, color = color, maxLines = 1, align = TextAlign.Center)
             }
         }
     }
@@ -222,7 +240,7 @@ private class Address(first: String) {
     fun whole() = PlaylistSource.completePlaylistAddress(text, https)
 }
 
-/** Add a playlist link (M3U), an Xtream login or a Stalker portal. */
+/** Add a playlist link (M3U), an Xtream login, a Stalker portal or an M3U file from this phone. */
 @Composable
 internal fun AddPlaylistDialog(onDismiss: () -> Unit, vm: LiveTvViewModel, onAdded: () -> Unit = onDismiss) {
     var mode by rememberSaveable { mutableStateOf(0) }
@@ -233,10 +251,28 @@ internal fun AddPlaylistDialog(onDismiss: () -> Unit, vm: LiveTvViewModel, onAdd
     var pass by remember { mutableStateOf("") }
     var portal by remember { mutableStateOf("") }
     var mac by remember { mutableStateOf("") }
+    // The picked file: where it is, what it is called, and whether it turned out not to be a playlist.
+    val context = LocalContext.current
+    var file by rememberSaveable { mutableStateOf("") }
+    var fileName by rememberSaveable { mutableStateOf("") }
+    var badFile by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (name.isBlank() || name == PlaylistUploads.nameFrom(fileName)) name = PlaylistUploads.nameFrom(PlaylistFilePick.nameOf(context, uri))
+        file = uri.toString()
+        fileName = PlaylistFilePick.nameOf(context, uri)
+        badFile = false
+    }
     val badMac = mac.isNotBlank() && !StalkerClient.isValidMac(mac)
-    val ready = when (mode) { 1 -> server.text.isNotBlank(); 2 -> portal.isNotBlank() && mac.isNotBlank() && !badMac; else -> link.text.isNotBlank() }
+    val ready = when (mode) { 1 -> server.text.isNotBlank(); 2 -> portal.isNotBlank() && mac.isNotBlank() && !badMac; FILE -> file.isNotEmpty() && !working; else -> link.text.isNotBlank() }
     LiveFullPage(stringResource(Res.string.live_tv_ui_add_a_playlist), onDismiss, footer = {
         HubButton(stringResource(Res.string.live_tv_ui_add_a_playlist), Modifier.weight(1f), primary = true, enabled = ready) {
+            if (mode == FILE) {
+                working = true
+                vm.addM3uFile(context, name, Uri.parse(file)) { ok -> working = false; if (ok) onAdded() else badFile = true }
+                return@HubButton
+            }
             when (mode) {
                 1 -> vm.addXtream(name, server.whole(), user, pass)
                 2 -> vm.addStalker(name, portal, mac)
@@ -246,8 +282,8 @@ internal fun AddPlaylistDialog(onDismiss: () -> Unit, vm: LiveTvViewModel, onAdd
         }
     }) {
         LiveScroll {
-            LiveSegments(listOf(stringResource(Res.string.ltv_add_link), stringResource(Res.string.ltv_add_login), stringResource(Res.string.ltv_add_portal)), mode, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { mode = it }
-            HubNote(stringResource(when (mode) { 1 -> Res.string.ltv_add_login_line; 2 -> Res.string.ltv_add_portal_line; else -> Res.string.ltv_add_link_line }))
+            LiveSegments(listOf(stringResource(Res.string.ltv_add_link), stringResource(Res.string.ltv_add_login), stringResource(Res.string.ltv_add_portal), stringResource(Res.string.ltv_add_file)), mode, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { mode = it }
+            HubNote(stringResource(when (mode) { 1 -> Res.string.ltv_add_login_line; 2 -> Res.string.ltv_add_portal_line; FILE -> Res.string.ltv_add_file_line; else -> Res.string.ltv_add_link_line }))
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 when (mode) {
                     1 -> {
@@ -259,17 +295,24 @@ internal fun AddPlaylistDialog(onDismiss: () -> Unit, vm: LiveTvViewModel, onAdd
                         HubField(stringResource(Res.string.live_tv_ui_portal_address), portal, 4000, hint = "http://host/c/", keyboard = KeyboardType.Uri) { portal = it }
                         HubField(stringResource(Res.string.live_tv_stalker_mac), mac, 40, hint = "00:1A:79:AB:CD:EF", wrong = badMac, keyboard = KeyboardType.Ascii) { mac = it }
                     }
+                    FILE -> {
+                        HubButton(fileName.ifBlank { stringResource(Res.string.ltv_choose_file) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Description, enabled = !working) { picker.launch(arrayOf("*/*")) }
+                        if (badFile) HubInfo(stringResource(Res.string.ltv_file_wrong))
+                    }
                     else -> HubField(stringResource(Res.string.live_tv_ui_playlist_link), link.text, 4000, hint = "https://", keyboard = KeyboardType.Uri) { link.type(it) }
                 }
                 HubField(stringResource(Res.string.live_tv_ui_name_optional), name, 100, under = stringResource(Res.string.ltv_name_helps)) { name = it }
             }
-            if (mode != 2) LiveRows(Modifier.padding(top = 18.dp)) {
+            if (mode < 2) LiveRows(Modifier.padding(top = 18.dp)) {
                 val a = if (mode == 1) server else link
                 HubSwitchItem(stringResource(Res.string.live_tv_ui_use_https), a.https, stringResource(Res.string.live_tv_ui_use_https_description)) { a.secure(!a.https) }
             }
         }
     }
 }
+
+/** The place of "File" among the ways to add a playlist. */
+private const val FILE = 3
 
 /** Outlines that show up on the dark dialog background. */
 @Composable
@@ -285,6 +328,7 @@ internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
 private fun PlaylistEditPage(playlist: PlaylistSource, onSave: (PlaylistSource) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(playlist.name) }
     val address = remember { Address(if (playlist.isXtream) playlist.xtreamServer else if (playlist.isStalker) "" else playlist.url) }
+    val fromFile = PlaylistUploads.isUpload(playlist.url) // has no address to edit
     var agent by remember { mutableStateOf(playlist.userAgent) }
     var zone by remember { mutableStateOf(playlist.serverTimezone) }
     var live by remember { mutableStateOf(playlist.importLive) }
@@ -298,11 +342,11 @@ private fun PlaylistEditPage(playlist: PlaylistSource, onSave: (PlaylistSource) 
     val formats = listOf(stringResource(Res.string.youtube_settings_auto) to "auto", "MPEG-TS" to "ts", "HLS" to "m3u8")
     val from = listOf(stringResource(Res.string.ltv_logos_playlist) to "playlist", stringResource(Res.string.ltv_logos_guide) to "epg")
     LiveFullPage(stringResource(Res.string.ltv_edit_named, playlist.name), onDismiss, footer = {
-        HubButton(stringResource(Res.string.action_save), Modifier.weight(1f), primary = true, enabled = playlist.isStalker || address.text.isNotBlank()) {
+        HubButton(stringResource(Res.string.action_save), Modifier.weight(1f), primary = true, enabled = playlist.isStalker || fromFile || address.text.isNotBlank()) {
             onSave(
                 playlist.copy(
                     name = name.trim().ifBlank { playlist.name },
-                    url = if (!playlist.isStalker && !playlist.isXtream) address.whole() else playlist.url,
+                    url = if (!playlist.isStalker && !playlist.isXtream && !fromFile) address.whole() else playlist.url,
                     xtreamServer = if (playlist.isXtream) address.whole() else playlist.xtreamServer,
                     userAgent = agent.trim(), serverTimezone = zone.trim(),
                     importLive = live, importVod = vod, useEmbeddedEpg = embedded, streamFormat = format, logoSource = logos,
@@ -319,9 +363,9 @@ private fun PlaylistEditPage(playlist: PlaylistSource, onSave: (PlaylistSource) 
                 if (playlist.isStalker) {
                     HubField(stringResource(Res.string.live_tv_ui_portal_address), portal, 4000, keyboard = KeyboardType.Uri) { portal = it }
                     HubField(stringResource(Res.string.live_tv_stalker_mac), mac, 40, wrong = mac.isNotBlank() && !StalkerClient.isValidMac(mac), keyboard = KeyboardType.Ascii) { mac = it }
-                } else HubField(stringResource(if (playlist.isXtream) Res.string.live_tv_ui_server_address else Res.string.live_tv_ui_playlist_link), address.text, 4000, keyboard = KeyboardType.Uri) { address.type(it) }
+                } else if (!fromFile) HubField(stringResource(if (playlist.isXtream) Res.string.live_tv_ui_server_address else Res.string.live_tv_ui_playlist_link), address.text, 4000, keyboard = KeyboardType.Uri) { address.type(it) }
             }
-            if (!playlist.isStalker) LiveRows(Modifier.padding(top = 18.dp)) {
+            if (!playlist.isStalker && !fromFile) LiveRows(Modifier.padding(top = 18.dp)) {
                 HubSwitchItem(stringResource(Res.string.live_tv_ui_use_https), address.https, stringResource(Res.string.live_tv_ui_use_https_description)) { address.secure(!address.https) }
             }
             HubHeading(stringResource(Res.string.ltv_what_to_load))

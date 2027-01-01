@@ -34,6 +34,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.floatingNavigationGlowSupported
 import com.nuvio.app.core.ui.labelRes
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.tv_remote_description
+import nuvio.composeapp.generated.resources.tv_remote_title
 import nuvio.composeapp.generated.resources.collections_header
 import nuvio.composeapp.generated.resources.compose_settings_page_continue_watching
 import nuvio.composeapp.generated.resources.compose_settings_page_homescreen
@@ -233,6 +235,7 @@ internal fun LazyListScope.layoutSettingsContent(
         val navMoreHidden by ThemeSettingsRepository.navMoreHidden.collectAsStateWithLifecycle()
         val pinnedTabs by ThemeSettingsRepository.navPinnedTabs.collectAsStateWithLifecycle()
         val pinnedCurio by ThemeSettingsRepository.navPinnedCurio.collectAsStateWithLifecycle()
+        val pinnedRemote by ThemeSettingsRepository.navPinnedRemote.collectAsStateWithLifecycle()
         SettingsSection(
             title = stringResource(Res.string.settings_sections_title),
             isTablet = isTablet,
@@ -241,7 +244,7 @@ internal fun LazyListScope.layoutSettingsContent(
                 // One toggle per pill section: on puts it on the pill (and enables it), off
                 // takes it off entirely. Home, Search and Settings are always on the pill,
                 // so they have no toggle. At most NAV_PINNABLE_SLOTS sections pinned at once.
-                val pinnedCount = pinnedTabs.size + if (pinnedCurio) 1 else 0
+                val pinnedCount = pinnedTabs.size + (if (pinnedCurio) 1 else 0) + (if (pinnedRemote) 1 else 0)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.compose_nav_library),
                     description = null,
@@ -299,6 +302,19 @@ internal fun LazyListScope.layoutSettingsContent(
                         ThemeSettingsRepository.setNavPins(togglePinnedCurio(ThemeSettingsRepository.navPins()))
                     },
                 )
+                if (remoteLauncher != null) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.tv_remote_title),
+                        description = stringResource(Res.string.tv_remote_description),
+                        checked = pinnedRemote,
+                        enabled = pinnedRemote || pinnedCount < NAV_PINNABLE_SLOTS,
+                        isTablet = isTablet,
+                        onCheckedChange = {
+                            ThemeSettingsRepository.setNavPins(togglePinnedRemote(ThemeSettingsRepository.navPins()))
+                        },
+                    )
+                }
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_nav_hide_more_button),

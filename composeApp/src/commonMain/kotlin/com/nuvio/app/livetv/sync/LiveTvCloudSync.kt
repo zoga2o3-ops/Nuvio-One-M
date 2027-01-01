@@ -4,6 +4,7 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.features.discord.DiscordSync
 import com.nuvio.app.features.kids.KidsDrive
 import com.nuvio.app.features.kids.KidsProfiles
 import com.nuvio.app.features.kids.KidsSync
@@ -133,6 +134,8 @@ class LiveTvCloudSync(
     @Volatile private var applying = false
     /** The kids rules in the saved copy as last seen ("" when it has none), or null before the first look. Used with the lock held. */
     private var savedKids: String? = null
+    /** The same for what to show on Discord. */
+    private var savedDiscord = ""
     /** When the saved copy was last read. Used with the lock held. */
     private var lastLook = 0L
 
@@ -154,6 +157,7 @@ class LiveTvCloudSync(
         KidsSync.cloud = { syncKids(it) }
         KidsSync.lookNow = { syncKids(look = true, opened = true) }
         KidsWatch.cloud = ::kidsTime
+        DiscordSync.cloud = { syncKids(look = true, always = true) }
         KidsSync.start()
         scope.launch { AuthRepository.state.collect { onAuthState(it) } }
         // This device's Live TV settings changed: sync shortly after (not for per-device things
@@ -182,7 +186,7 @@ class LiveTvCloudSync(
                     )
                     return
                 }
-                if (userId != authState.userId) mutex.withLock { savedKids = null }
+                if (userId != authState.userId) mutex.withLock { savedKids = null; savedDiscord = "" }
                 userId = authState.userId
                 val on = isEnabled(authState.userId)
                 _state.value = _state.value.copy(
@@ -358,7 +362,7 @@ class LiveTvCloudSync(
                 val message = trySync {
                     val reply = call("GET", "/v1/setup/previous")
                     // The kids rules of an earlier copy are left out: an older choice must not come back.
-                    val data = (reply.json?.get("data") as? JsonObject)?.let { JsonObject(it - KidsDrive.KEY) }
+                    val data = (reply.json?.get("data") as? JsonObject)?.let { JsonObject(it - KidsDrive.KEY - DiscordSync.KEY) }
                     // Goes with the saved copy: without it the PUT would use 0 and get a 409.
                     val currentRevision = reply.json.intOr("currentRevision", 0)
                     when {
@@ -397,14 +401,15 @@ class LiveTvCloudSync(
      * The kids rules of every profile, both ways. They stay out of the combine of the rest: the newest
      * change of each profile wins. [look]: read the saved copy again when this device has any; without
      * it only what was read last is used. A device that can't reach the service keeps its own rules.
+     * What to show on Discord goes along with them ([always]: look for that).
      * [opened]: a profile without rules was opened, so this device looks even if it has none at all, now and then.
      */
-    suspend fun syncKids(look: Boolean, opened: Boolean = false) {
+    suspend fun syncKids(look: Boolean, opened: Boolean = false, always: Boolean = false) {
         mutex.withLock {
             val uid = userId ?: return@withLock
             if (serverAvailable() && isEnabled(uid)) trySync {
                 val due = nowMs() - lastLook !in 0..LOOK_AGAIN_MS
-                kidsRound(uid, look && if (opened) due else KidsProfiles.all.value.isNotEmpty())
+                kidsRound(uid, look && (always || if (opened) due else KidsProfiles.all.value.isNotEmpty()))
             }
         }
     }
@@ -428,7 +433,8 @@ class LiveTvCloudSync(
             }
             val saved = savedKids ?: return
             KidsSync.take(uid, saved)
-            if (KidsSync.outgoing(uid, saved) == saved) return
+            DiscordSync.take(uid, savedDiscord)
+            if (KidsSync.outgoing(uid, saved) == saved && DiscordSync.outgoing(uid, savedDiscord) == savedDiscord) return
             // Something newer is here: saved into the copy as it is now, so nothing else in it changes.
             if (again && put(revision, setup) != Put.Conflict) return
             again = true
@@ -649,9 +655,10 @@ class LiveTvCloudSync(
             reply.code == 200 && data != null -> {
                 // Taken out: the kids rules are combined apart from the rest.
                 savedKids = (data[KidsDrive.KEY] as? JsonPrimitive)?.content.orEmpty()
-                Remote.Found(reply.json.intOr("revision", 0), JsonObject(data - KidsDrive.KEY))
+                savedDiscord = (data[DiscordSync.KEY] as? JsonPrimitive)?.content.orEmpty()
+                Remote.Found(reply.json.intOr("revision", 0), JsonObject(data - KidsDrive.KEY - DiscordSync.KEY))
             }
-            reply.code == 404 -> Remote.None.also { savedKids = "" }
+            reply.code == 404 -> Remote.None.also { savedKids = ""; savedDiscord = "" }
             else -> Remote.Failed(reply.code)
         }
     }
@@ -663,15 +670,17 @@ class LiveTvCloudSync(
     private suspend fun put(baseRevision: Int, data: JsonObject): Put {
         // Every save carries the kids rules, or it would take them out of the saved copy.
         val rules = userId?.let { KidsSync.outgoing(it, savedKids.orEmpty()) }.orEmpty()
+        val discord = userId?.let { DiscordSync.outgoing(it, savedDiscord) }.orEmpty()
+        val along = listOf(KidsDrive.KEY to rules, DiscordSync.KEY to discord).filter { it.second.isNotEmpty() }.associate { it.first to JsonPrimitive(it.second) }
         val body = buildJsonObject {
             put("baseRevision", baseRevision)
             put("device", deviceName)
             put("deviceId", deviceId)
-            put("data", if (rules.isEmpty()) data else JsonObject(data + (KidsDrive.KEY to JsonPrimitive(rules))))
+            put("data", if (along.isEmpty()) data else JsonObject(data + along))
         }
         val reply = call("PUT", "/v1/setup", body)
         return when (reply.code) {
-            200 -> Put.Saved(reply.json.intOr("revision", baseRevision + 1)).also { savedKids = rules }
+            200 -> Put.Saved(reply.json.intOr("revision", baseRevision + 1)).also { savedKids = rules; savedDiscord = discord }
             409 -> Put.Conflict
             413 -> Put.TooBig
             429 -> Put.Limit

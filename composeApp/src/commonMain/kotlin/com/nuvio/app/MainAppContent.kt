@@ -285,6 +285,15 @@ internal fun MainAppContent(
         val liveTvScrollToTopRequests = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
         val settingsRootActionRequests = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
         val currentRoute = navBackStack.lastOrNull() as? AppRoute
+        androidx.compose.runtime.SideEffect {
+            com.nuvio.app.core.diagnostics.DebugReportHost.page = when (val route = currentRoute) {
+                null -> ""
+                is TabsRoute -> "tab ${selectedTab.name}"
+                is HubRoute -> "hub ${route.page}"
+                // The names of these classes are shortened in a release; what they print isn't.
+                else -> route.toString().substringBefore('(').substringBefore('@')
+            }
+        }
         LaunchedEffect(currentRoute, posterNavigationEnabled) {
             val request = posterNavigation.active
             if (!posterNavigationEnabled || (request != null && currentRoute != request.to)) posterNavigation.clear()
@@ -2295,6 +2304,11 @@ internal fun MainAppContent(
                 }
             }
 
+            com.nuvio.app.features.playontv.PlayOnTvHost(
+                playerOpen = topPlayerRoute != null,
+                aboveTabs = currentRoute is TabsRoute || settingsRouteBarVisible,
+            )
+
             if (!kidsRules.on) {
                 com.nuvio.app.features.player.FloatingVideoHook.content?.invoke(
                     topPlayerRoute != null || MiniPlayerController.isActive,
@@ -2324,7 +2338,7 @@ internal fun MainAppContent(
                             },
                         isWatched = isWatched,
                         anchor = selectedPosterAnchor,
-                        actions = listOf(
+                        actions = listOfNotNull(
                             PosterZoomOverlayAction(
                                 icon = if (isSaved) Icons.Default.DeleteOutline else Icons.Default.Add,
                                 label = if (isSaved) {
@@ -2455,6 +2469,7 @@ internal fun MainAppContent(
                                     }
                                 },
                             ),
+                            com.nuvio.app.features.discord.discordHideAction(preview),
                         ),
                         backdrop = posterOverlayBackdrop,
                         onDismissed = {

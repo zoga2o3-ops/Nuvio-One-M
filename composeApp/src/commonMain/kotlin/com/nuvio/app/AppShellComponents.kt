@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +98,7 @@ import nuvio.composeapp.generated.resources.app_brand_name
 import nuvio.composeapp.generated.resources.compose_nav_home
 import nuvio.composeapp.generated.resources.compose_nav_library
 import nuvio.composeapp.generated.resources.compose_nav_live_tv
+import nuvio.composeapp.generated.resources.nav_remote
 import nuvio.composeapp.generated.resources.compose_nav_profile
 import nuvio.composeapp.generated.resources.compose_nav_search
 import nuvio.composeapp.generated.resources.sidebar_library
@@ -431,6 +433,22 @@ internal fun TabletFloatingTopBar(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
+                            )
+                        },
+                    )
+                }
+                val pinnedRemote by com.nuvio.app.features.settings.ThemeSettingsRepository.navPinnedRemote.collectAsStateWithLifecycle()
+                if (pinnedRemote) com.nuvio.app.features.settings.remoteLauncher?.invoke()?.let { openRemote ->
+                    TabletTopPillItem(
+                        label = stringResource(Res.string.nav_remote),
+                        selected = false,
+                        onClick = openRemote,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.SettingsRemote,
+                                contentDescription = stringResource(Res.string.nav_remote),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                     )

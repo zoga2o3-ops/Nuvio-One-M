@@ -111,6 +111,7 @@ fun DetailActionButtons(
     onPlayClick: () -> Unit = {},
     onPlayLongClick: (() -> Unit)? = null,
     onDownloadClick: (() -> Unit)? = null,
+    tvTitle: com.nuvio.app.features.playontv.TvTitle? = null,
     iconActionRow: Boolean = false,
     iconActions: List<DetailSecondaryAction> = emptyList(),
     userRating: Int? = null,
@@ -128,6 +129,7 @@ fun DetailActionButtons(
         label = "detail_action_menu_progress",
     )
     val hasSecondaryActions = secondaryActions.isNotEmpty()
+    val onPlayHold = com.nuvio.app.features.playontv.rememberPlayHold(tvTitle, onPlayLongClick)
 
     Column(
         modifier = modifier
@@ -144,9 +146,10 @@ fun DetailActionButtons(
                 buttonHeight = buttonHeight,
                 isTablet = isTablet,
                 onPlayClick = onPlayClick,
-                onPlayLongClick = onPlayLongClick,
+                onPlayLongClick = onPlayHold,
                 modifier = Modifier.fillMaxWidth(),
             )
+            com.nuvio.app.features.playontv.PlayOnTvButton(tvTitle, buttonHeight, Modifier.fillMaxWidth())
             if (iconActions.isNotEmpty()) {
                 DetailIconActionRow(
                     actions = iconActions,
@@ -185,7 +188,7 @@ fun DetailActionButtons(
                 buttonHeight = buttonHeight,
                 isTablet = isTablet,
                 onPlayClick = onPlayClick,
-                onPlayLongClick = onPlayLongClick,
+                onPlayLongClick = onPlayHold,
                 modifier = Modifier.weight(1f),
             )
 
@@ -306,6 +309,8 @@ fun DetailActionButtons(
         }
     }
 
+        com.nuvio.app.features.playontv.PlayOnTvButton(tvTitle, buttonHeight, Modifier.fillMaxWidth())
+
         if (onDownloadClick != null && !downloadPinned) {
             val downloadGlassActive = isAmbientLiquidGlassActive()
             Surface(
@@ -396,6 +401,8 @@ fun DetailActions(
     /** Detail actions pinned next to Play (by key); the rest sit behind More. */
     pinnedDetailActions: Set<String> = setOf("shuffle"),
     hideDetailMoreButton: Boolean = false,
+    /** What Play on TV sends; null without anything to play. */
+    tvTitle: com.nuvio.app.features.playontv.TvTitle? = null,
 ) {
     val bell = if (bellImdb != null && bellName != null) com.nuvio.app.features.livetv.LiveTvHost.calendarBell?.invoke(bellImdb, bellName) else null
     val seriesChannel = seriesChannelAction(seriesItem, seriesImdbId)
@@ -441,6 +448,7 @@ fun DetailActions(
         onPlayClick = onPlayClick,
         onDownloadClick = onDownloadClick.takeIf { !iconActionRow },
         onPlayLongClick = onPlayLongClick,
+        tvTitle = tvTitle,
         userRating = userRating,
         onRateClick = onRateClick,
     )
@@ -538,7 +546,9 @@ fun TabletDetailHeroActions(
     bellName: String? = null,
     seriesItem: com.nuvio.app.features.home.MetaPreview? = null,
     seriesImdbId: String? = null,
+    tvTitle: com.nuvio.app.features.playontv.TvTitle? = null,
 ) {
+    val onPlayHold = com.nuvio.app.features.playontv.rememberPlayHold(tvTitle, onPlayLongClick)
     val bell = if (bellImdb != null && bellName != null) com.nuvio.app.features.livetv.LiveTvHost.calendarBell?.invoke(bellImdb, bellName) else null
     val seriesChannel = seriesChannelAction(seriesItem, seriesImdbId)
     val actionSet = detailActionSet(
@@ -560,8 +570,9 @@ fun TabletDetailHeroActions(
     val resolvedPlayLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable)
 
     if (landscape) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
-            modifier = modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(TabletHeroActionGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -573,7 +584,7 @@ fun TabletDetailHeroActions(
                 buttonHeight = buttonHeight,
                 isTablet = true,
                 onPlayClick = onPlayClick,
-                onPlayLongClick = onPlayLongClick,
+                onPlayLongClick = onPlayHold,
                 modifier = Modifier.weight(1f),
             )
             if (onRateClick != null) {
@@ -599,6 +610,8 @@ fun TabletDetailHeroActions(
                 )
             }
         }
+        com.nuvio.app.features.playontv.PlayOnTvButton(tvTitle, buttonHeight, Modifier.widthIn(max = TabletPortraitActionsMaxWidth).fillMaxWidth())
+        }
     } else {
         Column(
             modifier = modifier.fillMaxWidth(),
@@ -613,11 +626,12 @@ fun TabletDetailHeroActions(
                 buttonHeight = buttonHeight,
                 isTablet = true,
                 onPlayClick = onPlayClick,
-                onPlayLongClick = onPlayLongClick,
+                onPlayLongClick = onPlayHold,
                 modifier = Modifier
                     .widthIn(max = TabletPortraitActionsMaxWidth)
                     .fillMaxWidth(),
             )
+            com.nuvio.app.features.playontv.PlayOnTvButton(tvTitle, buttonHeight, Modifier.widthIn(max = TabletPortraitActionsMaxWidth).fillMaxWidth())
             DetailIconActionRow(
                 actions = tabletIcons,
                 preferredSize = buttonHeight,

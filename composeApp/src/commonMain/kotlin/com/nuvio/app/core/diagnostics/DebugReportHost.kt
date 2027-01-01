@@ -7,4 +7,8 @@ package com.nuvio.app.core.diagnostics
 object DebugReportHost {
     var available: Boolean = false
     var send: (suspend () -> Result<String>)? = null
+
+    /** The page on screen, by its kind only: never a title or an id. */
+    @kotlin.concurrent.Volatile
+    var page: String = ""
 }

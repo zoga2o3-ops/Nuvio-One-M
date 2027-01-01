@@ -13,6 +13,10 @@ object HubHost {
     /** The Franchise Road Maps row on Home. */
     var homeRow: (@Composable () -> Unit)? = null
 
+    /** Whether that row is switched on, and the switch for it in Add-ons. */
+    var roadMapsOn: (() -> kotlinx.coroutines.flow.Flow<Boolean>)? = null
+    var setRoadMapsOn: ((Boolean) -> Unit)? = null
+
     var open: ((page: String, arg: String) -> Unit)? = null
 
     var openTitle: ((type: String, id: String, name: String, season: Int?, episode: Int?) -> Unit)? = null

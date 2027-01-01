@@ -18,7 +18,12 @@ import kotlinx.coroutines.flow.first
  */
 internal object TvShare {
     /** The remote is on screen, connected or not. */
+    val screen = MutableStateFlow(false)
+    private var bar = false
+    /** This phone uses the line itself: for the remote, or for something it sent to the TV. */
     val showing = MutableStateFlow(false)
+    fun screen(on: Boolean) { screen.value = on; showing.value = on || bar }
+    fun bar(on: Boolean) { bar = on; showing.value = on || screen.value }
     /** Its line, once the TV has answered on it. */
     val line = MutableStateFlow<((Msg) -> Boolean)?>(null)
     /** Everything the TV says on that line. */
@@ -209,6 +214,31 @@ class WatchRelayService : WearableListenerService() {
             }
         }
 
+        /** For sending titles to the TV from the app's own pages. */
+        internal fun sender(app: Context): TvSend {
+            val store by lazy { RemoteStore.get(app) }
+            val visible = MutableStateFlow(false)
+            main.launch {
+                com.nuvio.app.core.sync.AppForegroundMonitor.events().collect { visible.value = it == com.nuvio.app.core.sync.AppVisibility.Foreground }
+            }
+            return TvSend(
+                main,
+                { TvSend.offered(store.tvs().map { com.nuvio.app.features.playontv.TvPlace(it.id, it.name) }) },
+                { id, opened, receive, told ->
+                    val tv = store.tvs().firstOrNull { it.id == id }
+                    if (tv == null) LineEnd.Refused
+                    else connect(app, tv, opened, receive, told, use = true).also { if (it == LineEnd.Refused) runCatching { store.forget(id) } }
+                },
+                visible,
+                {
+                    val nameless = store.tvs().filter { it.name.isBlank() }.map { it.id }.toSet()
+                    if (nameless.isNotEmpty()) homeNetwork(app)?.let { network ->
+                        sweep(app, network) { address, tv -> if (tv.id in nameless) runCatching { store.met(tv.id, address, tv.name.ifBlank { address }) } }
+                    }
+                }
+            )
+        }
+
         private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private var one: WatchRelay? = null
 
@@ -220,20 +250,27 @@ class WatchRelayService : WearableListenerService() {
             }).also { one = it }
         }
 
-        private suspend fun connect(app: Context, opened: ((Msg) -> Boolean) -> Unit, receive: (Msg) -> Unit): LineEnd {
+        private suspend fun connect(app: Context, opened: ((Msg) -> Boolean) -> Unit, receive: (Msg) -> Unit): LineEnd =
+            connect(app, RemoteStore.get(app).last() ?: return LineEnd.Refused, { opened(it.send) }, receive)
+
+        internal suspend fun connect(
+            app: Context, saved: SavedTv, opened: (TvLine) -> Unit, receive: (Msg) -> Unit,
+            told: (String) -> Unit = {}, use: Boolean = false
+        ): LineEnd {
             val store = RemoteStore.get(app)
-            val saved = store.last() ?: return LineEnd.Refused
-            val network = homeNetwork(app) ?: return LineEnd.Lost
-            val client = tvClient.newBuilder().socketFactory(network.socketFactory).build()
             var host = saved.host
-            var tv = hello(client, host)?.takeIf { it.id == saved.id }
+            fun clientFor(address: String) = socketsTo(app, address)?.let { tvClient.newBuilder().socketFactory(it).build() }
+            var client = clientFor(host)
+            var tv = client?.takeIf { validHost(host) }?.let { hello(it, host) }?.takeIf { it.id == saved.id }
             if (tv == null) {
+                val network = homeNetwork(app) ?: return LineEnd.Lost
                 // The router may have given the TV another address.
                 var there: kotlin.Pair<String, Hello>? = null
                 sweep(app, network) { address, h -> if (h.id == saved.id) there = address to h }
                 val (address, h) = there ?: return LineEnd.Lost
                 host = address
                 tv = h
+                client = clientFor(host)
                 if (store.json.optString("last") == saved.id) {
                     store.json.put("host", host)
                     runCatching { store.persist() }
@@ -242,11 +279,12 @@ class WatchRelayService : WearableListenerService() {
             var end: LineEnd = LineEnd.Lost
             var open = false
             val session = TvSession(store.installId(), android.os.Build.MODEL)
-            session.run(client, host, tv, saved.key, {}, {}) { m ->
+            session.run(client ?: return LineEnd.Lost, host, tv, saved.key, {}, {}, told) { m ->
                 if (m == Denied) end = LineEnd.Refused
                 if (!open && m is State) {
                     open = true
-                    opened(session::send)
+                    if (use) runCatching { store.used(saved.id, host, m.name) }
+                    opened(TvLine(session::send, session::tell))
                 }
                 receive(m)
             }

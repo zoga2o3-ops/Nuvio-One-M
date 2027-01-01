@@ -1,6 +1,8 @@
 package com.nuvio.app.music
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
@@ -107,6 +109,11 @@ data class MusicDownloadsState(
 @UnstableApi
 object MusicDownloads {
     private const val CHANNEL_ID = "music_downloads"
+    private const val QUEUE_KEY = "queue"
+    private const val READY_AHEAD = 10
+
+    /** How long a deleted song can be brought back. */
+    internal const val UNDO_MS = 5_000L
     private const val CACHE_FOLDER = "NuvioDownloads"
     private const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 13; Android TV) AppleWebKit/537.36 " +
@@ -124,6 +131,16 @@ object MusicDownloads {
     private var database: StandaloneDatabaseProvider? = null
     private var manager: DownloadManager? = null
     private var initialized = false
+
+    /** What was asked for and isn't in the download manager yet. Saved, so it goes on after the app was closed. */
+    private val queueLock = Any()
+    private var queue = MusicDownloadQueue()
+    private var queueSave: Job? = null
+
+    /** Songs deleted a moment ago: really gone when the time to undo is over. */
+    private val _leaving = MutableStateFlow<Set<String>>(emptySet())
+    val leaving: StateFlow<Set<String>> = _leaving.asStateFlow()
+    private var leaveJob: Job? = null
 
     /** One stream lookup and manifest preparation at a time; a playlist can queue 100. */
     private val prepareMutex = Mutex()
@@ -158,7 +175,14 @@ object MusicDownloads {
         manager = downloadManager
         initialized = true
         updateRequirements()
-        refresh()
+        scope.launch {
+            val saved = MusicDownloadQueue.read(queuePrefs(app).getString(QUEUE_KEY, null))
+            // Songs asked for while this was read stay in.
+            changeQueue { now -> MusicDownloadQueue(saved.waiting + now.waiting, saved.failed - now.waiting.keys + now.failed) }
+            refresh()
+            // Songs that were still waiting when the app was closed.
+            start(saved.waiting.values.toList())
+        }
 
         scope.launch {
             // once: streams from before they had their own store
@@ -190,18 +214,74 @@ object MusicDownloads {
         return manager ?: error("MusicDownloads.init() failed")
     }
 
-    fun download(song: Song) {
+    private fun queuePrefs(context: Context) = context.getSharedPreferences("music_download_queue", Context.MODE_PRIVATE)
+
+    private fun changeQueue(change: (MusicDownloadQueue) -> MusicDownloadQueue) {
+        synchronized(queueLock) {
+            val next = change(queue)
+            if (next == queue) return
+            queue = next
+            // Once for a whole album, not once per song.
+            queueSave?.cancel()
+            queueSave = scope.launch {
+                delay(300)
+                val text = synchronized(queueLock) { queue.write() }
+                appContext?.let { queuePrefs(it).edit().putString(QUEUE_KEY, text).commit() }
+            }
+        }
+    }
+
+    fun download(song: Song) = downloadAll(listOf(song))
+
+    /** Downloads [songs] one after the other. Songs that are here already, or on their way, are left as they are. */
+    fun downloadAll(songs: List<Song>) {
         if (appContext == null) return
+        val asked = songs.filter { it.videoId.isNotBlank() }.distinctBy { it.videoId }
+        if (asked.isEmpty()) return
+        keep(asked.map { it.videoId })
+        scope.launch { start(asked) }
+    }
+
+    /** Reads the download list, so not on the main thread. */
+    private fun start(songs: List<Song>) {
+        val index = manager?.downloadIndex
+        val fresh = songs.filter { song ->
+            val known = runCatching { index?.getDownload(song.videoId) }.getOrNull()
+            // One that failed before is started over.
+            if (known?.state == Download.STATE_FAILED) manager?.let { m -> onMain { m.removeDownload(song.videoId) } }
+            val wanted = known == null || known.state == Download.STATE_FAILED || known.state == Download.STATE_REMOVING
+            if (!wanted) changeQueue { it.drop(listOf(song.videoId)) }
+            wanted && !preparingJobs.containsKey(song.videoId)
+        }
+        if (fresh.isEmpty()) { refresh(); return }
+        changeQueue { it.wait(fresh) }
+        _state.update { it.copy(starting = it.starting + fresh.associateBy { s -> s.videoId }, error = null) }
+        fresh.forEach(::prepare)
+        refresh()
+    }
+
+    @Volatile private var pausedByUser = false
+
+    private fun online(): Boolean = runCatching {
+        val network = appContext?.getSystemService(ConnectivityManager::class.java) ?: return true
+        network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
+
+    /** The download manager belongs to the main thread. */
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else Handler(Looper.getMainLooper()).post(block)
+    }
+
+    private fun prepare(song: Song) {
         val id = song.videoId
-        if (id.isBlank()) return
-        if (manager?.downloadIndex?.getDownload(id) != null) return
-        if (preparingJobs.containsKey(id)) return
 
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            _state.update { it.copy(starting = it.starting + (id to song), error = null) }
-            prefetchArtwork(song)
             try {
                 val request = prepareMutex.withLock {
+                    // A stream's address runs out after some hours, so only the next few songs get theirs. Without a
+                    // connection the rest waits instead of failing one by one.
+                    while (_state.value.active.size >= READY_AHEAD || !online()) delay(1_500)
+                    prefetchArtwork(song)
                     val stream = withContext(Dispatchers.IO) {
                         MusicStreamResolver.resolve(song.videoId)
                     }
@@ -242,68 +322,87 @@ object MusicDownloads {
                     }
                 }
                 appContext?.let {
-                    DownloadService.sendAddDownload(
-                        it,
-                        MusicDownloadService::class.java,
-                        request,
-                        true
-                    )
+                    try {
+                        DownloadService.sendAddDownload(
+                            it,
+                            MusicDownloadService::class.java,
+                            request,
+                            true
+                        )
+                    } catch (background: IllegalStateException) {
+                        // Android doesn't let an app start this from the background: it downloads without the notification.
+                        onMain {
+                            manager?.addDownload(request)
+                            if (!pausedByUser) manager?.resumeDownloads()
+                        }
+                    }
                 }
+                changeQueue { it.drop(listOf(id)) }
                 refresh()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update {
-                    it.copy(error = error.message ?: "Couldn't download this track.")
-                }
+                // It stays on the list, to be tried again.
+                changeQueue { it.fail(song) }
             } finally {
                 preparingJobs.remove(id)
                 _state.update { it.copy(starting = it.starting - id) }
                 refresh()
             }
         }
-        preparingJobs[id] = job
-        _state.update { it.copy(starting = it.starting + (id to song)) }
+        if (preparingJobs.putIfAbsent(id, job) != null) { job.cancel(); return }
         job.start()
     }
 
-    fun downloadAll(songs: List<Song>) {
-        songs.filter { it.videoId.isNotBlank() }.forEach(::download)
-    }
-
     fun cancel(videoId: String) {
+        changeQueue { it.drop(listOf(videoId)) }
         preparingJobs.remove(videoId)?.cancel()
         manager?.removeDownload(videoId)
         _state.update { it.copy(starting = it.starting - videoId) }
         refresh()
     }
 
-    fun remove(videoId: String) {
-        preparingJobs.remove(videoId)?.cancel()
-        manager?.removeDownload(videoId)
-        refresh()
+    fun remove(videoId: String) = cancel(videoId)
+
+    /** Deletes these songs in a few seconds, unless [undoRemove] is called first. */
+    fun removeSoon(ids: Collection<String>) {
+        finishRemoving()
+        if (ids.isEmpty()) return
+        _leaving.value = ids.toSet()
+        leaveJob = scope.launch(Dispatchers.Main) {
+            delay(UNDO_MS)
+            finishRemoving()
+        }
     }
 
-    fun retry(item: MusicDownloadItem) {
-        manager?.removeDownload(item.videoId)
-        download(item.song)
+    fun undoRemove() {
+        leaveJob?.cancel()
+        _leaving.value = emptySet()
     }
+
+    private fun finishRemoving() {
+        leaveJob?.cancel()
+        val ids = _leaving.value
+        ids.forEach(::remove)
+        _leaving.value = emptySet()
+    }
+
+    /** A song that is asked for again isn't deleted after all. */
+    private fun keep(ids: Collection<String>) {
+        _leaving.update { it - ids.toSet() }
+    }
+
+    fun retry(item: MusicDownloadItem) = download(item.song)
 
     fun pauseAll() {
+        pausedByUser = true
         manager?.pauseDownloads()
         refresh()
     }
 
     fun resumeAll() {
+        pausedByUser = false
         manager?.resumeDownloads()
-        refresh()
-    }
-
-    fun clearCompleted() {
-        val settled = downloads().filter {
-            it.state == Download.STATE_COMPLETED || it.state == Download.STATE_FAILED
-        }
-        settled.forEach { manager?.removeDownload(it.request.id) }
         refresh()
     }
 
@@ -367,7 +466,12 @@ object MusicDownloads {
     private fun refresh() {
         scope.launch {
             val m = manager ?: return@launch
-            val items = downloads()
+            val stored = downloads().filter { it.state != Download.STATE_REMOVING }
+            val known = stored.mapTo(HashSet()) { it.request.id }
+            val notFound = synchronized(queueLock) { queue.failed.values.toList() }
+                .filter { it.videoId !in known && !preparingJobs.containsKey(it.videoId) }
+                .map { MusicDownloadItem(it, MusicDownloadStatus.FAILED, 0f, 0L, 0L) }
+            val items = stored
                 .mapNotNull { download ->
                     val song = songFromDownloadData(download.request.data)
                         ?: Song(
@@ -385,6 +489,7 @@ object MusicDownloads {
                         failureReason = download.failureReason
                     )
                 }
+                .plus(notFound)
                 .sortedWith(
                     compareBy<MusicDownloadItem> {
                         when (it.status) {
@@ -554,34 +659,10 @@ object MusicDownloads {
         }
     }
 
-    private fun Song.toDownloadData(): ByteArray = JSONObject().apply {
-        put("videoId", videoId)
-        put("title", title)
-        put("artist", artist)
-        put("thumbnailUrl", thumbnailUrl ?: JSONObject.NULL)
-        put("durationText", durationText ?: JSONObject.NULL)
-        put("artistId", artistId ?: JSONObject.NULL)
-        put("albumId", albumId ?: JSONObject.NULL)
-        put("albumName", albumName ?: JSONObject.NULL)
-        put("isVideo", isVideo)
-    }.toString().toByteArray(Charsets.UTF_8)
+    private fun Song.toDownloadData(): ByteArray =
+        MusicDownloadQueue.songToJson(this).toString().toByteArray(Charsets.UTF_8)
 
     private fun songFromDownloadData(data: ByteArray?): Song? = runCatching {
-        val json = JSONObject(String(data ?: return null, Charsets.UTF_8))
-        val videoId = json.optString("videoId").takeIf { it.isNotBlank() } ?: return null
-        Song(
-            videoId = videoId,
-            title = json.optString("title", videoId),
-            artist = json.optString("artist"),
-            thumbnailUrl = json.stringOrNull("thumbnailUrl"),
-            durationText = json.stringOrNull("durationText"),
-            artistId = json.stringOrNull("artistId"),
-            albumId = json.stringOrNull("albumId"),
-            albumName = json.stringOrNull("albumName"),
-            isVideo = json.optBoolean("isVideo", false)
-        )
+        MusicDownloadQueue.songFromJson(JSONObject(String(data ?: return null, Charsets.UTF_8)))
     }.getOrNull()
-
-    private fun JSONObject.stringOrNull(name: String): String? =
-        if (isNull(name)) null else optString(name).takeIf { it.isNotBlank() }
 }

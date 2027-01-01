@@ -36,14 +36,13 @@ object InAppLogger {
 
     private val maxLines = DEFAULT_MAX_LOG_LINES
     private val _entries = MutableStateFlow<List<InAppLogEntry>>(emptyList())
-    private val _lines = MutableStateFlow<List<String>>(emptyList())
 
     val entries: StateFlow<List<InAppLogEntry>> = _entries.asStateFlow()
 
     /**
      * Backward-compatible text-only view for existing callers.
      */
-    val lines: StateFlow<List<String>> = _lines.asStateFlow()
+    val lines: List<String> get() = _entries.value.map { it.line }
 
     fun debug(tag: String, message: String) = log(InAppLogLevel.Debug, tag, message)
     fun info(tag: String, message: String) = log(InAppLogLevel.Info, tag, message)
@@ -141,23 +140,16 @@ object InAppLogger {
 
     fun clear() {
         _entries.value = emptyList()
-        syncLines(emptyList())
     }
 
     private fun appendEntry(entry: InAppLogEntry) {
         _entries.update { current ->
-            val updated = if (current.size < maxLines) {
+            if (current.size < maxLines) {
                 current + entry
             } else {
                 current.drop(current.size - maxLines + 1) + entry
             }
-            syncLines(updated)
-            updated
         }
-    }
-
-    private fun syncLines(entries: List<InAppLogEntry>) {
-        _lines.value = entries.map { it.line }
     }
 
     private fun deriveCategory(tag: String): String {

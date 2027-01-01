@@ -590,9 +590,9 @@ internal fun MusicWideCachedPage(
 
 /** The Downloads page: the whole downloads manager, in the Library, with no page of its own to open. */
 @Composable
-internal fun MusicWideDownloadsPage(onPlay: (List<Song>, Int) -> Unit) {
+internal fun MusicWideDownloadsPage(onPlay: (List<Song>, Int) -> Unit, pick: MusicPickSources) {
     MusicWideCentered(MusicWideListMaxWidth) {
-        MusicDownloadsScreen(onClose = {}, onPlay = onPlay, embedded = true)
+        MusicDownloadsScreen(onClose = {}, onPlay = onPlay, embedded = true, pick = pick)
     }
 }
 

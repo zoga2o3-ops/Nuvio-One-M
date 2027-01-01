@@ -82,4 +82,20 @@ class NavBarPinsTest {
         assertTrue(next.curio)
         assertEquals(listOf(AppScreenTab.Library), next.tabs)
     }
+
+    @Test
+    fun theRemoteSharesTheSlotsWithCurioAndTheTabs() {
+        val full = NavPins(listOf(AppScreenTab.Library, AppScreenTab.Music), curio = true)
+        val pinned = togglePinnedRemote(full)
+        assertEquals(NavPins(listOf(AppScreenTab.Music), curio = true, remote = true), pinned)
+        assertEquals(pinned, parseNavPins(encodeNavPins(pinned)))
+        assertEquals(listOf(AppScreenTab.LiveTv), togglePinnedTab(pinned, AppScreenTab.LiveTv).tabs)
+        assertEquals(pinned.copy(remote = false), togglePinnedRemote(pinned))
+    }
+
+    @Test
+    fun theRemoteIsOnTheNewBarsOnlyOnceItIsAdded() {
+        assertTrue("remote" !in parseNavNewPins(null))
+        assertEquals(listOf("library", "remote"), parseNavNewPins("library,remote"))
+    }
 }

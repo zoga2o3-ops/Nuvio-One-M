@@ -22,6 +22,8 @@ internal object HubPageHost {
         val app = context.applicationContext
         HubHost.page = { name, arg, onBack -> HubPageOf(name, arg, onBack) }
         HubHost.homeRow = { RoadsHomeRow() }
+        HubHost.roadMapsOn = { com.nuvio.app.roads.FranchiseRepository.get(app).onHome }
+        HubHost.setRoadMapsOn = { com.nuvio.app.roads.FranchiseRepository.get(app).setOnHome(it) }
         LiveTvHost.addToChannelDialog = { item, imdbId, poster, onDone -> AddToChannelSheet(item, imdbId, poster, onDone) }
         LiveTvHost.skipChannelCredits = { ChannelCredits.skips(app) }
     }

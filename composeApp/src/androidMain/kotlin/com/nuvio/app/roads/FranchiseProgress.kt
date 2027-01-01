@@ -66,6 +66,8 @@ object FranchiseProgress {
         val started = ids.any { id -> watched.startedEpisodes[id].orEmpty().any { covers(node, it) } }
         val from = node.episodeFrom ?: 1
         val seasons = node.seasons.ifEmpty { counts?.keys?.filter { it > 0 }?.sorted().orEmpty() }
+            // Specials come after the seasons they share a stop with.
+            .sortedBy { if (it == 0) Int.MAX_VALUE else it }
         val total = when {
             node.episodeTo != null -> node.episodeTo - from + 1
             seasons.isNotEmpty() && counts != null && seasons.all { (counts[it] ?: 0) > 0 } ->

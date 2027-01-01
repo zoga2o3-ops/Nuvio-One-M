@@ -263,6 +263,7 @@ internal fun AppGate(
     }
 
     LaunchedEffect(gateScreen, renderMainContent, onMainContentMountChanged) {
+        com.nuvio.app.features.discord.DiscordHost.door?.inside(gateScreen == AppGateScreen.Main.name)
         if (renderMainContent) return@LaunchedEffect
         when (gateScreen) {
             AppGateScreen.Main.name -> {

@@ -380,7 +380,10 @@ internal fun MusicLibraryScreen(
                     isPlaying = playback.isPlaying,
                     onPlay = playAny
                 )
-                else -> MusicWideDownloadsPage(onPlay = playAny)
+                else -> MusicWideDownloadsPage(
+                    onPlay = playAny,
+                    pick = MusicPickSources(allLiked, recents, playlists, accountPlaylists)
+                )
             }
         }
     }

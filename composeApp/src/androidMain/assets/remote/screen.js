@@ -5,6 +5,7 @@ const send = (t, fields = {}) => Phone.action(JSON.stringify({...fields,t}))
 const options = {vib:true, awake:false, swipe:false, own:'', back:'Colored', hue:285}
 const tvs = new Map()
 const swatch = document.createElement('canvas').getContext('2d')
+let tvOff=false
 let page='find', sheet='', wiz='', noDev=false, undo=false, googleTv=null, digits='', nameTV='', pin='', wrong=false, waiting=false
 let scanning=''
 let state={}, playing, received=0, phoneColors=[], pictures=new Map(), press, toastTimer, touching=false, stale=false, painted=''
@@ -77,6 +78,7 @@ function update(type,data={}){
       break
     default:
       nameTV=data.name || nameTV
+      tvOff=data.off===true
       page=type; sheet=''; pin=''; wrong=data.wrong; waiting=false
       state={}; playing=null; pictures.clear()
       if(type==='connecting') forgetTv()
@@ -104,14 +106,14 @@ function televisions(){
 }
 function connection(){
   if(page==='hello') return `<div class="big1"><img class="mark" src="icon.png" alt=""><h1>Control ${esc(nameTV||'your TV')} from here</h1><p>Nothing to install and no sign-in. The TV shows a code, and you type it here.</p><div class="col2">${button('retry','Connect','pri')}</div></div>`
-  if(page==='find') return heading('TV remote')+`<div class="body"><p class="note top">TVs on this Wi-Fi with Nuvio One open.</p>${tvs.size?group(televisions()):''}${group(scanner()+address())}<p class="note">Can't see your TV? Open Nuvio One on it and turn on Phone and watch remotes in Settings, Remote buttons. This device has to be on the same Wi-Fi.</p></div>`
+  if(page==='find') return heading('TV remote')+`<div class="body"><p class="note top">TVs on this Wi-Fi with Nuvio One open.</p>${tvs.size?group(televisions()):''}${group(scanner()+address())}<p class="note">Can't see your TV? Open Nuvio One on it and turn on Phone and watch remotes in Settings, Remote. This device has to be on the same Wi-Fi.</p></div>`
   if(page==='connecting') return heading('Connect to '+nameTV)+`<div class="big1">${I.tv}<p>Connecting...</p></div>`
   if(page==='code') return heading('Connect to '+nameTV)+`<div class="big1" style="padding-top:8px"><p role="status">${wrong?"<span class='err'>That code didn't match. Check the TV and try again.</span>":"Type the code that's on the TV. You only do this once."}</p>
     <div class="pin num ${wrong?'bad':''}">${[0,1,2,3].map(i=>`<i class="${i===pin.length&&!wrong?'c':''}">${pin[i]||''}</i>`).join('')}</div></div>
     <div class="nump num">${[1,2,3,4,5,6,7,8,9,'',0,'x'].map(n=>n===''?'<span></span>':`<button data-a="pin:${n}" ${n==='x'?'aria-label="Delete"':''}>${n==='x'?I.bksp:n}</button>`).join('')}</div>`
   const lost=page==='lost'
   const [title,detail]={
-    lost:[nameTV+" isn't answering","Nuvio One may be closed, or this device left the Wi-Fi. The remote can't open Nuvio One, so open it with the TV's remote."],
+    lost:tvOff?[nameTV+" isn't ready for a remote","Open Nuvio One on the TV, then go to <b>Settings</b>, <b>Remote</b>, <b>Phone and watch remotes</b> and make sure it's turned on."]:[nameTV+" isn't answering","Nuvio One may be closed, or this device left the Wi-Fi. The remote can't open Nuvio One, so open it with the TV's remote."],
     removed:['This device was removed','Connect again with a new code from the TV.'],
     expired:['That QR code no longer works','Open it again on the TV and scan the new one, or connect with a code.'],
     exhausted:["That code didn't match",'Connect again with a new code from the TV.'],
@@ -315,7 +317,7 @@ function act(action){
       sheet=''; break
     case 'connect': {
       const host=$('.fl input').value.trim().replace(/:8230$/,'')
-      if(!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)||host.split('.').length!==4||
+      if(!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(host)||host.split('.').length!==4||
           host.split('.').some(n=>! /^(0|[1-9]\d{0,2})$/.test(n)||+n>255)){
         $('.shb .err').hidden=false; return
       }

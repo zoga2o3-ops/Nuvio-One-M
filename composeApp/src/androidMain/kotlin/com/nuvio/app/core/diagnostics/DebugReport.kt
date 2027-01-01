@@ -79,6 +79,12 @@ object DebugReportBuilder {
             section("MEMORY")
             appendLine(memoryInfo(context))
 
+            section("SLOW MOMENTS")
+            appendLine(SlowLog.read(context))
+
+            section("TV REMOTE")
+            appendLine(com.nuvio.app.remote.RemoteLog.text(context))
+
             section("LIVE TV")
             appendLine(LiveTvLoadReport.shortText(limit = 8_000))
 
@@ -184,21 +190,25 @@ object DebugReportBuilder {
      * included because they can still hold a crash from an earlier process of the same app, which
      * is the case that matters most when someone reports that the app closed.
      */
-    private fun readRecentLogs(maxLines: Int = 600): String {
+    private fun readRecentLogs(maxLines: Int = 1_500): String {
         val inApp = runCatching {
-            InAppLogger.lines.value.takeLast(maxLines).joinToString("\n")
+            InAppLogger.lines.takeLast(maxLines).let { LogLines.collapse(it) }.joinToString("\n")
         }.getOrDefault("")
-        val thisSession = logcatTail(buffer = "main", maxLines = 1_000, pid = Process.myPid())
+        val thisSession = logcatTail(buffer = "main", maxLines = 8_000, pid = Process.myPid())
         val olderSession = logcatTail(buffer = "main", maxLines = 20_000, pid = null)
             .takeIf { it.contains("FATAL EXCEPTION") || it.contains("beginning of crash") }
         val crashBuffer = logcatTail(buffer = "crash", maxLines = 300, pid = null)
+        // Each part has its own room, so a busy one can't push out the others.
         val sections = buildList {
-            if (inApp.isNotBlank()) add("-- in-app log --\n$inApp")
-            if (thisSession.isNotBlank()) add("-- logcat, this session --\n$thisSession")
-            if (!olderSession.isNullOrBlank()) add("-- logcat, this app --\n$olderSession")
-            if (crashBuffer.isNotBlank()) add("-- logcat, crash buffer --\n$crashBuffer")
+            if (inApp.isNotBlank()) add("-- in-app log --\n${inApp.takeLast(70_000)}")
+            if (thisSession.isNotBlank()) add("-- logcat, this session --\n${thisSession.takeLast(70_000)}")
+            if (!olderSession.isNullOrBlank()) {
+                val crash = olderSession.lastIndexOf("FATAL EXCEPTION").takeIf { it >= 0 } ?: (olderSession.length - 20_000)
+                add("-- logcat, this app --\n${olderSession.drop((crash - 4_000).coerceAtLeast(0)).take(20_000)}")
+            }
+            if (crashBuffer.isNotBlank()) add("-- logcat, crash buffer --\n${crashBuffer.takeLast(20_000)}")
         }
-        return sections.joinToString("\n\n").takeLast(180_000)
+        return sections.joinToString("\n\n")
             .ifBlank { "No recent log lines were available." }
     }
 
@@ -211,7 +221,9 @@ object DebugReportBuilder {
         // The YouTube engine logs a "Path not found" line for every optional JSON field it reads.
         // One video lookup can fill the buffer and push the app's own lines out of the report.
         output.lineSequence()
-            .filterNot { it.contains("JsonPathTypeAdapter") }
+            // The metadata lines are in the in-app log already, without the start of every answer.
+            .filterNot { it.contains("JsonPathTypeAdapter") || it.contains("D/MetaDetailsRepo") }
+            .toList().let { LogLines.collapse(it) }
             .joinToString("\n")
             .trimEnd()
     }.getOrDefault("")

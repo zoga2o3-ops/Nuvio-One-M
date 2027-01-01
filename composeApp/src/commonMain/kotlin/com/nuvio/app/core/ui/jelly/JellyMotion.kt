@@ -97,6 +97,8 @@ internal class JellyMotion(initialIndex: Int, count: Int) {
     }
 
     fun begin(x: Float, y: Float) {
+        // A touch on a bar that is being resized or hidden can come without a real position.
+        if (!x.isFinite() || !y.isFinite()) return
         downX = x.toDouble()
         downY = y.toDouble().coerceIn(0.0, height)
         originX = downX.coerceIn(0.0, width)
@@ -115,7 +117,7 @@ internal class JellyMotion(initialIndex: Int, count: Int) {
     }
 
     fun drag(x: Float, y: Float) {
-        if (!dragging || tabWidth <= 0) return
+        if (!dragging || tabWidth <= 0 || !x.isFinite() || !y.isFinite()) return
         val dx = x.toDouble()
         val dy = y.toDouble()
         // A vertical settings-list scroll must not enable icon refraction. Only a meaningful

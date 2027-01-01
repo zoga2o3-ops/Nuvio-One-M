@@ -50,6 +50,10 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Tv
+import com.nuvio.app.features.playontv.PlayOnTv
+import com.nuvio.app.features.playontv.TvTitle
+import com.nuvio.app.features.playontv.rememberTvs
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
@@ -177,9 +181,11 @@ import com.nuvio.app.features.watching.application.WatchingActions
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.core.ui.rememberArtworkDominantColor
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -309,44 +315,46 @@ fun MetaDetailsScreen(
         trackingSettingsUiState.watchProgressSource,
     ) {
         val meta = displayedMeta ?: return@LaunchedEffect
-        val posterKey = watchedItemKey(meta.type, meta.id)
-        val expectedEpisodeKeys = meta.videos.map { episode ->
-            watchedItemKey(meta.type, meta.id, episode.season, episode.episode)
-        }
-        val matchedEpisodeKeys = expectedEpisodeKeys.filter(watchedUiState.watchedKeys::contains)
-        val completedProgressMatches = meta.videos.count { episode ->
-            val videoId = buildPlaybackVideoId(
-                parentMetaId = meta.id,
-                seasonNumber = episode.season,
-                episodeNumber = episode.episode,
-                fallbackVideoId = episode.id,
-            )
-            progressByVideoId[videoId]?.isEffectivelyCompleted == true
-        }
-        val directItemKeys = watchedUiState.items
-            .asSequence()
-            .filter { item -> item.id == meta.id }
-            .take(10)
-            .joinToString(separator = ",") { item ->
-                watchedItemKey(item.type, item.id, item.season, item.episode)
+        withContext(Dispatchers.Default) {
+            val posterKey = watchedItemKey(meta.type, meta.id)
+            val expectedEpisodeKeys = meta.videos.map { episode ->
+                watchedItemKey(meta.type, meta.id, episode.season, episode.episode)
             }
-        val titleCandidateKeys = watchedUiState.items
-            .asSequence()
-            .filter { item -> item.name.equals(meta.name, ignoreCase = true) }
-            .take(10)
-            .joinToString(separator = ",") { item ->
-                watchedItemKey(item.type, item.id, item.season, item.episode)
+            val matchedEpisodeKeys = expectedEpisodeKeys.filter(watchedUiState.watchedKeys::contains)
+            val completedProgressMatches = meta.videos.count { episode ->
+                val videoId = buildPlaybackVideoId(
+                    parentMetaId = meta.id,
+                    seasonNumber = episode.season,
+                    episodeNumber = episode.episode,
+                    fallbackVideoId = episode.id,
+                )
+                progressByVideoId[videoId]?.isEffectivelyCompleted == true
             }
-        watchedMarkerDiagnosticLog.i {
-            "marker state requestedSource=${trackingSettingsUiState.watchProgressSource} " +
-                "content=${meta.type}:${meta.id} repositoryLoaded=${watchedUiState.isLoaded} " +
-                "remoteLoaded=${watchedUiState.hasLoadedRemoteItems} repositoryItems=${watchedUiState.items.size} " +
-                "posterKey=$posterKey posterInWatched=${posterKey in watchedUiState.watchedKeys} " +
-                "posterInFullyWatched=${posterKey in fullyWatchedSeriesKeys} videos=${meta.videos.size} " +
-                "episodeMarkerMatches=${matchedEpisodeKeys.size} completedProgressMatches=$completedProgressMatches " +
-                "directItemKeys=[$directItemKeys] titleCandidateKeys=[$titleCandidateKeys] " +
-                "expectedEpisodeKeys=[${expectedEpisodeKeys.take(10).joinToString(",")}] " +
-                "repositoryKeySample=[${watchedUiState.watchedKeys.take(10).joinToString(",")}]"
+            val directItemKeys = watchedUiState.items
+                .asSequence()
+                .filter { item -> item.id == meta.id }
+                .take(10)
+                .joinToString(separator = ",") { item ->
+                    watchedItemKey(item.type, item.id, item.season, item.episode)
+                }
+            val titleCandidateKeys = watchedUiState.items
+                .asSequence()
+                .filter { item -> item.name.equals(meta.name, ignoreCase = true) }
+                .take(10)
+                .joinToString(separator = ",") { item ->
+                    watchedItemKey(item.type, item.id, item.season, item.episode)
+                }
+            watchedMarkerDiagnosticLog.i {
+                "marker state requestedSource=${trackingSettingsUiState.watchProgressSource} " +
+                    "content=${meta.type}:${meta.id} repositoryLoaded=${watchedUiState.isLoaded} " +
+                    "remoteLoaded=${watchedUiState.hasLoadedRemoteItems} repositoryItems=${watchedUiState.items.size} " +
+                    "posterKey=$posterKey posterInWatched=${posterKey in watchedUiState.watchedKeys} " +
+                    "posterInFullyWatched=${posterKey in fullyWatchedSeriesKeys} videos=${meta.videos.size} " +
+                    "episodeMarkerMatches=${matchedEpisodeKeys.size} completedProgressMatches=$completedProgressMatches " +
+                    "directItemKeys=[$directItemKeys] titleCandidateKeys=[$titleCandidateKeys] " +
+                    "expectedEpisodeKeys=[${expectedEpisodeKeys.take(10).joinToString(",")}] " +
+                    "repositoryKeySample=[${watchedUiState.watchedKeys.take(10).joinToString(",")}]"
+            }
         }
     }
 
@@ -618,10 +626,12 @@ fun MetaDetailsScreen(
                     watchProgressUiState.entries,
                 ) {
                     if (watchedUiState.isLoaded && watchProgressUiState.hasLoadedRemoteProgress) {
-                        WatchingActions.reconcileSeriesWatchedState(
-                            meta = meta,
-                            todayIsoDate = todayIsoDate,
-                        )
+                        withContext(Dispatchers.Default) {
+                            WatchingActions.reconcileSeriesWatchedState(
+                                meta = meta,
+                                todayIsoDate = todayIsoDate,
+                            )
+                        }
                     }
                 }
                 val movieProgress = progressByVideoId[meta.id]
@@ -832,6 +842,32 @@ fun MetaDetailsScreen(
                             watchAgainText
                         else -> playText
                     }
+                }
+                val tvsHere = rememberTvs().isNotEmpty()
+                val tvEpisodes = remember(tvsHere, meta, todayIsoDate, watchedUiState.watchedKeys, progressByVideoId) {
+                    if (!tvsHere || !(meta.type == "series" || meta.videos.any { it.season != null || it.episode != null })) emptyList()
+                    else meta.sortedPlayableEpisodes().filter { it.available && it.isReleasedBy(todayIsoDate) }.map { video ->
+                        com.nuvio.app.features.playontv.TvEpisode(
+                            meta.tvTitle(video), video.thumbnail,
+                            isEpisodeWatchedForActions(meta, video, watchedUiState.watchedKeys, progressByVideoId),
+                        )
+                    }
+                }
+                val primaryTvTitle = when {
+                    shufflePoolEmpty -> null
+                    (meta.type == "series" || hasEpisodes) && seriesAction != null -> TvTitle(
+                        id = meta.id,
+                        type = meta.type,
+                        videoId = seriesStreamVideoId ?: seriesAction.videoId,
+                        name = meta.name,
+                        season = seriesAction.seasonNumber,
+                        episode = seriesAction.episodeNumber,
+                        episodeName = seriesAction.episodeTitle,
+                        poster = meta.poster,
+                        episodes = tvEpisodes,
+                    )
+                    meta.type == "series" || hasEpisodes -> tvEpisodes.firstOrNull()?.title?.copy(episodes = tvEpisodes)
+                    else -> TvTitle(id = meta.id, type = meta.type, videoId = meta.id, name = meta.name, poster = meta.poster)
                 }
                 val onPrimaryPlayClick: () -> Unit = {
                     stopHeroTrailerForNavigation()
@@ -1324,6 +1360,7 @@ fun MetaDetailsScreen(
                                                             bellName = meta.name,
                                                             seriesItem = if (meta.type.equals("series", true) || meta.type.equals("movie", true)) meta.toMetaPreview() else null,
                                                             seriesImdbId = meta.imdbId ?: meta.id.takeIf { it.startsWith("tt") },
+                                                            tvTitle = primaryTvTitle,
                                                         )
                                                     }
                                                 } else {
@@ -1368,6 +1405,7 @@ fun MetaDetailsScreen(
                                         contentMaxWidth = if (isTablet && !useTabletLayout) contentMaxWidth else Dp.Unspecified,
                                         playButtonLabel = playButtonLabel,
                                         isPrimaryPlayEnabled = isPrimaryPlayEnabled,
+                                        tvTitle = primaryTvTitle,
                                         isSaved = isSaved,
                                         isWatched = isWatched,
                                         onPrimaryPlayClick = onPrimaryPlayClick,
@@ -1607,6 +1645,9 @@ fun MetaDetailsScreen(
                                 showPlayManually = showManualPlayOption,
                                 onPlayManually = {
                                     onEpisodeManualPlayClick(selectedEpisode)
+                                },
+                                onPlayOnTv = if (rememberTvs().isEmpty()) null else {
+                                    { PlayOnTv.send(meta.tvTitle(selectedEpisode)) }
                                 },
                                 userRating = episodeUserRating,
                                 onRate = if (canRateEpisode && episodeRatingTarget != null) {
@@ -1914,6 +1955,7 @@ fun MetaDetailsScreen(
             val rateEpisodeLabel = zoomEpisodeUserRating?.let {
                 "${stringResource(Res.string.user_rating_rate_episode)} · ${stringResource(Res.string.user_rating_value, it)}"
             } ?: stringResource(Res.string.user_rating_rate_episode)
+            val episodeTvs = rememberTvs()
             NuvioPosterZoomActionOverlay(
                 imageUrl = zoomAnchor.imageUrl ?: selectedEpisode.thumbnail ?: meta.background ?: meta.poster,
                 title = selectedEpisode.title,
@@ -1995,6 +2037,15 @@ fun MetaDetailsScreen(
                                         userRatingSheetRequest = request
                                     }
                                 },
+                            ),
+                        )
+                    }
+                    if (episodeTvs.isNotEmpty()) {
+                        add(
+                            PosterZoomOverlayAction(
+                                icon = Icons.Default.Tv,
+                                label = stringResource(Res.string.tv_play),
+                                onSelected = { PlayOnTv.send(meta.tvTitle(selectedEpisode)) },
                             ),
                         )
                     }
@@ -2161,6 +2212,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     contentMaxWidth: Dp,
     playButtonLabel: String,
     isPrimaryPlayEnabled: Boolean,
+    tvTitle: TvTitle?,
     isSaved: Boolean,
     isWatched: Boolean,
     onPrimaryPlayClick: () -> Unit,
@@ -2253,6 +2305,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     horizontalScrollPadding = contentHorizontalPadding,
                     playButtonLabel = playButtonLabel,
                     isPrimaryPlayEnabled = isPrimaryPlayEnabled,
+                    tvTitle = tvTitle,
                     isSaved = isSaved,
                     isWatched = isWatched,
                     onPrimaryPlayClick = onPrimaryPlayClick,
@@ -2439,6 +2492,7 @@ private fun ConfiguredMetaSections(
     horizontalScrollPadding: Dp,
     playButtonLabel: String,
     isPrimaryPlayEnabled: Boolean,
+    tvTitle: TvTitle?,
     isSaved: Boolean,
     isWatched: Boolean,
     onPrimaryPlayClick: () -> Unit,
@@ -2533,6 +2587,7 @@ private fun ConfiguredMetaSections(
                     seriesImdbId = meta.imdbId ?: meta.id.takeIf { it.startsWith("tt") },
                     pinnedDetailActions = settings.pinnedDetailActions,
                     hideDetailMoreButton = settings.hideDetailMoreButton,
+                    tvTitle = tvTitle,
                 )
             }
             MetaScreenSectionKey.OVERVIEW -> {
@@ -2766,3 +2821,19 @@ private fun Color.blendTowards(target: Color, fraction: Float): Color {
         alpha = alpha + (target.alpha - alpha) * clamped,
     )
 }
+
+private fun MetaDetails.tvTitle(video: MetaVideo) = TvTitle(
+    id = id,
+    type = type,
+    videoId = video.id.takeIf { it.isNotBlank() } ?: buildPlaybackVideoId(
+        parentMetaId = id,
+        seasonNumber = video.season,
+        episodeNumber = video.episode,
+        fallbackVideoId = video.id,
+    ),
+    name = name,
+    season = video.season,
+    episode = video.episode,
+    episodeName = video.title,
+    poster = poster,
+)

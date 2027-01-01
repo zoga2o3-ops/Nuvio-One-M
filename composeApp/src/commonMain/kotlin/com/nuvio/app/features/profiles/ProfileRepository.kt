@@ -341,6 +341,7 @@ object ProfileRepository {
             com.nuvio.app.core.sync.ProviderCredentialExternal.removeProfile(profileIndex)
             UsenetRepository.removeProfile(profileIndex)
             com.nuvio.app.features.kids.KidsProfiles.deleted(profileIndex)
+            com.nuvio.app.features.discord.DiscordHost.door?.removeProfile(profileIndex)
             _state.value = _state.value.copy(
                 profiles = remaining,
                 activeProfile = if (_state.value.activeProfile?.profileIndex == profileIndex) {
@@ -366,6 +367,7 @@ object ProfileRepository {
             com.nuvio.app.core.sync.ProviderCredentialExternal.removeProfile(profileIndex)
             UsenetRepository.removeProfile(profileIndex)
             com.nuvio.app.features.kids.KidsProfiles.deleted(profileIndex)
+            com.nuvio.app.features.discord.DiscordHost.door?.removeProfile(profileIndex)
             // Remote deletion succeeded; remove device-local authentication artifacts even if
             // the subsequent profile refresh is interrupted or unavailable.
             val localLockCleanupSucceeded = withContext(Dispatchers.IO) {

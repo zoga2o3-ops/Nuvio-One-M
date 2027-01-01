@@ -3,6 +3,8 @@ package com.nuvio.app.features.watched
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetaLookupOutcome
+import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.simkl.SimklSyncRepository
 import com.nuvio.app.features.simkl.toSimklShowIdSiblings
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -16,15 +18,35 @@ import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
-private const val BADGE_RESOLUTION_CONCURRENCY = 2
 private const val AMBIGUOUS_MARKER = "__ambiguous__"
 
 private val log = Logger.withTag("WatchedBadgeBulk")
+private val badgeMemory = WatchedBadgeMemory()
+private val badgeLock = Mutex()
+
+private class BadgeMeta(val meta: MetaDetails?, val later: Boolean = false)
+
+/** A show's episode list for its watched mark: nothing else about the show is needed, so nothing else is looked up. */
+private suspend fun badgeMeta(contentId: String): BadgeMeta = try {
+    val known = MetaDetailsRepository.peek(type = "series", id = contentId)
+    if (known != null) BadgeMeta(known)
+    else if (ServerItemRef.parse(contentId) != null) BadgeMeta(MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false))
+    else when (val found = MetaDetailsRepository.fetchLightweight(type = "series", id = contentId)) {
+        is MetaLookupOutcome.Loaded -> BadgeMeta(found.meta)
+        is MetaLookupOutcome.Throttled -> BadgeMeta(null, later = true)
+        MetaLookupOutcome.Unavailable -> BadgeMeta(null)
+        MetaLookupOutcome.Failed -> BadgeMeta(MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false))
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Throwable) {
+    BadgeMeta(null)
+}
 
 suspend fun resolveWatchedBadgesBulk(
     watchedItems: List<WatchedItem>,
@@ -52,54 +74,70 @@ suspend fun resolveWatchedBadgesBulk(
 
     log.i { "Bulk badge resolution starting: ${touchedSeriesIds.size} series candidates" }
 
-    val semaphore = Semaphore(BADGE_RESOLUTION_CONCURRENCY)
+    // Trackers can know the same episode under other ids, so for them any change means looking again.
+    val trackerState = if (TrackingSettingsRepository.uiState.value.watchProgressSource.providerId != null) watchedKeys.hashCode() else 0
+    val watchedById = watchedItems.groupBy(WatchedItem::id)
+    val finishedById = progressEntries.filter(WatchProgressEntry::isEffectivelyCompleted).groupBy(WatchProgressEntry::parentMetaId)
+    val finishedVideos = progressEntries.filter(WatchProgressEntry::isEffectivelyCompleted).mapTo(HashSet(), WatchProgressEntry::videoId)
+    fun stateOf(ids: Set<String>): Int {
+        val episodes = HashSet<Any?>()
+        ids.forEach { id ->
+            watchedById[id].orEmpty().forEach { episodes.add(it.season to it.episode) }
+            finishedById[id].orEmpty().forEach { episodes.add(it.videoId) }
+        }
+        return 31 * episodes.hashCode() + trackerState
+    }
+
     val resolvedIds = mutableSetOf<String>()
     val resolvedStates = linkedMapOf<String, Boolean>()
+    var asked = 0
 
-    for (contentId in touchedSeriesIds) {
-        semaphore.withPermit {
-            val meta = try {
-                MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
+    badgeLock.withLock {
+        for (contentId in touchedSeriesIds) {
+            val now = WatchedClock.nowEpochMs()
+            val known = badgeMemory.recall(contentId, todayIsoDate, now, ::stateOf)
+            if (known != null) {
+                known.key?.let { resolvedStates[it] = known.watched }
+                if (known.hasEpisodes) resolvedIds.add(contentId)
+                continue
             }
-            if (meta != null) {
-                val isFullyWatched = WatchedRepository.calculateFullyWatchedSeriesState(
-                    meta = meta,
-                    todayIsoDate = todayIsoDate,
-                    isEpisodeWatched = { episode ->
-                        val keys = watchedItemKeys(meta.type, meta.id, episode.season, episode.episode)
-                        if (keys.any(watchedKeys::contains)) {
-                            true
+            asked++
+            val answer = badgeMeta(contentId)
+            if (answer.later) continue
+            val meta = answer.meta
+            if (meta == null) {
+                badgeMemory.missed(contentId, todayIsoDate, now, ::stateOf)
+                continue
+            }
+            val isFullyWatched = WatchedRepository.calculateFullyWatchedSeriesState(
+                meta = meta,
+                todayIsoDate = todayIsoDate,
+                isEpisodeWatched = { episode ->
+                    val keys = watchedItemKeys(meta.type, meta.id, episode.season, episode.episode)
+                    if (keys.any(watchedKeys::contains)) {
+                        true
+                    } else {
+                        val episodeNumber = episode.episode
+                        if (episodeNumber != null) {
+                            com.nuvio.app.features.simkl.SimklAnimeWatchedFallback.isWatched(episode.id, episodeNumber)
                         } else {
-                            val episodeNumber = episode.episode
-                            if (episodeNumber != null) {
-                                com.nuvio.app.features.simkl.SimklAnimeWatchedFallback.isWatched(episode.id, episodeNumber)
-                            } else {
-                                false
-                            }
+                            false
                         }
-                    },
-                    isEpisodeCompleted = { episode ->
-                        val playbackId = meta.episodePlaybackId(episode)
-                        progressEntries.any { entry ->
-                            entry.videoId == playbackId && entry.isEffectivelyCompleted
-                        }
-                    },
-                )
-                resolvedStates[watchedItemKey(meta.type, meta.id)] = isFullyWatched
-                if (meta.type.isSeriesLikeWatchedType() && meta.videos.isNotEmpty()) {
-                    resolvedIds.add(contentId)
-                }
-            }
+                    }
+                },
+                isEpisodeCompleted = { episode -> meta.episodePlaybackId(episode) in finishedVideos },
+            )
+            val key = watchedItemKey(meta.type, meta.id)
+            val hasEpisodes = meta.type.isSeriesLikeWatchedType() && meta.videos.isNotEmpty()
+            resolvedStates[key] = isFullyWatched
+            if (hasEpisodes) resolvedIds.add(contentId)
+            badgeMemory.keep(contentId, meta.id, key, isFullyWatched, hasEpisodes, todayIsoDate, ::stateOf)
+            yield()
         }
-        yield()
     }
 
     WatchedRepository.updateFullyWatchedSeriesStates(resolvedStates)
-    log.i { "Bulk badge resolution complete: resolved ${resolvedIds.size}/${touchedSeriesIds.size}" }
+    log.i { "Bulk badge resolution complete: resolved ${resolvedIds.size}/${touchedSeriesIds.size}, looked up $asked" }
 
     // Sibling expansion
     expandFullyWatchedWithSiblings()

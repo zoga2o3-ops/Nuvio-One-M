@@ -2,91 +2,35 @@ package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
-import com.nuvio.app.features.discord.DiscordPlaybackInfo
-import com.nuvio.app.features.discord.DiscordRpcConfig
-import com.nuvio.app.features.discord.DiscordRpcRepository
-import kotlinx.coroutines.flow.distinctUntilChanged
+import com.nuvio.app.features.discord.DiscordHost
+import com.nuvio.app.features.discord.DiscordVideo
 
-private val imdbIdPattern = Regex("tt\\d{5,}")
-
+/** Lets Discord ask what this player plays, for as long as it is there. */
 @Composable
-internal fun PlayerScreenRuntime.BindDiscordRpcEffects() {
-    val seasonNumber = activeSeasonNumber
-    val episodeNumber = activeEpisodeNumber
-    val episodeTitle = activeEpisodeTitle
-    val liveTv = isLiveTvPlayback
-    val subtitle = remember(seasonNumber, episodeNumber, episodeTitle, liveTv) {
-        buildDiscordSubtitle(
-            isLiveTv = liveTv,
-            seasonNumber = seasonNumber,
-            episodeNumber = episodeNumber,
-            episodeTitle = episodeTitle,
-        )
-    }
-    val currentSubtitle = rememberUpdatedState(subtitle)
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { buildDiscordPlaybackInfo(currentSubtitle.value) }
-            .distinctUntilChanged()
-            .collect { info -> DiscordRpcRepository.updatePlayback(info) }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            DiscordRpcRepository.clearPlayback()
-        }
+internal fun PlayerScreenRuntime.BindDiscordEffects() {
+    DisposableEffect(this) {
+        val ask: () -> DiscordVideo? = ::discordVideo
+        DiscordHost.video = ask
+        onDispose { if (DiscordHost.video === ask) DiscordHost.video = null }
     }
 }
 
-private fun buildDiscordSubtitle(
-    isLiveTv: Boolean,
-    seasonNumber: Int?,
-    episodeNumber: Int?,
-    episodeTitle: String?,
-): String? {
-    if (isLiveTv || seasonNumber == null || episodeNumber == null) return null
-    val parts = buildList {
-        localizedSeasonEpisodeCode(seasonNumber, episodeNumber)?.let { add(it) }
-        episodeTitle?.takeIf { it.isNotBlank() }?.let { add(it) }
-    }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" - ")
-}
-
-private fun PlayerScreenRuntime.buildDiscordPlaybackInfo(subtitle: String?): DiscordPlaybackInfo {
-    val snapshot = playbackSnapshot
-    val displayTitle = if (isLiveTvPlayback) {
-        activeStreamTitle.ifBlank { title }
-    } else {
-        title.ifBlank { activeStreamTitle }
-    }
-    val imdbId = if (isLiveTvPlayback) {
-        null
-    } else {
-        imdbIdPattern.find(parentMetaId)?.value ?: activeVideoId?.let { imdbIdPattern.find(it)?.value }
-    }
-    val artworkCandidates = if (isLiveTvPlayback) {
-        listOf(activeLogo, poster, background)
-    } else {
-        listOf(poster, background)
-    }.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
-    val artwork = artworkCandidates.firstOrNull { it.length <= DiscordRpcConfig.MAX_ARTWORK_URL_LENGTH && '?' !in it }
-        ?: imdbId?.let(DiscordRpcConfig::metahubPosterUrl)
-        ?: artworkCandidates.firstOrNull { it.length <= DiscordRpcConfig.MAX_ARTWORK_URL_LENGTH }
-
-    return DiscordPlaybackInfo(
-        title = displayTitle,
-        subtitle = subtitle,
-        artworkUrl = artwork,
-        isPlaying = snapshot.isPlaying,
-        isLoading = snapshot.isLoading,
-        positionMs = snapshot.positionMs,
-        durationMs = snapshot.durationMs,
-        isLive = isLiveTvPlayback,
-        imdbId = imdbId,
+private fun PlayerScreenRuntime.discordVideo(): DiscordVideo? {
+    val now = playbackSnapshot
+    return DiscordVideo(
+        title = title.ifBlank { activeStreamTitle }.trim(),
+        type = contentType ?: parentMetaType,
+        contentId = parentMetaId,
+        channel = if (isLiveTvPlayback) activeVideoId.orEmpty() else null,
+        live = isLiveTvPlayback,
+        season = activeSeasonNumber,
+        episode = activeEpisodeNumber,
+        episodeName = activeEpisodeTitle,
+        pictures = if (isLiveTvPlayback) listOf(activeLogo) else listOf(poster, background),
+        sourceUrl = activeSourceUrl,
+        positionMs = now.positionMs,
+        durationMs = now.durationMs,
+        playing = now.isPlaying,
+        loading = now.isLoading,
     )
 }

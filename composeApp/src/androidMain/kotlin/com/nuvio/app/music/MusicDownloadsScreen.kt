@@ -13,7 +13,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,8 +32,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Pause
@@ -64,8 +69,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +99,8 @@ internal fun MusicDownloadsScreen(
     onPlay: (List<Song>, Int) -> Unit,
     // Inside the Library's Downloads page: no top bar, no back handling and no background of its own.
     embedded: Boolean = false,
+    /** What the library has to pick songs from, for downloading several at once. */
+    pick: MusicPickSources? = null,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -108,9 +117,29 @@ internal fun MusicDownloadsScreen(
     // A download that is waiting for its folder to be picked.
     var pendingFolderStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     val scope = rememberCoroutineScope()
-    val completed = downloads.completed
-    val active = downloads.active
-    val failed = downloads.failed
+    val leaving by MusicDownloads.leaving.collectAsState()
+    val completed = downloads.completed.filter { it.videoId !in leaving }
+    // Songs still waiting for their turn are listed too, under the ones that are downloading.
+    val active = downloads.active.let { now ->
+        val ids = now.mapTo(HashSet()) { it.videoId }
+        now + downloads.starting.values.filter { it.videoId !in ids }
+            .map { MusicDownloadItem(it, MusicDownloadStatus.QUEUED, 0f, 0L, 0L) }
+    }
+    val failed = downloads.failed.filter { it.videoId !in leaving && !downloads.starting.containsKey(it.videoId) }
+    var picking by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    // The row that shows its Delete button.
+    var swiped by remember { mutableStateOf<String?>(null) }
+    var notice by rememberDetailNotice()
+    var deletedText by remember { mutableStateOf("") }
+    fun deleteSongs(items: List<MusicDownloadItem>) {
+        swiped = null
+        MusicDownloads.removeSoon(items.map { it.videoId })
+        scope.launch {
+            val what = items.singleOrNull()?.song?.title ?: getString(Res.string.music_lib_song_count, items.size)
+            deletedText = getString(Res.string.music_batch_deleted, what)
+        }
+    }
     val freeBytes = remember(downloads.items) {
         runCatching {
             val root = context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
@@ -178,7 +207,7 @@ internal fun MusicDownloadsScreen(
             }
 
             item(key = "downloads-storage") {
-                val total = downloads.totalBytes
+                val total = completed.sumOf { it.totalBytes }
                 val usageDescription = stringResource(Res.string.music_pg_dl_storage_description)
                 PgGroup(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
                     PgRow(
@@ -205,10 +234,23 @@ internal fun MusicDownloadsScreen(
                 }
             }
 
+            if (pick != null) {
+                item(key = "downloads-pick") {
+                    PgPill(
+                        icon = Icons.Default.Checklist,
+                        label = stringResource(Res.string.music_batch_open),
+                        main = true,
+                        onClick = { picking = true },
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)
+                    )
+                }
+            }
+
             if (active.isNotEmpty() || completed.isNotEmpty() || failed.isNotEmpty()) {
                 item(key = "downloads-actions") {
                     Row(
-                        Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .padding(start = 20.dp, end = 20.dp, top = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (active.isNotEmpty()) {
@@ -219,18 +261,25 @@ internal fun MusicDownloadsScreen(
                                 } else {
                                     stringResource(Res.string.music_ui_pause_all)
                                 },
-                                main = true,
+                                main = pick == null,
                                 onClick = {
                                     if (downloads.paused) MusicDownloads.resumeAll()
                                     else MusicDownloads.pauseAll()
                                 }
                             )
                         }
+                        if (failed.size > 1) {
+                            PgPill(
+                                icon = Icons.Default.Refresh,
+                                label = stringResource(Res.string.music_batch_retry_all),
+                                onClick = { MusicDownloads.downloadAll(failed.map { it.song }) }
+                            )
+                        }
                         if (completed.isNotEmpty() || failed.isNotEmpty()) {
                             PgPill(
                                 icon = Icons.Default.Delete,
                                 label = stringResource(Res.string.music_ui_clear_finished),
-                                onClick = { MusicDownloads.clearCompleted() }
+                                onClick = { confirmClear = true }
                             )
                         }
                     }
@@ -279,21 +328,7 @@ internal fun MusicDownloadsScreen(
                 }
             }
 
-            if (downloads.starting.isNotEmpty()) {
-                item(key = "downloads-starting") {
-                    PgLoadingCard(
-                        title = if (downloads.starting.size == 1) {
-                            stringResource(Res.string.music_pg_dl_preparing_one)
-                        } else {
-                            stringResource(Res.string.music_pg_dl_preparing_many, downloads.starting.size)
-                        },
-                        body = stringResource(Res.string.music_pg_dl_preparing_body),
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)
-                    )
-                }
-            }
-
-            if (downloads.items.isEmpty() && downloads.starting.isEmpty()) {
+            if (active.isEmpty() && failed.isEmpty() && completed.isEmpty()) {
                 item(key = "downloads-empty") {
                     PgStateCard(
                         title = stringResource(Res.string.downloads_empty_title),
@@ -344,7 +379,9 @@ internal fun MusicDownloadsScreen(
                         isCurrent = false,
                         focusModifier = if (item.videoId == firstId) Modifier.focusRequester(firstRowFocus) else Modifier,
                         onPrimary = { MusicDownloads.retry(item) },
-                        onDelete = { MusicDownloads.remove(item.videoId) }
+                        onDelete = { deleteSongs(listOf(item)) },
+                        swiped = swiped == item.videoId,
+                        onSwiped = { shown -> if (shown) swiped = item.videoId else if (swiped == item.videoId) swiped = null }
                     )
                 }
             }
@@ -369,7 +406,9 @@ internal fun MusicDownloadsScreen(
                         onPrimary = {
                             onPlay(completed.map { it.song }, index.coerceAtLeast(0))
                         },
-                        onDelete = { MusicDownloads.remove(item.videoId) },
+                        onDelete = { deleteSongs(listOf(item)) },
+                        swiped = swiped == item.videoId,
+                        onSwiped = { shown -> if (shown) swiped = item.videoId else if (swiped == item.videoId) swiped = null },
                         onExport = if (item.videoId in exporting) {
                             null
                         } else {
@@ -432,13 +471,77 @@ internal fun MusicDownloadsScreen(
                 }
             }
         }
+        if (leaving.isNotEmpty() && deletedText.isNotEmpty()) {
+            DeletedToast(deletedText, onUndo = { MusicDownloads.undoRemove() }, Modifier.align(Alignment.BottomCenter))
+        } else notice?.let { DetailNoticeToast(it, Modifier.align(Alignment.BottomCenter)) }
+    }
+
+    if (picking && pick != null) {
+        DetailDialog {
+            MusicDownloadPickPage(
+                sources = pick,
+                onDismiss = { picking = false },
+                onDownload = { songs ->
+                    picking = false
+                    MusicDownloads.downloadAll(songs)
+                    scope.launch {
+                        val count = if (songs.size == 1) getString(Res.string.music_lib_song_count_one)
+                        else getString(Res.string.music_lib_song_count, songs.size)
+                        notice = getString(Res.string.music_batch_started, count)
+                    }
+                }
+            )
+        }
+    }
+    if (confirmClear) {
+        val settled = completed + failed
+        DetailDialog {
+            SrcConfirmSheet(
+                title = stringResource(Res.string.music_batch_clear_title, pickSongCount(settled.size)),
+                body = stringResource(Res.string.music_batch_clear_body),
+                confirmLabel = stringResource(Res.string.action_delete),
+                onConfirm = {
+                    confirmClear = false
+                    deleteSongs(settled)
+                },
+                onDismiss = { confirmClear = false }
+            )
+        }
+    }
+}
+
+/** What was just deleted, with the way back. */
+@Composable
+private fun DeletedToast(text: String, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(musicCorner(22.dp))
+    Row(
+        modifier
+            .padding(start = 24.dp, end = 24.dp, bottom = 150.dp)
+            .clip(shape)
+            .background(MusicPalette.surfaceRaised)
+            .border(1.dp, MusicPalette.border, shape)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = text,
+            color = MusicPalette.text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        PgPill(label = stringResource(Res.string.music_batch_undo), onClick = onUndo)
     }
 }
 
 /**
  * One download as a row in a rounded group: the cover, the song and what is happening to it. A
  * download that is arriving has a progress ring that doubles as its Cancel button; a finished one
- * has Export and Remove; a failed one has Try again and Remove.
+ * has Export; a failed one has Try again. Both are deleted by swiping them to the left.
  */
 @Composable
 private fun DownloadRow(
@@ -449,6 +552,8 @@ private fun DownloadRow(
     focusModifier: Modifier,
     onPrimary: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    swiped: Boolean = false,
+    onSwiped: (Boolean) -> Unit = {},
     onExport: ((MusicExportFormat) -> Unit)? = null,
     exporting: Boolean = false,
     exportProgress: Float = 0f,
@@ -486,7 +591,8 @@ private fun DownloadRow(
         item.status == MusicDownloadStatus.QUEUED ||
         item.status == MusicDownloadStatus.PAUSED
 
-    PgRow(
+    val shape = pgGroupShape(index, count)
+    val row: @Composable (Modifier) -> Unit = { place -> PgRow(
         title = title,
         subtitle = subtitle,
         subtitleColor = if (item.status == MusicDownloadStatus.FAILED) MusicPalette.error else Color.White.copy(alpha = 0.55f),
@@ -502,10 +608,10 @@ private fun DownloadRow(
         },
         divider = index > 0,
         dividerStart = 76.dp,
-        shape = pgGroupShape(index, count),
+        shape = shape,
         background = if (isCurrent) MusicPalette.accentSoft else MusicPalette.surface,
         onClick = onPrimary,
-        modifier = focusModifier.padding(horizontal = 20.dp),
+        modifier = focusModifier.then(place),
         extra = {
             if (savedLabel != null) {
                 Text(
@@ -568,18 +674,19 @@ private fun DownloadRow(
                     iconSize = 20.dp
                 )
             }
-            if (onDelete != null) {
-                PgCircleButton(
-                    icon = Icons.Default.Delete,
-                    label = stringResource(Res.string.music_pg_dl_remove_named, title),
-                    onClick = onDelete,
-                    fill = Color.Transparent,
-                    tint = MusicPalette.textSecondary,
-                    iconSize = 20.dp
-                )
-            }
         }
-    )
+    ) }
+    if (onDelete == null) {
+        row(Modifier.padding(horizontal = 20.dp))
+    } else {
+        MusicSwipeToDelete(
+            open = swiped,
+            onOpen = onSwiped,
+            onDelete = onDelete,
+            shape = shape,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        ) { row(Modifier) }
+    }
 
     if (formatMenuOpen && onExport != null) {
         val defaultFormat by MusicSettings.exportFormat.collectAsState()

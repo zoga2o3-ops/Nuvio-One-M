@@ -14,6 +14,8 @@ import kotlin.math.min
 
 internal fun DrawScope.drawJellyGlow(frame: JellyFrame, color: Color) {
     if (frame.glowOpacity <= 0f || color.alpha <= 0f) return
+    // The system stops the app over a gradient without a real center.
+    if (!frame.originX.isFinite() || !frame.glowY.isFinite() || !frame.glowOpacity.isFinite()) return
     val alpha = 0.15f * frame.glowOpacity * color.alpha
     drawRect(
         brush = Brush.radialGradient(

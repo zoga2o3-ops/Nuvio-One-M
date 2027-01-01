@@ -99,8 +99,12 @@ data class FranchiseNode(
     val partLabel: String?
         get() {
             if (!tv || seasons.isEmpty()) return null
-            if (seasons == listOf(0)) return if (episodeFrom != null && episodeTo == episodeFrom) "Special" else "Specials"
-            val from = episodeFrom ?: return seasons.ranges("S")
+            if (seasons == listOf(0)) return when {
+                episodeFrom == null -> "Specials"
+                episodeTo == episodeFrom -> "Special"
+                else -> "Specials E$episodeFrom" + (episodeTo?.let { "–$it" } ?: "+")
+            }
+            val from = episodeFrom ?: return seasons.filter { it > 0 }.ranges("S") + if (0 in seasons) " + Specials" else ""
             return "S${seasons.first()} E$from" + when (episodeTo) {
                 null -> "+"
                 from -> ""

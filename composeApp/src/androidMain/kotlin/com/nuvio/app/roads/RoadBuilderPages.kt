@@ -354,8 +354,8 @@ private fun StopEditSheet(d: RoadDraft, x: RoadItem.Stop, onOpen: (Int) -> Unit,
             HubText(stringResource(Res.string.hub_seasons_at_this_stop), size = 14, weight = FontWeight.SemiBold)
             if (all == null) HubText(if (failed) stringResource(Res.string.hub_the_seasons_couldnt_be_looked_up_check_your_inte) else stringResource(Res.string.hub_looking_up_its_seasons), size = 14, color = Hub.muted)
             else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val on = x.seasons.ifEmpty { all.map { it.number } }
-                all.forEach { s -> HubChip("${s.number}", s.number in on, Modifier.width(48.dp), wide = false) { d.toggleSeason(x, s.number) } }
+                val on = RoadEdit.chosen(x, all)
+                all.forEach { s -> HubChip(if (s.number == 0) stringResource(Res.string.hub_specials) else "${s.number}", s.number in on, if (s.number == 0) Modifier else Modifier.width(48.dp), wide = s.number == 0) { d.toggleSeason(x, s.number) } }
             }
         }
         if (d.order.kind != OrderKind.RELEASE) MoveButtons(d, x.uid)

@@ -70,4 +70,10 @@ class FranchisePackTest {
         assertTrue(underWay.any { it.pack.id == seenIn.id })
         assertEquals(fresh, covers[underWay.size].pack.id)
     }
+
+    @Test fun switchingTheRowOffIsKeptWithTheOtherChoices() {
+        val off = FranchiseChoices(hidden = setOf("a"), routes = mapOf("b" to "release"), off = true)
+        assertEquals(off, FranchiseChoices.decode(off.encode()))
+        assertEquals(false, FranchiseChoices.decode("{\"hidden\":[\"a\"]}").off)
+    }
 }
