@@ -49,7 +49,7 @@ import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKUserContentController
 import platform.WebKit.WKUserScript
-import platform.WebKit.WKUserScriptInjectionTimeAtDocumentStart
+import platform.WebKit.WKUserScriptInjectionTime
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
@@ -287,7 +287,7 @@ private class MusicServiceLoginController(
         content.addUserScript(
             WKUserScript(
                 source = CAPTURE_SCRIPT,
-                injectionTime = WKUserScriptInjectionTimeAtDocumentStart,
+                injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart,
                 forMainFrameOnly = false,
             )
         )

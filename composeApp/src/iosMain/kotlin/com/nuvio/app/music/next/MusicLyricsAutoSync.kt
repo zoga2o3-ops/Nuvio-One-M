@@ -50,12 +50,23 @@ internal class MusicLyricsAutoSync {
         data object Failed : Outcome
     }
 
-    private val heard = object : LinkedHashMap<String, MusicVocalEnvelope>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MusicVocalEnvelope>?) = size > 3
+    /** What the last few songs sounded like, so trying again is instant. Guarded by [heardLock]. */
+    private val heard = LinkedHashMap<String, MusicVocalEnvelope>()
+    private val heardLock = Any()
+
+    private fun rememberHeard(songId: String, envelope: MusicVocalEnvelope) {
+        synchronized(heardLock) {
+            heard.remove(songId)
+            heard[songId] = envelope
+            while (heard.size > 3) {
+                val oldest = heard.keys.firstOrNull() ?: break
+                heard.remove(oldest)
+            }
+        }
     }
 
     fun release() {
-        synchronized(heard) { heard.clear() }
+        synchronized(heardLock) { heard.clear() }
     }
 
     suspend fun estimate(
@@ -103,7 +114,7 @@ internal class MusicLyricsAutoSync {
         sung: List<MusicSungLine>,
         onProgress: (Float) -> Unit,
     ): Outcome {
-        val cached = synchronized(heard) { heard[songId] }
+        val cached = synchronized(heardLock) { heard[songId] }
         val vocals = if (cached != null) {
             cached
         } else {
@@ -111,7 +122,7 @@ internal class MusicLyricsAutoSync {
             val decoded = decodePcm(path, analyzer, durationMs, onProgress)
             if (!decoded) return Outcome.NoAudio
             val listened = analyzer.finish() ?: return Outcome.TooLittleAudio
-            synchronized(heard) { heard[songId] = listened }
+            rememberHeard(songId, listened)
             listened
         }
         val alignment = MusicLyricsAligner.align(sung, vocals, MaxOffsetMs) ?: return Outcome.NoMatch

@@ -506,19 +506,21 @@ object MusicAccountRepository {
     }
 
     fun subscribedChannels(): Result<List<Pair<String, String>>> = runCatching {
-        requireSignedIn()
-        val out = LinkedHashMap<String, String>()
-        var continuation: String? = null
-        var pages = 0
-        do {
-            val feed = YouTubeAccountFeeds.subscriptions(continuation).getOrThrow()
-            feed.shelves.flatMap { it.channels }.forEach { channel ->
-                if (channel.channelId.isNotBlank()) out.putIfAbsent(channel.channelId, channel.title)
-            }
-            continuation = feed.continuation
-            pages++
-        } while (!continuation.isNullOrBlank() && pages < 8)
-        out.map { it.key to it.value }
+        runBlocking {
+            requireSignedIn()
+            val out = LinkedHashMap<String, String>()
+            var continuation: String? = null
+            var pages = 0
+            do {
+                val feed = YouTubeAccountFeeds.subscriptions(continuation).getOrThrow()
+                feed.shelves.flatMap { it.channels }.forEach { channel ->
+                    if (channel.channelId.isNotBlank()) out.putIfAbsent(channel.channelId, channel.title)
+                }
+                continuation = feed.continuation
+                pages++
+            } while (!continuation.isNullOrBlank() && pages < 8)
+            out.map { it.key to it.value }
+        }
     }
 
     fun subscribe(channelId: String): Result<Unit> = runCatching {
@@ -558,20 +560,22 @@ object MusicAccountRepository {
     fun reportPlay(videoId: String): Result<Unit> = Result.success(Unit)
 
     fun history(): Result<List<Song>> = runCatching {
-        requireSignedIn()
-        val out = LinkedHashMap<String, Song>()
-        var json = YouTubeAccountManager.tvBrowse(browseId = "FEhistory")
-        var page = YouTubeTvMusicParser.parseRootItemsPage(json)
-        var pages = 0
-        while (true) {
-            page.items.mapNotNull { it.toSong() }
-                .filter { it.durationMillis() in 45_000L..15 * 60_000L }
-                .forEach { song -> out.putIfAbsent(song.videoId, song) }
-            val token = page.continuation?.takeIf { it.isNotBlank() } ?: break
-            if (++pages >= 3) break
-            json = runCatching { YouTubeAccountManager.tvBrowse(continuation = token) }.getOrNull() ?: break
-            page = YouTubeTvMusicParser.parseContinuationPage(json)
+        runBlocking {
+            requireSignedIn()
+            val out = LinkedHashMap<String, Song>()
+            var json = YouTubeAccountManager.tvBrowse(browseId = "FEhistory")
+            var page = YouTubeTvMusicParser.parseRootItemsPage(json)
+            var pages = 0
+            while (true) {
+                page.items.mapNotNull { it.toSong() }
+                    .filter { it.durationMillis() in 45_000L..15 * 60_000L }
+                    .forEach { song -> out.putIfAbsent(song.videoId, song) }
+                val token = page.continuation?.takeIf { it.isNotBlank() } ?: break
+                if (++pages >= 3) break
+                json = runCatching { YouTubeAccountManager.tvBrowse(continuation = token) }.getOrNull() ?: break
+                page = YouTubeTvMusicParser.parseContinuationPage(json)
+            }
+            out.values.toList()
         }
-        out.values.toList()
     }
 }

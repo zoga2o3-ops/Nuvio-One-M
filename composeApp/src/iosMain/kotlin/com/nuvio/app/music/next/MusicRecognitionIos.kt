@@ -35,12 +35,6 @@ import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryRecord
 import platform.AVFAudio.AVAudioSessionRecordPermissionDenied
 import platform.AVFAudio.AVAudioSessionRecordPermissionGranted
-import platform.AVFAudio.AVFormatIDKey
-import platform.AVFAudio.AVLinearPCMBitDepthKey
-import platform.AVFAudio.AVLinearPCMIsBigEndianKey
-import platform.AVFAudio.AVLinearPCMIsFloatKey
-import platform.AVFAudio.AVNumberOfChannelsKey
-import platform.AVFAudio.AVSampleRateKey
 import platform.AVFAudio.setActive
 import platform.CoreAudioTypes.kAudioFormatLinearPCM
 import platform.Foundation.NSTemporaryDirectory
@@ -99,12 +93,12 @@ internal object MusicRecognitionService {
         val session = AVAudioSession.sharedInstance()
         val path = NSTemporaryDirectory() + "nuvio_rec_" + NSUUID().UUIDString + ".wav"
         val settings = mapOf<Any?, Any?>(
-            AVFormatIDKey to kAudioFormatLinearPCM,
-            AVSampleRateKey to RECORD_SAMPLE_RATE.toDouble(),
-            AVNumberOfChannelsKey to 1,
-            AVLinearPCMBitDepthKey to 16,
-            AVLinearPCMIsFloatKey to false,
-            AVLinearPCMIsBigEndianKey to false,
+            "AVFormatIDKey" to kAudioFormatLinearPCM,
+            "AVSampleRateKey" to RECORD_SAMPLE_RATE.toDouble(),
+            "AVNumberOfChannelsKey" to 1,
+            "AVLinearPCMBitDepthKey" to 16,
+            "AVLinearPCMIsFloatKey" to false,
+            "AVLinearPCMIsBigEndianKey" to false,
         )
         var recorder: AVAudioRecorder? = null
         val started = runCatching {

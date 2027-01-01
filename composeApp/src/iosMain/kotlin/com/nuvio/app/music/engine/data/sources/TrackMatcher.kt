@@ -180,8 +180,6 @@ object TrackMatcher {
             UPLOAD_QUOTED.find(song.title)?.let { sharesArtist(it.groupValues[1], song.artist) } == true ||
             UPLOAD_DASH.find(song.title)?.let { sharesArtist(song.title.substring(0, it.range.first), song.artist) } == true
 
-    private val UPLOAD_DASH = Regex("""\s[-\u2013\u2014]\s""")
-    private val UPLOAD_QUOTED = Regex("""^(.+?)\s["'\u201C\u2018](.+?)["'\u201D\u2019](?=\s|$)(.*)$""")
     private val VIDEO_NOTE = Regex(
         """\b(official|lyrics?|music)\s+(\w+\s+)?(video|audio|visuali[sz]er|mv|m/v)\b|[(\[](audio|video|lyrics?|visuali[sz]er|mv|m/v)[)\]]""",
         RegexOption.IGNORE_CASE,

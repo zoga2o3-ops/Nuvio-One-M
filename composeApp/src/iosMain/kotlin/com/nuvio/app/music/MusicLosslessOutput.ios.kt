@@ -22,7 +22,7 @@ internal fun ensureLosslessOutputWatcher() {
     runCatching {
         losslessObserver = NSNotificationCenter.defaultCenter.addObserverForName(
             name = "AVAudioSessionRouteChangeNotification",
-            object = session,
+            `object` = session,
             queue = null,
         ) { _ ->
             MusicLosslessOutput.refresh()
