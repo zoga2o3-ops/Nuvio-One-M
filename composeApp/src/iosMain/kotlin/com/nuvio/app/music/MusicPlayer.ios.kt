@@ -65,6 +65,10 @@ object MusicPlayer {
     private var currentItem: AVPlayerItem? = null
     private var currentStream: ResolvedIosStream? = null
     private var currentHeaders: Map<String, String> = emptyMap()
+    private var currentReplayGain: com.nuvio.app.music.next.ReplayGainReading? = null
+    private var silenceSkipSong: String? = null
+    private var silenceSkipEnd = -1L
+    private var silenceSkipAt = 0L
     /** Whether the listener wants audio playing (play() was requested, not paused). */
     private var wantsPlaying = false
     private var activeSourceBypassesQualityCeiling = false
@@ -265,11 +269,12 @@ object MusicPlayer {
         wantsPlaying = false
         endedSignaledFor = null
         val p = avPlayer
-        p?.volume = 1f
+        p?.volume = levelGain()
         p?.pause()
         p?.replaceCurrentItemWithPlayerItem(null)
         currentItem = null
         currentStream = null
+        currentReplayGain = null
         val current = _state.value
         _state.value = MusicPlaybackState(
             repeatMode = current.repeatMode,
@@ -307,7 +312,7 @@ object MusicPlayer {
             videoJob?.cancel()
             fadeJob?.cancel()
             fadeOutStarted = false
-            p.volume = 1f
+            p.volume = levelGain()
             p.pause()
             wantsPlaying = false
             _state.update { it.copy(isPlaying = false, isBuffering = false) }
@@ -336,7 +341,7 @@ object MusicPlayer {
         fadeOutStarted = false
         wantsPlaying = false
         val p = avPlayer
-        p?.volume = 1f
+        p?.volume = levelGain()
         p?.pause()
         _state.update { it.copy(isBuffering = false, isPlaying = false) }
         persistQueue()
@@ -627,7 +632,7 @@ object MusicPlayer {
         MusicSettings.setFadeSeconds(seconds)
         fadeJob?.cancel()
         fadeOutStarted = false
-        avPlayer?.volume = 1f
+        avPlayer?.volume = levelGain()
     }
 
     fun setEqualizerPreset(preset: MusicEqualizerPreset) {
@@ -740,11 +745,12 @@ object MusicPlayer {
         wantsPlaying = false
         endedSignaledFor = null
         val p = avPlayer
-        p?.volume = 1f
+        p?.volume = levelGain()
         p?.pause()
         p?.replaceCurrentItemWithPlayerItem(null)
         currentItem = null
         currentStream = null
+        currentReplayGain = null
         _state.value = MusicPlaybackState()
         persistQueue()
     }
@@ -899,6 +905,12 @@ object MusicPlayer {
                 },
                 onFailure = { error ->
                     if (_state.value.song?.videoId != song.videoId) return@fold
+                    val cached = cachedStreamFor(song)
+                    if (cached != null) {
+                        InAppLogger.info("Music/Player", "resolve failed, playing cached audio videoId=${song.videoId}")
+                        startStream(p, song, cached, paused, reloading)
+                        return@fold
+                    }
                     InAppLogger.error(
                         "Music/Player",
                         "resolve failed videoId=${song.videoId}: ${InAppLogger.throwableLogSummary(error)}",
@@ -942,9 +954,22 @@ object MusicPlayer {
         currentHeaders = stream.headers
         currentStream = stream
         currentItem = item
+        currentReplayGain = runCatching { com.nuvio.app.music.next.readReplayGainForSong(song) }.getOrNull()
         p.replaceCurrentItemWithPlayerItem(item)
-        p.volume = 1f
+        p.volume = levelGain()
         applyQualitySignalPath(stream)
+        runCatching {
+            com.nuvio.app.music.next.MusicStreamCache.rememberStream(
+                videoId = song.videoId,
+                url = stream.url,
+                headers = stream.headers,
+                mimeType = stream.mimeType,
+                local = song.localUri != null || song.localPath != null,
+            )
+        }
+        if (runCatching { com.nuvio.app.music.next.MusicSettings.skipSilence.value }.getOrDefault(false)) {
+            runCatching { com.nuvio.app.music.next.MusicSilenceSkip.start(song.videoId, stream.url, stream.headers) }
+        }
         val resumeAt = if (resumeVideoId == song.videoId) resumePositionMs else 0L
         if (resumeVideoId == song.videoId) {
             resumeVideoId = null
@@ -965,7 +990,7 @@ object MusicPlayer {
             wantsPlaying = true
             p.play()
             applyPlaybackSpeed(p)
-            if (reloading) p.volume = 1f else startFadeIn()
+            if (reloading) p.volume = levelGain() else startFadeIn()
             _state.update {
                 it.copy(
                     isBuffering = true,
@@ -989,6 +1014,32 @@ object MusicPlayer {
             AVPlayerItem(asset = asset)
         }
     }.onFailure { InAppLogger.warn(TAG, "could not build player item: ${it.message}") }.getOrNull()
+
+    private fun levelGain(): Float =
+        runCatching { com.nuvio.app.music.next.musicCurrentLevelGain(currentReplayGain) }.getOrDefault(1f)
+
+    private fun cachedStreamFor(song: Song): ResolvedIosStream? {
+        val path = runCatching { com.nuvio.app.music.next.MusicStreamCache.cachedPath(song.videoId) }.getOrNull()
+            ?: return null
+        val url = runCatching { NSURL.fileURLWithPath(path).absoluteString }.getOrNull() ?: "file://$path"
+        return ResolvedIosStream(url = url, sourceName = "Cached")
+    }
+
+    /** Re-applies ReplayGain and equalizer preamp gain after a setting changes. */
+    internal fun refreshOutputGain() {
+        val job = fadeJob
+        if (job != null && job.isActive) return
+        if (fadeOutStarted) return
+        avPlayer?.volume = levelGain()
+    }
+
+    /** Starts silence analysis for the current stream when Skip silence is switched on. */
+    internal fun onSkipSilenceSettingChanged(enabled: Boolean) {
+        if (!enabled) return
+        val song = _state.value.song ?: return
+        val stream = currentStream ?: return
+        runCatching { com.nuvio.app.music.next.MusicSilenceSkip.start(song.videoId, stream.url, stream.headers) }
+    }
 
     private fun applyQualitySignalPath(stream: ResolvedIosStream) {
         _state.update {
@@ -1161,17 +1212,17 @@ object MusicPlayer {
         val p = avPlayer ?: return
         val seconds = MusicSettings.fadeSeconds.value
         if (seconds <= 0) {
-            p.volume = 1f
+            p.volume = levelGain()
             return
         }
         p.volume = 0f
         fadeJob = scope.launch {
             val steps = seconds * 20
             for (step in 0..steps) {
-                avPlayer?.volume = step / steps.toFloat()
+                avPlayer?.volume = (step / steps.toFloat()) * levelGain()
                 delay(50L)
             }
-            avPlayer?.volume = 1f
+            avPlayer?.volume = levelGain()
         }
     }
 
@@ -1185,7 +1236,7 @@ object MusicPlayer {
         if (fadeOutStarted && remaining > window) {
             fadeOutStarted = false
             fadeJob?.cancel()
-            p.volume = 1f
+            p.volume = levelGain()
             return
         }
         if (!fadeOutStarted && remaining in 1..window) {
@@ -1194,7 +1245,7 @@ object MusicPlayer {
             fadeJob = scope.launch {
                 val steps = (remaining / 50L).toInt().coerceAtLeast(1)
                 for (step in steps downTo 0) {
-                    avPlayer?.volume = step / steps.toFloat()
+                    avPlayer?.volume = (step / steps.toFloat()) * levelGain()
                     delay(50L)
                 }
             }
@@ -1376,6 +1427,22 @@ object MusicPlayer {
                                 persistQueue()
                             }
                             maybeFadeOut(positionMs, durationMs, rate)
+                            if (com.nuvio.app.music.next.MusicSettings.skipSilence.value) {
+                                val jump = runCatching {
+                                    com.nuvio.app.music.next.MusicSilenceSkip.endFor(song.videoId, positionMs)
+                                }.getOrNull()
+                                val recentlySkipped = jump != null && jump == silenceSkipEnd &&
+                                    silenceSkipSong == song.videoId && now - silenceSkipAt < 2_500L
+                                if (jump != null && !recentlySkipped && jump > positionMs + 150L) {
+                                    silenceSkipSong = song.videoId
+                                    silenceSkipEnd = jump
+                                    silenceSkipAt = now
+                                    runCatching {
+                                        p.seekToTime(CMTimeMakeWithSeconds(jump / 1000.0, 600))
+                                    }
+                                    _state.update { it.copy(positionMs = jump) }
+                                }
+                            }
                         }
                         if (ended && endedSignaledFor != song.videoId) {
                             endedSignaledFor = song.videoId

@@ -147,12 +147,21 @@ object MusicPlayer {
         MusicSettings.init(context ?: musicAppContext())
         scope.launch { MusicSettings.audioQuality.collect { old.setAudioQuality(oldAudioQuality(it)) } }
         scope.launch { MusicSettings.autoplay.collect { old.setAutoplay(it) } }
-        scope.launch { MusicSettings.skipSilence.collect { old.setSkipSilence(it) } }
+        scope.launch {
+            MusicSettings.skipSilence.collect {
+                old.setSkipSilence(it)
+                runCatching { old.onSkipSilenceSettingChanged(it) }
+            }
+        }
         scope.launch { MusicSettings.playbackSpeed.collect { runCatching { old.setPlaybackSpeed(it) } } }
         scope.launch { MusicSettings.transitionMode.collect { applyOldFade() } }
         scope.launch { MusicSettings.crossfadeSeconds.collect { applyOldFade() } }
         scope.launch { MusicSettings.crossmixLengthSeconds.collect { applyOldFade() } }
         scope.launch { MusicSettings.equalizerPreset.collect { old.setEqualizerPreset(oldEqualizer(it)) } }
+        scope.launch { MusicSettings.replayGainMode.collect { runCatching { old.refreshOutputGain() } } }
+        scope.launch { MusicSettings.replayGainPreampDb.collect { runCatching { old.refreshOutputGain() } } }
+        scope.launch { MusicSettings.equalizerEnabled.collect { runCatching { old.refreshOutputGain() } } }
+        scope.launch { MusicSettings.equalizerPreampDb.collect { runCatching { old.refreshOutputGain() } } }
         scope.launch { MusicSettings.bitPerfectUsb.collect { old.setBitPerfectUsbEnabled(it) } }
         scope.launch { MusicSettings.preferAddonSources.collect { runCatching { com.nuvio.app.music.MusicSettings.setPreferAddonSources(it) } } }
         scope.launch { MusicSettings.downloadQuality.collect { runCatching { com.nuvio.app.music.MusicSettings.setDownloadQuality(oldAudioQuality(it)) } } }

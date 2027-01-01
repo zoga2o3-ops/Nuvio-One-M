@@ -27,6 +27,8 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import platform.UIKit.UIApplication
+import platform.UIKit.UIBackgroundTaskInvalid
 
 /**
  * iOS Party Mode manager: hosts the LAN guest page, tracks guest additions and approval
@@ -50,6 +52,29 @@ object MusicPartyManager {
 
     val isLocked: Boolean get() = _state.value.locked
     val needsApproval: Boolean get() = _state.value.requireApproval
+
+    private var backgroundTask: ULong = UIBackgroundTaskInvalid
+
+    private fun beginKeepAlive() {
+        if (backgroundTask != UIBackgroundTaskInvalid) return
+        runCatching {
+            backgroundTask = UIApplication.sharedApplication.beginBackgroundTaskWithName("Music party") {
+                val expired = backgroundTask
+                backgroundTask = UIBackgroundTaskInvalid
+                if (expired != UIBackgroundTaskInvalid) {
+                    runCatching { UIApplication.sharedApplication.endBackgroundTask(expired) }
+                }
+            }
+        }
+    }
+
+    private fun endKeepAlive() {
+        val current = backgroundTask
+        backgroundTask = UIBackgroundTaskInvalid
+        if (current != UIBackgroundTaskInvalid) {
+            runCatching { UIApplication.sharedApplication.endBackgroundTask(current) }
+        }
+    }
 
     fun start() {
         synchronized(lock) {
@@ -84,6 +109,7 @@ object MusicPartyManager {
             } else {
                 MusicPartyState(running = true, url = "http://$ip:$port/party/$token/")
             }
+            beginKeepAlive()
         }
     }
 
@@ -98,6 +124,7 @@ object MusicPartyManager {
             _state.value = MusicPartyState()
             current
         }
+        endKeepAlive()
         runCatching { old?.stop() }
     }
 

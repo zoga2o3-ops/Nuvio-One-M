@@ -10,13 +10,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Songs that could play offline from a stream cache. The iOS audio player streams through AVPlayer
- * without a persistent media cache, so there are no cached streamed songs beyond Downloads.
+ * Songs that play offline from the stream cache: recently played songs whose complete progressive
+ * stream is cached and that are not downloads.
  */
 internal object MusicCachedSongs {
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs.asStateFlow()
-    fun refresh() = Unit
+    fun refresh() {
+        runCatching { _songs.value = MusicStreamCache.cachedSongs() }
+    }
 }
 
 @Composable
