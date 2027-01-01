@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="servers_collections">Sammlungen auf der Startseite</string>
+    <string name="servers_collections_note">Gib einer Sammlung dieses Servers eine eigene Reihe. Verschiebe oder verstecke sie wie jede andere Reihe.</string>
+    <string name="servers_collections_none">Dieser Server hat keine Sammlungen.</string>
+</resources>

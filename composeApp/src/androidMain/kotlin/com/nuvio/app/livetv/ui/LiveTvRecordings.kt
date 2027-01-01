@@ -32,6 +32,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import com.nuvio.app.hub.*
 import com.nuvio.app.livetv.model.LiveChannel
 import com.nuvio.app.livetv.record.LiveTvRecorder
 import com.nuvio.app.livetv.record.LiveTvRecording
@@ -75,28 +81,23 @@ fun RecordingsList(
     onKeepLast: (com.nuvio.app.livetv.record.SeriesRule, Int) -> Unit = { _, _ -> },
     resumeOf: (LiveTvRecording) -> Pair<Long, Long>? = { null },
     watchedOf: (LiveTvRecording) -> Boolean = { false },
+    onPlayFromStart: ((LiveTvRecording) -> Unit)? = null,
 ) {
+    var opened by remember { mutableStateOf<LiveTvRecording?>(null) }
     var confirmDelete by remember { mutableStateOf<LiveTvRecording?>(null) }
+    var openedSoon by remember { mutableStateOf<RecordingSchedule?>(null) }
+    var openedSeries by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
     val active = recordings.filter { it.isRecording }
     val saved = recordings.filter { !it.isRecording }
 
-    if (recordings.isEmpty() && schedules.isEmpty()) {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text(
-                stringResource(Res.string.live_tv_ui_nothing_recorded_yet),
-                color = LocalContentColor.current.copy(alpha = 0.65f),
-            )
-        }
-    }
     LazyColumn(
-        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(0.dp, 0.dp, 0.dp, 104.dp),
     ) {
         if (combining != null) {
             item {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardBg).padding(12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(Hub.raised).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(stringResource(Res.string.live_tv_ui_combining), style = MaterialTheme.typography.titleSmall)
@@ -117,123 +118,104 @@ fun RecordingsList(
                 }
             }
         }
-        item {
-            Text(
-                "Room left: ${RecordingStorage.sizeLabel(freeBytes)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalContentColor.current.copy(alpha = 0.55f),
-            )
-        }
-        if (active.isNotEmpty()) {
-            item { SectionTitle(stringResource(Res.string.live_tv_ui_recording_now)) }
-            items(active, key = { it.id }) { r ->
-                RecordingCard(
-                    r, "Until ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(r.stopAtMs))}",
-                    primary = stringResource(Res.string.live_tv_ui_watch) to { onPlay(r) }, secondary = "Stop" to { onStop(r) },
-                )
-            }
-        }
-        if (series.isNotEmpty()) {
-            item { SectionTitle(stringResource(Res.string.profile_insights_type_series)) }
-            items(series, key = { it.id }) { r ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardBg).padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(r.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "Every airing on ${r.channel.name}  \u00B7  " + if (r.keepLast > 0) "keeping the last ${r.keepLast}" else "keeping them all",
-                            style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.6f),
-                        )
-                    }
-                    TextButton(onClick = { onKeepLast(r, (r.keepLast - 1).coerceAtLeast(0)) }) { Text("\u2212") }
-                    TextButton(onClick = { onKeepLast(r, (r.keepLast + 1).coerceAtMost(30)) }) { Text("+") }
-                    TextButton(onClick = { onRemoveSeries(r) }) { Text("Stop") }
+        if (recordings.isEmpty() && schedules.isEmpty() && series.isEmpty()) item { LiveNothing(stringResource(Res.string.live_tv_ui_nothing_recorded_yet)) }
+        if (active.isNotEmpty()) item {
+            HubHeading(stringResource(Res.string.live_tv_ui_recording_now), first = true)
+            LiveRows {
+                active.forEach { r ->
+                    HubItem(
+                        r.title, sub = r.channelName + ", " + stringResource(Res.string.ltv_until, clockText(r.stopAtMs)), lead = { RecordingMark(r) },
+                        end = { Box(Modifier.size(12.dp).clip(CircleShape).background(LiveRed)) }
+                    ) { opened = r }
                 }
             }
         }
-        if (schedules.isNotEmpty()) {
-            item { SectionTitle("Scheduled") }
-            items(schedules, key = { it.id }) { s ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardBg).padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "${s.channel.name} · ${whenText(s.startMs)}" + if (s.useCatchup) " · " + stringResource(Res.string.live_tv_ui_saved_from_catchup) else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LocalContentColor.current.copy(alpha = 0.6f),
-                        )
-                    }
-                    TextButton(onClick = { onCancelSchedule(s) }) { Text(stringResource(Res.string.action_cancel)) }
+        if (schedules.isNotEmpty()) item {
+            HubHeading(stringResource(Res.string.ltv_coming_up), first = active.isEmpty())
+            LiveRows {
+                schedules.forEach { s ->
+                    HubItem(
+                        s.title, sub = whenText(s.startMs) + ", " + s.channel.name + if (s.useCatchup) ", " + stringResource(Res.string.live_tv_ui_saved_from_catchup) else "",
+                        lead = { LiveMark(Icons.Rounded.Schedule) }, end = { HubIcon(Icons.Rounded.MoreVert, Hub.muted) }
+                    ) { openedSoon = s }
+                }
+            }
+        }
+        if (series.isNotEmpty()) item {
+            HubHeading(stringResource(Res.string.ltv_every_airing), first = active.isEmpty() && schedules.isEmpty())
+            LiveRows {
+                series.forEach { rule ->
+                    HubItem(rule.title, sub = rule.channel.name + ", " + keeping(rule.keepLast), lead = { LiveMark(Icons.Rounded.Repeat) }, end = { HubIcon(Icons.Rounded.MoreVert, Hub.muted) }) { openedSeries = rule.id }
                 }
             }
         }
         if (saved.isNotEmpty()) {
-            item { SectionTitle(stringResource(Res.string.profile_insights_hero_library)) }
+            item { HubHeading(stringResource(Res.string.ltv_saved), first = active.isEmpty() && schedules.isEmpty() && series.isEmpty()) }
             items(saved, key = { it.id }) { r ->
-                val detail = when (r.status) {
-                    RecordingStatus.FAILED -> r.problem ?: stringResource(Res.string.live_tv_ui_couldnt_be_recorded)
-                    else -> "${whenText(r.startedAtMs)} · ${lengthText(r.durationSec)} · ${RecordingStorage.sizeLabel(r.sizeBytes)}" +
-                        (resumeOf(r)?.let { (pos, _) -> if (pos > 5_000L) "\n" + stringResource(Res.string.live_tv_ui_continue_from, lengthText(pos / 1000.0)) else null } ?: "") +
-                        (r.problem?.let { "\n$it" } ?: "")
+                val failed = r.status == RecordingStatus.FAILED
+                val line = if (failed) r.problem ?: stringResource(Res.string.live_tv_ui_couldnt_be_recorded)
+                else listOfNotNull(lengthText(r.durationSec), whenText(r.startedAtMs), RecordingStorage.sizeLabel(r.sizeBytes), r.problem).joinToString(", ")
+                HubItem(
+                    r.title, sub = line, subColor = if (failed) Hub.bad else Hub.muted, lead = { RecordingMark(r) },
+                    end = { if (watchedOf(r)) HubIcon(Icons.Rounded.Check, Hub.accent, 20.dp, stringResource(Res.string.ltv_watched)) else HubIcon(Icons.Rounded.MoreVert, Hub.muted) }
+                ) { opened = r }
+                HubLine()
+            }
+        }
+        item { HubNote(stringResource(Res.string.ltv_room_left, RecordingStorage.sizeLabel(freeBytes))) }
+    }
+    opened?.let { r ->
+        val done = { opened = null }
+        HubSheet(r.title, done, listOf(r.channelName, if (r.isRecording) stringResource(Res.string.ltv_until, clockText(r.stopAtMs)) else whenText(r.startedAtMs)).joinToString(", "), lead = { RecordingMark(r) }) {
+            r.problem?.let { HubInfo(it) }
+            if (r.isRecording) {
+                HubGroup(inSheet = true) { HubItem(stringResource(Res.string.live_tv_ui_watch), icon = Icons.Rounded.PlayArrow) { close { done(); onPlay(r) } } }
+                HubGroup(inSheet = true) { HubItem(stringResource(Res.string.live_tv_ui_stop_recording), sub = stringResource(Res.string.ltv_stop_line), icon = Icons.Rounded.Stop, bad = true) { close { done(); onStop(r) } } }
+            } else {
+                val at = resumeOf(r)?.first ?: 0L
+                if (r.status != RecordingStatus.FAILED) HubGroup(inSheet = true) {
+                    HubItem(
+                        stringResource(if (at > 5_000L) Res.string.action_resume else Res.string.action_play), icon = Icons.Rounded.PlayArrow,
+                        sub = if (at > 5_000L) stringResource(Res.string.live_tv_ui_continue_from, lengthText(at / 1000.0)) else null
+                    ) { close { done(); onPlay(r) } }
+                    if (at > 5_000L && onPlayFromStart != null) HubItem(stringResource(Res.string.ltv_from_the_start), icon = Icons.Rounded.Replay) { close { done(); onPlayFromStart(r) } }
                 }
-                RecordingCard(
-                    r, detail,
-                    primary = if (r.status == RecordingStatus.FAILED) null else stringResource(Res.string.action_play) to { onPlay(r) },
-                    secondary = stringResource(Res.string.action_delete) to { confirmDelete = r },
-                    watched = watchedOf(r),
-                )
+                HubGroup(inSheet = true) { HubItem(stringResource(Res.string.ltv_delete_recording), icon = Icons.Rounded.Delete, bad = true) { close { done(); confirmDelete = r } } }
             }
         }
     }
-    confirmDelete?.let { r ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text(stringResource(Res.string.live_tv_ui_delete_this_recording)) },
-            text = { Text(stringResource(Res.string.live_tv_ui_recording_will_be_removed, r.title)) },
-            confirmButton = { TextButton(onClick = { onDelete(r); confirmDelete = null }) { Text(stringResource(Res.string.action_delete)) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-}
-
-@Composable
-private fun RecordingCard(
-    r: LiveTvRecording,
-    detail: String,
-    primary: Pair<String, () -> Unit>?,
-    secondary: Pair<String, () -> Unit>,
-    watched: Boolean = false,
-) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardBg).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                (if (watched) "\u2713 " else if (r.isRecording) "\u25CF " else "") + r.title,
-                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = when {
-                    r.isRecording -> Accent
-                    watched -> MaterialTheme.colorScheme.primary
-                    else -> LocalContentColor.current
-                },
-            )
-            Text(r.channelName, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.6f))
+    openedSoon?.let { s ->
+        HubSheet(s.title, { openedSoon = null }, whenText(s.startMs) + ", " + s.channel.name, lead = { LiveMark(Icons.Rounded.Schedule) }) {
+            HubGroup(inSheet = true) { HubItem(stringResource(Res.string.live_tv_ui_cancel_recording), icon = Icons.Rounded.Close, bad = true) { close { openedSoon = null; onCancelSchedule(s) } } }
         }
-        if (primary != null) TextButton(onClick = primary.second) { Text(primary.first) }
-        TextButton(onClick = secondary.second) { Text(secondary.first) }
     }
+    series.firstOrNull { it.id == openedSeries }?.let { rule ->
+        HubSheet(rule.title, { openedSeries = null }, stringResource(Res.string.ltv_every_airing_on, rule.channel.name), lead = { LiveMark(Icons.Rounded.Repeat) }) {
+            HubGroup(inSheet = true) {
+                HubItem(stringResource(Res.string.ltv_keep_newest), sub = keeping(rule.keepLast), end = {
+                    HubStepper(rule.keepLast, 0..30, stringResource(Res.string.ltv_less), stringResource(Res.string.ltv_more)) { onKeepLast(rule, it) }
+                }, onClick = null)
+            }
+            HubGroup(inSheet = true) { HubItem(stringResource(Res.string.ltv_stop_every_airing), icon = Icons.Rounded.Close, bad = true) { close { openedSeries = null; onRemoveSeries(rule) } } }
+        }
+    }
+    confirmDelete?.let { r ->
+        LiveAsk(stringResource(Res.string.live_tv_ui_delete_this_recording), stringResource(Res.string.live_tv_ui_recording_will_be_removed, r.title), stringResource(Res.string.action_delete), { confirmDelete = null }) {
+            confirmDelete = null
+            onDelete(r)
+        }
+    }
+}
+
+@Composable
+private fun keeping(n: Int) = if (n > 0) stringResource(Res.string.ltv_keeping_last, n) else stringResource(Res.string.ltv_keeping_all)
+
+private fun clockText(at: Long): String = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(Date(at))
+
+@Composable
+private fun RecordingMark(r: LiveTvRecording) = Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2B2F33)), contentAlignment = Alignment.Center) {
+    if (r.channelLogo.isNullOrBlank()) HubIcon(Icons.Rounded.FiberManualRecord, Color(0xFFFF7A70), 20.dp)
+    else coil3.compose.AsyncImage(r.channelLogo, null, Modifier.fillMaxWidth().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 /** Starts a recording of [channel] now, or sets one for later. */
@@ -250,49 +232,37 @@ fun RecordChannelDialog(
     var title by remember { mutableStateOf(currentShow ?: channel.name) }
     var startMs by remember { mutableStateOf(0L) }
     var minutes by remember { mutableStateOf(60) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_record_channel, channel.name)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text(stringResource(Res.string.stream_info_name)) })
-                Text(stringResource(Res.string.live_tv_ui_how_long), style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(30, 60, 120, 180).forEach { m ->
-                        TextButton(onClick = { minutes = m }) {
-                            Text(if (m < 60) stringResource(Res.string.live_tv_ui_minutes_short, m) else stringResource(Res.string.live_tv_ui_hours_value, m / 60), color = if (minutes == m) Accent else LocalContentColor.current)
-                        }
-                    }
-                }
-                if (minutesLeftInShow != null && minutesLeftInShow > 0) {
-                    TextButton(onClick = { minutes = minutesLeftInShow }) { Text(stringResource(Res.string.live_tv_ui_until_show_ends, minutesLeftInShow)) }
-                }
-                Text(
-                    if (startMs == 0L) stringResource(Res.string.live_tv_ui_starts_now) else stringResource(Res.string.live_tv_ui_starts_at, whenText(startMs)),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Row {
-                    TextButton(onClick = { startMs = 0L }) { Text(stringResource(Res.string.live_tv_epg_now)) }
-                    TextButton(onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = if (startMs > 0) startMs else System.currentTimeMillis() + 3_600_000L }
-                        DatePickerDialog(context, { _, y, mo, d ->
-                            TimePickerDialog(context, { _, h, mi ->
-                                val picked = Calendar.getInstance().apply { set(y, mo, d, h, mi, 0); set(Calendar.MILLISECOND, 0) }
-                                startMs = picked.timeInMillis
-                            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
-                        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                    }) { Text(stringResource(Res.string.live_tv_ui_pick_a_time)) }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
+    fun pickStart() {
+        val cal = Calendar.getInstance().apply { timeInMillis = if (startMs > 0) startMs else System.currentTimeMillis() + 3_600_000L }
+        DatePickerDialog(context, { _, y, mo, d ->
+            TimePickerDialog(context, { _, h, mi ->
+                startMs = Calendar.getInstance().apply { set(y, mo, d, h, mi, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(context)).show()
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+    }
+    HubSheet(stringResource(Res.string.live_tv_ui_record_channel, channel.name), onDismiss, currentShow, lead = { ChannelMark(channel) }, footer = {
+        HubButton(stringResource(Res.string.action_cancel), Modifier.weight(1f)) { close(onDismiss) }
+        HubButton(stringResource(Res.string.live_tv_ui_record), Modifier.weight(1f), primary = true) {
+            close {
                 val name = title.trim().ifBlank { channel.name }
                 if (startMs == 0L || startMs <= System.currentTimeMillis()) onRecordNow(minutes, name)
                 else onSchedule(name, startMs, startMs + minutes * 60_000L)
                 onDismiss()
-            }) { Text(if (startMs == 0L) stringResource(Res.string.live_tv_ui_record) else "Schedule") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
-    )
+            }
+        }
+    }) {
+        HubText(stringResource(Res.string.live_tv_ui_how_long), size = 14, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        LiveChips {
+            if (minutesLeftInShow != null && minutesLeftInShow > 0) HubChip(stringResource(Res.string.live_tv_ui_until_show_ends, minutesLeftInShow), minutes == minutesLeftInShow) { minutes = minutesLeftInShow }
+            listOf(30, 60, 120, 180).forEach { m ->
+                HubChip(if (m < 60) stringResource(Res.string.live_tv_ui_minutes_short, m) else stringResource(Res.string.live_tv_ui_hours_value, m / 60), minutes == m) { minutes = m }
+            }
+        }
+        HubText(stringResource(Res.string.ltv_starts), size = 14, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        LiveChips {
+            HubChip(stringResource(Res.string.live_tv_epg_now), startMs == 0L) { startMs = 0L }
+            HubChip(if (startMs == 0L) stringResource(Res.string.live_tv_ui_pick_a_time) else whenText(startMs), startMs != 0L) { pickStart() }
+        }
+        HubField(stringResource(Res.string.stream_info_name), title, 200) { title = it }
+    }
 }

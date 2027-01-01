@@ -1,0 +1,13 @@
+const ic = (p, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
+const I = {
+  up: ic('M5 15l7-7 7 7'), down: ic('M5 9l7 7 7-7'), left: ic('M15 5l-7 7 7 7'), right: ic('M9 5l7 7-7 7'), back: ic('M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'), arrow: ic('M19 12H5M11 5l-7 7 7 7'),
+  homei: ic('M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z'), guide: ic('M3 5h18v14H3zM3 10h18M9 10v9M9 14.5h12'), keys: ic('M3 6h18v12H3zM7 10v.1M11 10v.1M15 10v.1M18 10v.1M8 14.5h8'),
+  play: ic('M7 4.5v15l12-7.5z', 'full'), pause: ic('M8 5v14M16 5v14', 'fat'), rew: ic('M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5').replace('</svg>', '<text x="12" y="15" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor" stroke="none">10</text></svg>'), ff: ic('M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5').replace('</svg>', '<text x="12" y="15" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor" stroke="none">10</text></svg>'), next: ic('M6 5v14l9-7zM18.500 5v14', 'full'), prev: ic('M18 5v14l-9-7zM5.500 5v14', 'full'),
+  volm: ic('M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 12h5'), volp: ic('M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 12h6M18.500 9v6'), mute: ic('M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5'),
+  remote: ic('M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 6.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM10.500 14.500v.1M13.500 14.500v.1M10.500 17.500v.1M13.500 17.500v.1'),
+  tv: ic('M3 5h18v12H3zM8 21h8'), ch: ic('M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM8 3l4 4 4-4'), find: ic('M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.400 15.400L20.500 20.500'),
+  tune: ic('M4 7h9M19 7h1M4 17h1M11 17h9M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z'), x: ic('M6 6l12 12M18 6L6 18'), check: ic('M5 12.500l4.500 4.500L19 7.500'),
+  sub: ic('M3 5h18v14H3zM7 14.500h5M15 14.500h2M7 11h2M12 11h5'), aud: ic('M4 10v4M8 7v10M12 4v16M16 8v8M20 10.500v3'), swipe: ic('M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'), pad: ic('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'),
+  bksp: ic('M8 5h13v14H8l-6-7zM11.500 9.500l5 5M16.500 9.500l-5 5'), phone: ic('M7 2.500h10v19H7zM11 18.500h2'), lock: ic('M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11'), stop: ic('M6 6h12v12H6z', 'full'), warn: ic('M12 4l9 16H3zM12 10v4M12 17.200v.1'), star: ic('M12 4l2.500 5.300 5.700.7-4.200 4 1.100 5.800L12 17l-5.100 2.800L8 14 3.800 10l5.700-.7z'), swap: ic('M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7')
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

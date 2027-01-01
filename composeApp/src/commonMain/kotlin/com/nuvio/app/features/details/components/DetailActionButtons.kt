@@ -860,7 +860,7 @@ private fun seriesChannelAction(
     item: com.nuvio.app.features.home.MetaPreview?,
     imdbId: String?
 ): DetailSecondaryAction? {
-    if (item == null) return null
+    if (item == null || com.nuvio.app.features.kids.KidsProfiles.on) return null
     val openDialog = com.nuvio.app.features.livetv.LiveTvHost.addToChannelDialog ?: return null
     val active = com.nuvio.app.features.livetv.LiveTvHost.seriesChannelActive
         ?.invoke(item, imdbId) == true

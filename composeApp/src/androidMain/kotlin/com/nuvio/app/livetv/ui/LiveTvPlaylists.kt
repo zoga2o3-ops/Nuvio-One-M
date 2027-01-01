@@ -1,302 +1,274 @@
 package com.nuvio.app.livetv.ui
 
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.hub.*
+import com.nuvio.app.livetv.data.StalkerClient
+import com.nuvio.app.livetv.data.addonCatalogPlaylist
 import com.nuvio.app.livetv.model.EpgSource
+import com.nuvio.app.livetv.model.PlaylistAccount
 import com.nuvio.app.livetv.model.PlaylistSource
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-/** Your playlists: switch one off, remove it, update everything, or add another. */
+/** What kind of playlist it is, in a word. */
 @Composable
-fun PlaylistsDialog(
-    playlists: List<PlaylistSource>,
-    epgs: List<EpgSource>,
-    onDismiss: () -> Unit,
-    onAdd: () -> Unit,
-    onAddEpg: () -> Unit,
-    onRefresh: () -> Unit,
-    onRemove: (String) -> Unit,
-    onEnabled: (String, Boolean) -> Unit,
-    onRemoveEpg: (String) -> Unit,
-    onEpgEnabled: (String, Boolean) -> Unit,
-    accounts: Map<String, com.nuvio.app.livetv.model.PlaylistAccount> = emptyMap(),
-    onEdit: (PlaylistSource) -> Unit = {},
-) {
-    var editing by remember { mutableStateOf<PlaylistSource?>(null) }
-    var confirmRemove by remember { mutableStateOf<PlaylistSource?>(null) }
-    var confirmRemoveEpg by remember { mutableStateOf<EpgSource?>(null) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFF0E0E0E)) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.live_tv_ui_playlists_and_guide), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_done)) }
-                    }
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                        playlists.forEach { p ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        listOfNotNull(
-                                            if (p.isStalker) stringResource(Res.string.live_tv_ui_stalker_portal) else if (p.isXtream) "Xtream" else "M3U",
-                                            "${p.channelCount} channels".takeIf { p.channelCount > 0 },
-                                            accounts[p.id]?.expiryLabel()?.let { "expires $it" },
-                                            p.lastError,
-                                        ).joinToString("  ·  "),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (p.lastError != null) Color(0xFFFF6B6B) else Color(0xFFB0B0B0),
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                TextButton(onClick = { editing = p }) { Text(stringResource(Res.string.action_edit)) }
-                                Switch(checked = p.enabled, onCheckedChange = { onEnabled(p.id, it) })
-                            }
-                            HorizontalDivider(color = Color(0x22FFFFFF))
-                        }
-                        Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = onAdd) { Text(stringResource(Res.string.live_tv_ui_add_a_playlist)) }
-                            if (playlists.isNotEmpty()) TextButton(onClick = onRefresh) { Text(stringResource(Res.string.live_tv_ui_update_all)) }
-                        }
-                        Text(stringResource(Res.string.live_tv_ui_guide_sources), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
-                        Text(
-                            stringResource(Res.string.live_tv_ui_playlists_with_a_guide_link_bring_their_own_add_an_xmltv_lin),
-                            style = MaterialTheme.typography.bodySmall, color = Color(0xFFB0B0B0),
-                        )
-                        epgs.forEach { g ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(g.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        listOfNotNull(
-                                            "${g.programCount} programmes".takeIf { g.programCount > 0 },
-                                            g.lastError,
-                                        ).joinToString("  ·  ").ifBlank { stringResource(Res.string.live_tv_ui_waiting_for_the_first_update) },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (g.lastError != null) Color(0xFFFF6B6B) else Color(0xFFB0B0B0),
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                TextButton(onClick = { confirmRemoveEpg = g }) { Text(stringResource(Res.string.action_remove)) }
-                                Switch(checked = g.enabled, onCheckedChange = { onEpgEnabled(g.id, it) })
-                            }
-                            HorizontalDivider(color = Color(0x22FFFFFF))
-                        }
-                        Row(Modifier.padding(vertical = 16.dp)) {
-                            Button(onClick = onAddEpg) { Text(stringResource(Res.string.live_tv_ui_add_a_guide)) }
-                        }
-                    }
+internal fun playlistKind(p: PlaylistSource): String = when {
+    p.isAddon -> stringResource(Res.string.ltv_kind_addon)
+    p.isStalker -> stringResource(Res.string.live_tv_ui_stalker_portal)
+    p.isXtream -> "Xtream"
+    else -> "M3U"
+}
+
+private fun playlistIcon(p: PlaylistSource): ImageVector = when {
+    p.isAddon -> Icons.Rounded.Extension
+    p.isStalker -> Icons.Rounded.Router
+    p.isXtream -> Icons.Rounded.Person
+    else -> Icons.Rounded.Link
+}
+
+@Composable
+private fun updated(at: Long): String = if (at <= 0L) stringResource(Res.string.live_tv_ui_waiting_for_the_first_update)
+else stringResource(Res.string.ltv_updated_at, DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString())
+
+/** Your playlists and guides: what is in them, which this profile shows, and adding or removing one. */
+@Composable
+internal fun LiveTvSourcesPage(vm: LiveTvViewModel, onDismiss: () -> Unit) {
+    val all by vm.playlists.collectAsStateWithLifecycle()
+    // The list the 24/7 channels are kept in has no link, so it isn't one of yours to look after here.
+    val playlists = all.filterNot { it.isSeries }
+    val epgs by vm.epgSources.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val user by vm.user.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf<String?>(null) }
+    var openGuide by remember { mutableStateOf<String?>(null) }
+    var edit by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf<String?>(null) }
+    fun shown(p: PlaylistSource) = p.enabled && p.id !in user.hiddenPlaylists
+    fun show(p: PlaylistSource, on: Boolean) {
+        if (on && !p.enabled) vm.setPlaylistEnabled(p.id, true)
+        vm.setPlaylistVisible(p.id, on)
+    }
+
+    LiveFullPage(
+        stringResource(Res.string.ltv_playlists_and_guides), onDismiss,
+        if (status.loading) status.message?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.live_tv_ui_working) else null,
+        actions = { if (all.isNotEmpty() || epgs.isNotEmpty()) HubIconButton(Icons.Rounded.Refresh, stringResource(Res.string.live_tv_ui_update_all)) { vm.refresh() } }
+    ) {
+        LiveScroll {
+            HubHeading(stringResource(Res.string.live_tv_ui_playlists), first = true, end = if (playlists.isEmpty()) null else ({ HubText(stringResource(Res.string.ltv_shown_on_profile), size = 13, color = Hub.muted) }))
+            LiveRows {
+                playlists.forEach { p ->
+                    val line = listOfNotNull(
+                        channelsText( p.channelCount).takeIf { p.channelCount > 0 }, playlistKind(p),
+                        stringResource(Res.string.compose_action_off).takeIf { !p.enabled }
+                    ).joinToString(", ")
+                    val more = p.lastError ?: listOfNotNull(updated(p.lastUpdatedMs), accounts[p.id]?.expiryLabel()?.let { stringResource(Res.string.live_tv_ui_expires, it) }).joinToString(". ")
+                    HubItem(
+                        p.name, sub = line + "\n" + more, lead = { LiveMark(playlistIcon(p)) }, subColor = if (p.lastError != null) Hub.bad else Hub.muted,
+                        end = { LiveSwitch(shown(p), stringResource(Res.string.ltv_show_on_profile) + ", " + p.name) { show(p, it) } }
+                    ) { open = p.id }
                 }
+                HubItem(stringResource(Res.string.live_tv_ui_add_a_playlist), icon = Icons.Rounded.Add) { page = "add" }
             }
+            HubHeading(stringResource(Res.string.live_tv_ui_guide_sources))
+            LiveRows {
+                epgs.forEach { g ->
+                    HubItem(
+                        g.name, sub = g.lastError ?: listOfNotNull(stringResource(Res.string.ltv_shows_count, g.programCount).takeIf { g.programCount > 0 }, updated(g.lastUpdatedMs)).joinToString(", "),
+                        lead = { LiveMark(Icons.Rounded.CalendarViewWeek) }, subColor = if (g.lastError != null) Hub.bad else Hub.muted,
+                        end = { LiveSwitch(g.enabled, g.name) { vm.setEpgEnabled(g.id, it) } }
+                    ) { openGuide = g.id }
+                }
+                HubItem(stringResource(Res.string.live_tv_ui_add_a_guide), sub = stringResource(Res.string.ltv_add_guide_line), icon = Icons.Rounded.Add) { page = "guide" }
+            }
+            HubHeading(stringResource(Res.string.compose_settings_page_addons))
+            LiveRows { HubItem(stringResource(Res.string.ltv_channels_from_addons), sub = stringResource(Res.string.live_tv_addon_channels_hint), icon = Icons.Rounded.Extension, opens = true) { page = "addons" } }
         }
     }
-    editing?.let { p ->
-        PlaylistEditDialog(
-            playlist = p,
-            account = accounts[p.id],
-            onSave = { onEdit(it); editing = null },
-            onRemove = { confirmRemove = p; editing = null },
-            onDismiss = { editing = null },
+
+    playlists.firstOrNull { it.id == open }?.let { p ->
+        PlaylistSheet(
+            p, accounts[p.id], shown(p), onUpdate = { vm.refreshOne(p.id) }, onEdit = { edit = p.id }, onShow = { show(p, it) },
+            onUse = { vm.setPlaylistEnabled(p.id, it) }, onRemove = { vm.removePlaylist(p.id) }, onDismiss = { open = null }
         )
     }
-    confirmRemoveEpg?.let { g ->
-        AlertDialog(
-            onDismissRequest = { confirmRemoveEpg = null },
-            title = { Text(stringResource(Res.string.live_tv_ui_remove_named, g.name)) },
-            text = { Text(stringResource(Res.string.live_tv_ui_channels_using_it_lose_their_programme_listings)) },
-            confirmButton = { TextButton(onClick = { onRemoveEpg(g.id); confirmRemoveEpg = null }) { Text(stringResource(Res.string.action_remove)) } },
-            dismissButton = { TextButton(onClick = { confirmRemoveEpg = null }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
+    epgs.firstOrNull { it.id == openGuide }?.let { g -> GuideSheet(g, { vm.refreshOne(g.id) }, { vm.removeEpg(g.id) }) { openGuide = null } }
+    playlists.firstOrNull { it.id == edit }?.let { p -> PlaylistEditPage(p, { vm.updatePlaylist(it); edit = null }) { edit = null } }
+    when (page) {
+        "add" -> AddPlaylistDialog({ page = null }, vm)
+        "guide" -> AddEpgDialog({ page = null }) { name, url -> vm.addEpg(name, url); page = null }
+        "addons" -> AddonChannelsPage(vm) { page = null }
     }
-    confirmRemove?.let { p ->
-        AlertDialog(
-            onDismissRequest = { confirmRemove = null },
-            title = { Text(stringResource(Res.string.live_tv_ui_remove_named, p.name)) },
-            text = { Text(stringResource(Res.string.live_tv_ui_its_channels_leave_your_list_you_can_add_it_again_later)) },
-            confirmButton = { TextButton(onClick = { onRemove(p.id); confirmRemove = null }) { Text(stringResource(Res.string.action_remove)) } },
-            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text(stringResource(Res.string.action_cancel)) } },
+}
+
+@Composable
+private fun PlaylistSheet(
+    p: PlaylistSource, account: PlaylistAccount?, shown: Boolean, onUpdate: () -> Unit, onEdit: () -> Unit, onShow: (Boolean) -> Unit, onUse: (Boolean) -> Unit,
+    onRemove: () -> Unit, onDismiss: () -> Unit
+) {
+    var sure by remember { mutableStateOf(false) }
+    HubSheet(
+        if (sure) stringResource(Res.string.ltv_remove_named, p.name) else p.name, onDismiss,
+        if (sure) stringResource(Res.string.live_tv_ui_its_channels_leave_your_list_you_can_add_it_again_later) else playlistKind(p) + ", " + updated(p.lastUpdatedMs).replaceFirstChar { it.lowercase() },
+        onBack = if (sure) ({ sure = false }) else null, lead = if (sure) null else ({ LiveMark(playlistIcon(p)) }),
+        footer = if (!sure) null else ({
+            HubButton(stringResource(Res.string.action_cancel), Modifier.weight(1f)) { sure = false }
+            HubButton(stringResource(Res.string.action_remove), Modifier.weight(1f), bad = true) { close { onDismiss(); onRemove() } }
+        })
+    ) {
+        if (sure) return@HubSheet
+        p.lastError?.let { HubInfo(it) }
+        val facts = listOfNotNull(
+            stringResource(Res.string.live_tv_section_channels) to p.channelCount.toString(),
+            account?.takeIf { it.maxConnections > 0 }?.let { stringResource(Res.string.ltv_connections) to "${it.activeConnections} / ${it.maxConnections}" },
+            account?.expiryLabel()?.let { stringResource(Res.string.ltv_expires) to it },
+            account?.status?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.ltv_status) to it },
         )
+        LiveChips { facts.forEach { (name, value) -> Column(Modifier.padding(end = 18.dp)) { HubText(name, size = 13, color = Hub.muted); HubText(value, size = 16, weight = FontWeight.SemiBold) } } }
+        HubGroup(inSheet = true) {
+            HubItem(stringResource(Res.string.ltv_update_now), icon = Icons.Rounded.Refresh, enabled = p.enabled) { close { onDismiss(); onUpdate() } }
+            HubItem(stringResource(Res.string.action_edit), sub = stringResource(Res.string.ltv_edit_playlist_line), icon = Icons.Rounded.Edit, opens = true) { close { onDismiss(); onEdit() } }
+            HubSwitchItem(stringResource(Res.string.ltv_show_on_profile), shown, stringResource(Res.string.ltv_show_on_profile_line), Icons.Rounded.Person) { onShow(!shown) }
+            HubSwitchItem(stringResource(Res.string.ltv_use_playlist), p.enabled, stringResource(Res.string.ltv_use_playlist_line), Icons.Rounded.PowerSettingsNew) { onUse(!p.enabled) }
+        }
+        HubGroup(inSheet = true) { HubItem(stringResource(Res.string.live_tv_ui_remove_this_playlist), icon = Icons.Rounded.Delete, bad = true) { sure = true } }
+    }
+}
+
+@Composable
+private fun GuideSheet(g: EpgSource, onUpdate: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    var sure by remember { mutableStateOf(false) }
+    HubSheet(
+        if (sure) stringResource(Res.string.ltv_remove_named, g.name) else g.name, onDismiss,
+        if (sure) stringResource(Res.string.live_tv_ui_channels_using_it_lose_their_programme_listings) else updated(g.lastUpdatedMs),
+        onBack = if (sure) ({ sure = false }) else null, lead = if (sure) null else ({ LiveMark(Icons.Rounded.CalendarViewWeek) }),
+        footer = if (!sure) null else ({
+            HubButton(stringResource(Res.string.action_cancel), Modifier.weight(1f)) { sure = false }
+            HubButton(stringResource(Res.string.action_remove), Modifier.weight(1f), bad = true) { close { onDismiss(); onRemove() } }
+        })
+    ) {
+        if (sure) return@HubSheet
+        g.lastError?.let { HubInfo(it) }
+        HubGroup(inSheet = true) { HubItem(stringResource(Res.string.ltv_update_now), icon = Icons.Rounded.Refresh, enabled = g.enabled) { close { onDismiss(); onUpdate() } } }
+        HubGroup(inSheet = true) { HubItem(stringResource(Res.string.ltv_remove_guide), icon = Icons.Rounded.Delete, bad = true) { sure = true } }
     }
 }
 
 /** Add a guide: the link to an XMLTV file (plain or .gz). */
 @Composable
-fun AddEpgDialog(onDismiss: () -> Unit, onAdd: (name: String, url: String) -> Unit) {
+internal fun AddEpgDialog(onDismiss: () -> Unit, onAdd: (name: String, url: String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_add_a_guide)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_ui_name_optional)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
-                OutlinedTextField(
-                    url, { url = it }, label = { Text(stringResource(Res.string.live_tv_ui_xmltv_link)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), maxLines = 3,
-                )
-            }
-        },
-        confirmButton = { TextButton(enabled = url.isNotBlank(), onClick = { onAdd(name, url) }) { Text(stringResource(Res.string.youtube_settings_add)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
-    )
+    HubSheet(stringResource(Res.string.live_tv_ui_add_a_guide), onDismiss, stringResource(Res.string.ltv_add_guide_line), footer = {
+        HubButton(stringResource(Res.string.action_cancel), Modifier.weight(1f)) { close(onDismiss) }
+        HubButton(stringResource(Res.string.live_tv_ui_add_a_guide), Modifier.weight(1f), primary = true, enabled = url.isNotBlank()) { close { onAdd(name, url) } }
+    }) {
+        HubField(stringResource(Res.string.live_tv_ui_xmltv_link), url, 4000, hint = "https://", keyboard = KeyboardType.Uri) { url = it }
+        HubField(stringResource(Res.string.live_tv_ui_name_optional), name, 100) { name = it }
+    }
 }
 
-/** Add a playlist link (M3U), or an Xtream login. */
+/** Three words side by side that share the whole width. */
 @Composable
-fun AddPlaylistDialog(
-    onDismiss: () -> Unit,
-    onM3u: (name: String, url: String) -> Unit,
-    onXtream: (name: String, server: String, username: String, password: String) -> Unit,
-    onStalker: (name: String, portal: String, mac: String) -> Unit = { _, _, _ -> },
-) {
-    // 0: M3U link, 1: Xtream login, 2: Stalker portal
-    var mode by remember { mutableStateOf(0) }
-    val xtream = mode == 1
-    val stalker = mode == 2
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
-    var server by remember { mutableStateOf("") }
+internal fun LiveSegments(names: List<String>, picked: Int, modifier: Modifier = Modifier, icons: List<ImageVector> = emptyList(), onPick: (Int) -> Unit) =
+    Row(modifier.fillMaxWidth().clip(CircleShape).background(Hub.card).padding(3.dp)) {
+        names.forEachIndexed { i, name ->
+            val on = i == picked
+            Row(
+                Modifier.weight(1f).clip(CircleShape).background(if (on) Hub.text else Color.Transparent).selectable(on, role = Role.Tab) { onPick(i) }.heightIn(min = 42.dp).padding(horizontal = 6.dp),
+                Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically
+            ) {
+                val color = if (on) Hub.page else Hub.muted
+                icons.getOrNull(i)?.let { HubIcon(it, color, 19.dp) }
+                HubText(name, size = 14, weight = FontWeight.SemiBold, color = color, maxLines = 1, align = TextAlign.Center)
+            }
+        }
+    }
+
+/** An address that knows whether it is https: typing or pasting one with it in front turns the switch. */
+private class Address(first: String) {
+    var text by mutableStateOf(first)
+    var https by mutableStateOf(first.startsWith("https://", ignoreCase = true))
+    fun type(value: String) {
+        text = value
+        val typed = value.trimStart()
+        if (typed.startsWith("https://", ignoreCase = true)) https = true else if (typed.startsWith("http://", ignoreCase = true)) https = false
+    }
+    fun secure(on: Boolean) { https = on; text = PlaylistSource.stripPlaylistAddressScheme(text) }
+    fun whole() = PlaylistSource.completePlaylistAddress(text, https)
+}
+
+/** Add a playlist link (M3U), an Xtream login or a Stalker portal. */
+@Composable
+internal fun AddPlaylistDialog(onDismiss: () -> Unit, vm: LiveTvViewModel, onAdded: () -> Unit = onDismiss) {
+    var mode by rememberSaveable { mutableStateOf(0) }
+    var name by rememberSaveable { mutableStateOf("") }
+    val link = remember { Address("") }
+    val server = remember { Address("") }
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var portal by remember { mutableStateOf("") }
     var mac by remember { mutableStateOf("") }
-    var m3uHttps by remember { mutableStateOf(false) }
-    var xtreamHttps by remember { mutableStateOf(false) }
-    val ready = when (mode) {
-        1 -> server.isNotBlank()
-        2 -> portal.isNotBlank() && com.nuvio.app.livetv.data.StalkerClient.isValidMac(mac)
-        else -> url.isNotBlank()
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_add_a_playlist)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = mode == 0, onClick = { mode = 0 }, label = { Text(stringResource(Res.string.live_tv_ui_m3u_link)) })
-                    FilterChip(selected = mode == 1, onClick = { mode = 1 }, label = { Text("Xtream") })
-                    FilterChip(selected = mode == 2, onClick = { mode = 2 }, label = { Text("Stalker", maxLines = 1) })
-                }
-                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_ui_name_optional)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
-                if (stalker) {
-                    OutlinedTextField(
-                        portal, { portal = it }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_ui_portal_address)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                        placeholder = { Text(stringResource(Res.string.live_tv_ui_http_host_c), color = Color(0xFF808080)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    )
-                    OutlinedTextField(
-                        mac, { mac = it }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_stalker_mac)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                        placeholder = { Text(stringResource(Res.string.live_tv_ui_00_1a_79_ab_cd_ef), color = Color(0xFF808080)) },
-                        isError = mac.isNotBlank() && !com.nuvio.app.livetv.data.StalkerClient.isValidMac(mac),
-                    )
-                    Text(stringResource(Res.string.live_tv_ui_use_the_mac_address_your_provider_registered_for_you), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB0B0B0))
-                } else if (!xtream) {
-                    OutlinedTextField(
-                        url, { text ->
-                            url = text
-                            val typed = text.trimStart()
-                            when {
-                                typed.startsWith("https://", ignoreCase = true) -> m3uHttps = true
-                                typed.startsWith("http://", ignoreCase = true) -> m3uHttps = false
-                            }
-                        }, label = { Text(stringResource(Res.string.live_tv_ui_playlist_link)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), maxLines = 3,
-                        placeholder = { Text("host/playlist.m3u", color = Color(0xFF808080)) },
-                    )
-                    HttpsSwitch(
-                        checked = m3uHttps,
-                        onCheckedChange = {
-                            m3uHttps = it
-                            url = PlaylistSource.stripPlaylistAddressScheme(url)
-                        },
-                    )
-                } else {
-                    OutlinedTextField(
-                        server, { text ->
-                            server = text
-                            val typed = text.trimStart()
-                            when {
-                                typed.startsWith("https://", ignoreCase = true) -> xtreamHttps = true
-                                typed.startsWith("http://", ignoreCase = true) -> xtreamHttps = false
-                            }
-                        }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_ui_server_address)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        placeholder = { Text("host:port", color = Color(0xFF808080)) },
-                    )
-                    HttpsSwitch(
-                        checked = xtreamHttps,
-                        onCheckedChange = {
-                            xtreamHttps = it
-                            server = PlaylistSource.stripPlaylistAddressScheme(server)
-                        },
-                    )
-                    OutlinedTextField(user, { user = it }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_username)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
-                    OutlinedTextField(
-                        pass, { pass = it }, singleLine = true, label = { Text(stringResource(Res.string.compose_auth_password)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                        visualTransformation = PasswordVisualTransformation(),
-                    )
-                }
+    val badMac = mac.isNotBlank() && !StalkerClient.isValidMac(mac)
+    val ready = when (mode) { 1 -> server.text.isNotBlank(); 2 -> portal.isNotBlank() && mac.isNotBlank() && !badMac; else -> link.text.isNotBlank() }
+    LiveFullPage(stringResource(Res.string.live_tv_ui_add_a_playlist), onDismiss, footer = {
+        HubButton(stringResource(Res.string.live_tv_ui_add_a_playlist), Modifier.weight(1f), primary = true, enabled = ready) {
+            when (mode) {
+                1 -> vm.addXtream(name, server.whole(), user, pass)
+                2 -> vm.addStalker(name, portal, mac)
+                else -> vm.addM3u(name, link.whole())
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = ready,
-                onClick = {
-                    when (mode) {
-                        1 -> onXtream(
-                            name,
-                            PlaylistSource.completePlaylistAddress(server, xtreamHttps),
-                            user,
-                            pass,
-                        )
-                        2 -> onStalker(name, portal, mac)
-                        else -> onM3u(name, PlaylistSource.completePlaylistAddress(url, m3uHttps))
+            onAdded()
+        }
+    }) {
+        LiveScroll {
+            LiveSegments(listOf(stringResource(Res.string.ltv_add_link), stringResource(Res.string.ltv_add_login), stringResource(Res.string.ltv_add_portal)), mode, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { mode = it }
+            HubNote(stringResource(when (mode) { 1 -> Res.string.ltv_add_login_line; 2 -> Res.string.ltv_add_portal_line; else -> Res.string.ltv_add_link_line }))
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                when (mode) {
+                    1 -> {
+                        HubField(stringResource(Res.string.live_tv_ui_server_address), server.text, 4000, hint = "host:port", keyboard = KeyboardType.Uri) { server.type(it) }
+                        HubField(stringResource(Res.string.live_tv_username), user, 400, keyboard = KeyboardType.Ascii) { user = it }
+                        HubField(stringResource(Res.string.live_tv_password), pass, 400, keyboard = KeyboardType.Password) { pass = it }
                     }
-                },
-            ) { Text(stringResource(Res.string.youtube_settings_add)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
-    )
+                    2 -> {
+                        HubField(stringResource(Res.string.live_tv_ui_portal_address), portal, 4000, hint = "http://host/c/", keyboard = KeyboardType.Uri) { portal = it }
+                        HubField(stringResource(Res.string.live_tv_stalker_mac), mac, 40, hint = "00:1A:79:AB:CD:EF", wrong = badMac, keyboard = KeyboardType.Ascii) { mac = it }
+                    }
+                    else -> HubField(stringResource(Res.string.live_tv_ui_playlist_link), link.text, 4000, hint = "https://", keyboard = KeyboardType.Uri) { link.type(it) }
+                }
+                HubField(stringResource(Res.string.live_tv_ui_name_optional), name, 100, under = stringResource(Res.string.ltv_name_helps)) { name = it }
+            }
+            if (mode != 2) LiveRows(Modifier.padding(top = 18.dp)) {
+                val a = if (mode == 1) server else link
+                HubSwitchItem(stringResource(Res.string.live_tv_ui_use_https), a.https, stringResource(Res.string.live_tv_ui_use_https_description)) { a.secure(!a.https) }
+            }
+        }
+    }
 }
 
 /** Outlines that show up on the dark dialog background. */
@@ -308,51 +280,11 @@ internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = Color.White,
 )
 
+/** One playlist's options: its name, address, what to load, stream format, logos and the rarer ones. */
 @Composable
-private fun HttpsSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(Res.string.live_tv_ui_use_https),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                stringResource(Res.string.live_tv_ui_use_https_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFB0B0B0),
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-/** One playlist's options: its name, user agent, what to import, stream format, logos and account details. */
-@Composable
-private fun PlaylistEditDialog(
-    playlist: PlaylistSource,
-    account: com.nuvio.app.livetv.model.PlaylistAccount?,
-    onSave: (PlaylistSource) -> Unit,
-    onRemove: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun PlaylistEditPage(playlist: PlaylistSource, onSave: (PlaylistSource) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(playlist.name) }
-    var address by remember {
-        mutableStateOf(
-            if (playlist.isXtream) playlist.xtreamServer
-            else if (playlist.isStalker) ""
-            else playlist.url
-        )
-    }
-    var addressHttps by remember { mutableStateOf(address.startsWith("https://", ignoreCase = true)) }
+    val address = remember { Address(if (playlist.isXtream) playlist.xtreamServer else if (playlist.isStalker) "" else playlist.url) }
     var agent by remember { mutableStateOf(playlist.userAgent) }
     var zone by remember { mutableStateOf(playlist.serverTimezone) }
     var live by remember { mutableStateOf(playlist.importLive) }
@@ -362,182 +294,81 @@ private fun PlaylistEditDialog(
     var logos by remember { mutableStateOf(playlist.logoSource) }
     var portal by remember { mutableStateOf(playlist.stalkerPortal) }
     var mac by remember { mutableStateOf(playlist.stalkerMac) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(playlist.name, maxLines = 1) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(stringResource(Res.string.stream_info_name)) }, colors = fieldColors())
-                if (!playlist.isStalker) {
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { text ->
-                            address = text
-                            val typed = text.trimStart()
-                            when {
-                                typed.startsWith("https://", ignoreCase = true) -> addressHttps = true
-                                typed.startsWith("http://", ignoreCase = true) -> addressHttps = false
-                            }
-                        },
-                        singleLine = playlist.isXtream,
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (playlist.isXtream) Res.string.live_tv_ui_server_address
-                                    else Res.string.live_tv_ui_playlist_link
-                                )
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = fieldColors(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        maxLines = if (playlist.isXtream) 1 else 2,
-                    )
-                    HttpsSwitch(
-                        checked = addressHttps,
-                        onCheckedChange = {
-                            addressHttps = it
-                            address = PlaylistSource.stripPlaylistAddressScheme(address)
-                        },
-                    )
-                }
-                OutlinedTextField(
-                    value = agent, onValueChange = { agent = it }, singleLine = true,
-                    label = { Text(stringResource(Res.string.live_tv_ui_user_agent_leave_empty_for_the_default)) }, colors = fieldColors())
-                OutlinedTextField(
-                    value = zone, onValueChange = { zone = it }, singleLine = true,
-                    label = { Text(stringResource(Res.string.live_tv_ui_server_time_zone_optional_e_g_europe_london)) }, colors = fieldColors())
+    var choosing by remember { mutableStateOf("") }
+    val formats = listOf(stringResource(Res.string.youtube_settings_auto) to "auto", "MPEG-TS" to "ts", "HLS" to "m3u8")
+    val from = listOf(stringResource(Res.string.ltv_logos_playlist) to "playlist", stringResource(Res.string.ltv_logos_guide) to "epg")
+    LiveFullPage(stringResource(Res.string.ltv_edit_named, playlist.name), onDismiss, footer = {
+        HubButton(stringResource(Res.string.action_save), Modifier.weight(1f), primary = true, enabled = playlist.isStalker || address.text.isNotBlank()) {
+            onSave(
+                playlist.copy(
+                    name = name.trim().ifBlank { playlist.name },
+                    url = if (!playlist.isStalker && !playlist.isXtream) address.whole() else playlist.url,
+                    xtreamServer = if (playlist.isXtream) address.whole() else playlist.xtreamServer,
+                    userAgent = agent.trim(), serverTimezone = zone.trim(),
+                    importLive = live, importVod = vod, useEmbeddedEpg = embedded, streamFormat = format, logoSource = logos,
+                    stalkerPortal = if (playlist.isStalker) portal.trim().ifBlank { playlist.stalkerPortal } else playlist.stalkerPortal,
+                    stalkerMac = if (playlist.isStalker) mac.trim().ifBlank { playlist.stalkerMac } else playlist.stalkerMac,
+                )
+            )
+        }
+    }) {
+        LiveScroll {
+            val fields = Modifier.padding(horizontal = 16.dp)
+            Column(fields.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                HubField(stringResource(Res.string.stream_info_name), name, 100) { name = it }
                 if (playlist.isStalker) {
-                    OutlinedTextField(
-                        value = portal, onValueChange = { portal = it }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_ui_portal_address)) }, colors = fieldColors(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    )
-                    OutlinedTextField(
-                        value = mac, onValueChange = { mac = it }, singleLine = true, label = { Text(stringResource(Res.string.live_tv_stalker_mac)) }, colors = fieldColors(),
-                        isError = mac.isNotBlank() && !com.nuvio.app.livetv.data.StalkerClient.isValidMac(mac),
-                    )
-                }
-                if (playlist.isXtream) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.live_tv_ui_live_tv_channels), Modifier.weight(1f)); Switch(checked = live, onCheckedChange = { live = it })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.live_tv_ui_movies_and_series_on_demand), Modifier.weight(1f)); Switch(checked = vod, onCheckedChange = { vod = it })
-                    }
-                    Text(stringResource(Res.string.live_tv_ui_stream_format), style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("auto" to stringResource(Res.string.youtube_settings_auto), "ts" to "TS", "m3u8" to "HLS").forEach { (v, l) ->
-                            TextButton(onClick = { format = v }) {
-                                Text(l, color = if (format == v) Color(0xFFE53935) else LocalContentColor.current)
-                            }
-                        }
-                    }
-                } else if (!playlist.isStalker) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.live_tv_ui_movies_and_series_on_demand), Modifier.weight(1f)); Switch(checked = vod, onCheckedChange = { vod = it })
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.live_tv_ui_use_the_guide_the_playlist_points_to), Modifier.weight(1f)); Switch(checked = embedded, onCheckedChange = { embedded = it })
-                }
-                Text(stringResource(Res.string.live_tv_ui_channel_logos_from), style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("playlist" to "The playlist", "epg" to "The guide").forEach { (v, l) ->
-                        TextButton(onClick = { logos = v }) {
-                            Text(l, color = if (logos == v) Color(0xFFE53935) else LocalContentColor.current)
-                        }
-                    }
-                }
-                if (account != null && (account.expiresAtMs > 0 || account.status.isNotBlank() || account.maxConnections > 0)) {
-                    HorizontalDivider()
-                    Text(stringResource(Res.string.compose_settings_page_account), style = MaterialTheme.typography.titleSmall)
-                    account.expiryLabel()?.let { Text(stringResource(Res.string.live_tv_ui_expires, it), color = if (account.expiringSoon()) Color(0xFFFF6B6B) else LocalContentColor.current) }
-                    if (account.status.isNotBlank()) Text(stringResource(Res.string.live_tv_ui_status, account.status))
-                    if (account.maxConnections > 0) Text(stringResource(Res.string.live_tv_ui_connections_in_use, account.activeConnections, account.maxConnections))
-                }
-                TextButton(onClick = onRemove) { Text(stringResource(Res.string.live_tv_ui_remove_this_playlist), color = Color(0xFFFF6B6B)) }
+                    HubField(stringResource(Res.string.live_tv_ui_portal_address), portal, 4000, keyboard = KeyboardType.Uri) { portal = it }
+                    HubField(stringResource(Res.string.live_tv_stalker_mac), mac, 40, wrong = mac.isNotBlank() && !StalkerClient.isValidMac(mac), keyboard = KeyboardType.Ascii) { mac = it }
+                } else HubField(stringResource(if (playlist.isXtream) Res.string.live_tv_ui_server_address else Res.string.live_tv_ui_playlist_link), address.text, 4000, keyboard = KeyboardType.Uri) { address.type(it) }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = playlist.isStalker || address.isNotBlank(),
-                onClick = {
-                    onSave(
-                        playlist.copy(
-                            name = name.trim().ifBlank { playlist.name },
-                            url = if (!playlist.isStalker && !playlist.isXtream) {
-                                PlaylistSource.completePlaylistAddress(address, addressHttps)
-                            } else {
-                                playlist.url
-                            },
-                            xtreamServer = if (playlist.isXtream) {
-                                PlaylistSource.completePlaylistAddress(address, addressHttps)
-                            } else {
-                                playlist.xtreamServer
-                            },
-                            userAgent = agent.trim(),
-                            serverTimezone = zone.trim(),
-                            importLive = live, importVod = vod, useEmbeddedEpg = embedded, streamFormat = format, logoSource = logos,
-                            stalkerPortal = if (playlist.isStalker) portal.trim().ifBlank { playlist.stalkerPortal } else playlist.stalkerPortal,
-                            stalkerMac = if (playlist.isStalker) mac.trim().ifBlank { playlist.stalkerMac } else playlist.stalkerMac,
-                        )
-                    )
-                },
-            ) { Text(stringResource(Res.string.action_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
-    )
+            if (!playlist.isStalker) LiveRows(Modifier.padding(top = 18.dp)) {
+                HubSwitchItem(stringResource(Res.string.live_tv_ui_use_https), address.https, stringResource(Res.string.live_tv_ui_use_https_description)) { address.secure(!address.https) }
+            }
+            HubHeading(stringResource(Res.string.ltv_what_to_load))
+            LiveRows {
+                if (playlist.isXtream) HubSwitchItem(stringResource(Res.string.live_tv_ui_live_tv_channels), live) { live = !live }
+                if (!playlist.isStalker) HubSwitchItem(stringResource(Res.string.live_tv_ui_movies_and_series_on_demand), vod) { vod = !vod }
+                HubSwitchItem(stringResource(Res.string.live_tv_ui_use_the_guide_the_playlist_points_to), embedded) { embedded = !embedded }
+            }
+            HubHeading(stringResource(Res.string.ltv_more))
+            LiveRows {
+                if (playlist.isXtream) HubItem(stringResource(Res.string.live_tv_ui_stream_format), value = formats.firstOrNull { it.second == format }?.first, opens = true) { choosing = "format" }
+                HubItem(stringResource(Res.string.live_tv_ui_channel_logos_from), value = from.firstOrNull { it.second == logos }?.first, opens = true) { choosing = "logos" }
+            }
+            Column(fields.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                HubField(stringResource(Res.string.live_tv_ui_user_agent_leave_empty_for_the_default), agent, 400, keyboard = KeyboardType.Ascii) { agent = it }
+                HubField(stringResource(Res.string.live_tv_ui_server_time_zone_optional_e_g_europe_london), zone, 80, keyboard = KeyboardType.Ascii) { zone = it }
+            }
+        }
+    }
+    when (choosing) {
+        "format" -> LiveChoices(stringResource(Res.string.live_tv_ui_stream_format), formats, { it == format }, { choosing = "" }) { format = it }
+        "logos" -> LiveChoices(stringResource(Res.string.live_tv_ui_channel_logos_from), from, { it == logos }, { choosing = "" }) { logos = it }
+    }
 }
 
-/** Which shared playlists this profile shows. The sources themselves stay shared. */
+/** The Live TV catalogs of your add-ons, each with its own switch. */
 @Composable
-fun PlaylistVisibilityDialog(
-    playlists: List<PlaylistSource>,
-    hidden: Set<String>,
-    onToggle: (String, Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFF0E0E0E)) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(Res.string.live_tv_ui_playlists_on_this_profile),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_done)) }
-                    }
-                    Text(
-                        stringResource(Res.string.live_tv_ui_playlists_on_this_profile_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFB0B0B0),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                        playlists.forEach { p ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(
-                                        p.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        if (p.isStalker) stringResource(Res.string.live_tv_ui_stalker_portal)
-                                        else if (p.isXtream) "Xtream" else "M3U",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFB0B0B0),
-                                    )
-                                }
-                                Switch(checked = p.id !in hidden, onCheckedChange = { onToggle(p.id, it) })
-                            }
-                            HorizontalDivider(color = Color(0x22FFFFFF))
-                        }
-                    }
-                }
+internal fun AddonChannelsPage(vm: LiveTvViewModel, onDismiss: () -> Unit) {
+    val installed by vm.installedAddons.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val options = installed.addons.filter { it.enabled && it.manifest != null }.flatMap { addon ->
+        addon.manifest?.catalogs.orEmpty().filter { com.nuvio.app.livetv.data.isLiveCatalogType(it.type) }.map { addon to it }
+    }
+    LiveFullPage(stringResource(Res.string.ltv_channels_from_addons), onDismiss, actions = {
+        HubIconButton(Icons.Rounded.Refresh, stringResource(Res.string.live_tv_addon_channels_refresh)) { vm.refreshAddonChannels() }
+    }) {
+        if (options.isEmpty()) { LiveNothing(stringResource(Res.string.live_tv_addon_channels_none)); return@LiveFullPage }
+        LazyColumn(Modifier.weight(1f), contentPadding = hubEnd()) {
+            item { HubNote(stringResource(Res.string.live_tv_addon_channels_hint)) }
+            items(options, key = { (addon, catalog) -> "${addon.manifestUrl}#${catalog.type}#${catalog.id}" }) { (addon, catalog) ->
+                // The list's playlist is the switch: on when it exists and is enabled.
+                val source = addonCatalogPlaylist(playlists, addon, catalog)
+                val on = source?.enabled == true
+                val line = if (source?.lastError != null) stringResource(Res.string.live_tv_addon_catalog_error)
+                else listOfNotNull(addon.displayTitle, source?.let { channelsText( it.channelCount) }).joinToString(", ")
+                HubItem(catalog.name, sub = line, subColor = if (source?.lastError != null) Hub.bad else Hub.muted, on = on, role = Role.Switch, end = { HubSwitch(on) }) { vm.setAddonCatalogEnabled(addon, catalog, !on) }
+                HubLine()
             }
         }
     }

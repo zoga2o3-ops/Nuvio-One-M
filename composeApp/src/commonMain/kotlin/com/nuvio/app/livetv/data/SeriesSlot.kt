@@ -7,5 +7,7 @@ data class SeriesSlot(
     /** How far into [episode] this moment is. */
     val offsetMs: Long,
     /** Wall-clock start of this showing of [episode]. */
-    val startsMs: Long
+    val startsMs: Long,
+    /** A set time ends this showing early, by the clock. */
+    val cut: Boolean = false
 )

@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import androidx.compose.material.icons.rounded.*
+import com.nuvio.app.hub.*
 import com.nuvio.app.livetv.LiveTv
 import com.nuvio.app.livetv.calendar.CalendarItem
 import com.nuvio.app.livetv.calendar.MobileCalendar
@@ -123,10 +125,7 @@ fun CalendarPage(
     LaunchedEffect(Unit) { calendar.refresh() }
     LaunchedEffect(tab) { if (tab == CalendarTab.TODAY) calendar.loadToday() }
     // Keeps scores and channel matching fresh while the Calendar is open.
-    DisposableEffect(sports) {
-        sports.setViewing(true)
-        onDispose { sports.setViewing(false) }
-    }
+    SportsOnScreen(sports)
     val timeFmt = remember(use24Hour) { SimpleDateFormat(if (use24Hour) "HH:mm" else "h:mm a", Locale.getDefault()) }
     val dayFmt = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()) }
 
@@ -301,22 +300,15 @@ fun CalendarPage(
     }
     pickedGame?.let { ev ->
         val channels = matches[ev.id].orEmpty().distinctBy { it.channel.key }
-        AlertDialog(
-            onDismissRequest = { pickedGame = null },
-            title = { Text(ev.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column {
-                    Text(stringResource(Res.string.live_tv_ui_watch_on), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    channels.forEach { m ->
-                        TextButton(onClick = {
-                            pickedGame = null
-                            onPlay(liveTvRequest(m.channel, listOfNotNull(m.program), System.currentTimeMillis()))
-                        }) { Text(m.channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        HubSheet(ev.title, { pickedGame = null }, stringResource(Res.string.live_tv_ui_watch_on)) {
+            HubGroup(inSheet = true) {
+                channels.forEach { m ->
+                    HubItem(m.channel.name, lead = { ChannelMark(m.channel) }) {
+                        close { pickedGame = null; onPlay(liveTvRequest(m.channel, listOfNotNull(m.program), System.currentTimeMillis())) }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { pickedGame = null }) { Text(stringResource(Res.string.action_close)) } },
-        )
+            }
+        }
     }
     opened?.let { e ->
         val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -324,55 +316,52 @@ fun CalendarPage(
         var onTv by remember(e) { mutableStateOf<List<com.nuvio.app.livetv.calendar.OnMyTv>>(emptyList()) }
         var recorded by remember(e) { mutableStateOf(setOf<String>()) }
         LaunchedEffect(e) { onTv = calendar.onMyTv(e.showName) }
-        AlertDialog(
-            onDismissRequest = { opened = null },
-            title = { Text(e.showName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (e.isMovie) stringResource(Res.string.live_tv_ui_movie) + "  —  " + e.title.orEmpty() else stringResource(Res.string.live_tv_ui_episode_short, e.season ?: 0, e.episode ?: 0) + (e.title?.let { "  —  $it" } ?: ""), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(e.airMs)) + "  " + timeFmt.format(Date(e.airMs)) +
-                            (e.network?.let { "  ·  $it" } ?: "") + if (e.streaming) " " + stringResource(Res.string.live_tv_ui_streaming) else "",
-                        style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.7f),
-                    )
-                    e.runtime?.let { Text(stringResource(Res.string.live_tv_ui_minutes_short, it), style = MaterialTheme.typography.bodySmall) }
-                    e.summary?.takeIf { it.isNotBlank() && !it.equals("null", true) }?.let { Text(android.text.Html.fromHtml(it, 0).toString().trim(), style = MaterialTheme.typography.bodyMedium, maxLines = 8, overflow = TextOverflow.Ellipsis) }
-                    if (onTv.isNotEmpty()) {
-                        Text(stringResource(Res.string.live_tv_ui_on_my_tv), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
-                        onTv.forEach { t ->
-                            val id = t.channel.key + t.program.startMs
-                            val scheduled = id in recorded || live.scheduler.isScheduled(t.channel.key, t.program)
-                            val onNow = System.currentTimeMillis() in t.program.startMs until t.program.stopMs
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(t.channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        (if (onNow) "Now  " else SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(t.program.startMs)) + "  ") + timeFmt.format(Date(t.program.startMs)),
-                                        style = MaterialTheme.typography.labelSmall, color = LocalContentColor.current.copy(alpha = 0.65f),
-                                    )
+        val dayFmt = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
+        HubSheet(
+            e.showName, { opened = null },
+            listOfNotNull(
+                if (e.isMovie) stringResource(Res.string.live_tv_ui_movie) else stringResource(Res.string.live_tv_ui_episode_short, e.season ?: 0, e.episode ?: 0),
+                e.title?.takeIf { it.isNotBlank() },
+                SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(e.airMs)) + " " + timeFmt.format(Date(e.airMs)),
+                e.network?.let { n -> if (e.streaming) n + " " + stringResource(Res.string.live_tv_ui_streaming) else n },
+                e.runtime?.let { stringResource(Res.string.live_tv_ui_minutes_short, it) },
+            ).joinToString(", ")
+        ) {
+            e.summary?.takeIf { it.isNotBlank() && !it.equals("null", true) }?.let { HubText(android.text.Html.fromHtml(it, 0).toString().trim(), size = 14, maxLines = 8) }
+            if (onTv.isNotEmpty()) {
+                HubText(stringResource(Res.string.ltv_on_your_channels), size = 16, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+                HubGroup(inSheet = true) {
+                    onTv.forEach { t ->
+                        val id = t.channel.key + t.program.startMs
+                        val scheduled = id in recorded || live.scheduler.isScheduled(t.channel.key, t.program)
+                        val onNow = System.currentTimeMillis() in t.program.startMs until t.program.stopMs
+                        val record = stringResource(if (scheduled) Res.string.live_tv_ui_scheduled else Res.string.live_tv_ui_record)
+                        val watch = stringResource(Res.string.live_tv_ui_watch)
+                        HubItem(
+                            t.channel.name, sub = (if (onNow) stringResource(Res.string.live_tv_epg_now) else dayFmt.format(Date(t.program.startMs))) + " " + timeFmt.format(Date(t.program.startMs)),
+                            lead = { ChannelMark(t.channel) },
+                            end = {
+                                if (onNow) HubIconButton(Icons.Rounded.PlayArrow, watch) {
+                                    close {
+                                        com.nuvio.app.livetv.player.LiveTvReconnect.arm(t.channel.url, t.channel.key)
+                                        opened = null
+                                        onPlay(liveTvRequest(t.channel, listOf(t.program), System.currentTimeMillis()))
+                                    }
                                 }
-                                if (onNow) TextButton(onClick = {
-                                    com.nuvio.app.livetv.player.LiveTvReconnect.arm(t.channel.url, t.channel.key)
-                                    onPlay(liveTvRequest(t.channel, listOf(t.program), System.currentTimeMillis())); opened = null
-                                }) { Text(stringResource(Res.string.live_tv_ui_watch)) }
-                                else TextButton(enabled = !scheduled, onClick = {
-                                    live.scheduler.add(t.channel, t.program); recorded = recorded + id
-                                }) { Text(if (scheduled) "Set" else stringResource(Res.string.live_tv_ui_record)) }
-                            }
-                        }
+                                else if (scheduled) HubText(record, size = 13, color = Hub.muted)
+                                else HubIconButton(Icons.Rounded.FiberManualRecord, record) { live.scheduler.add(t.channel, t.program); recorded = recorded + id }
+                            }, onClick = null
+                        )
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { opened = null }) { Text(stringResource(Res.string.action_close)) } },
-            dismissButton = {
-                val imdb = e.imdb
-                if (imdb != null) Row {
-                    val following = imdb in state.followed
-                    TextButton(onClick = { calendar.toggleFollow(imdb, e.showName); opened = null }) { Text(if (following) stringResource(Res.string.live_tv_ui_unfollow) else "Follow") }
-                    TextButton(onClick = { calendar.hide(imdb, e.showName); opened = null }) { Text(stringResource(Res.string.live_tv_ui_hide_show)) }
-                }
-            },
-        )
+            }
+            val imdb = e.imdb
+            if (imdb != null) HubGroup(inSheet = true) {
+                val following = imdb in state.followed
+                HubItem(stringResource(if (following) Res.string.live_tv_ui_unfollow else Res.string.ltv_follow_show), icon = if (following) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications) { close { opened = null; calendar.toggleFollow(imdb, e.showName) } }
+                HubItem(stringResource(Res.string.live_tv_ui_hide_show), sub = stringResource(Res.string.ltv_hide_show_line), icon = Icons.Rounded.VisibilityOff, bad = true) { close { opened = null; calendar.hide(imdb, e.showName) } }
+            }
+        }
     }
 }
 

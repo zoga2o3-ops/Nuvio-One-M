@@ -35,6 +35,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.servers.ServerCapability
 import com.nuvio.app.features.servers.ServerConnection
 import com.nuvio.app.features.servers.ServerFailure
+import com.nuvio.app.features.servers.ServerMediaKind
 import com.nuvio.app.features.servers.ServerRepository
 import com.nuvio.app.features.servers.message
 import com.nuvio.app.features.servers.serverFailure
@@ -57,6 +58,8 @@ import nuvio.composeapp.generated.resources.servers_remove
 import nuvio.composeapp.generated.resources.servers_remove_confirm_message
 import nuvio.composeapp.generated.resources.servers_remove_confirm_title
 import nuvio.composeapp.generated.resources.servers_sign_in_again
+import nuvio.composeapp.generated.resources.servers_collections
+import nuvio.composeapp.generated.resources.servers_collections_note
 import nuvio.composeapp.generated.resources.servers_signed_in_as
 import nuvio.composeapp.generated.resources.servers_status_auth
 import nuvio.composeapp.generated.resources.servers_status_disabled
@@ -101,6 +104,8 @@ private fun MediaServerSettingsBody(
     var refreshing by remember(connection.id) { mutableStateOf(false) }
     var signIn by remember { mutableStateOf<ServerSignInRequest?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var pickCollections by remember { mutableStateOf(false) }
+    if (pickCollections) ServerCollectionsSheet(connection, isTablet) { pickCollections = false }
     val rowPadding = if (isTablet) 20.dp else 16.dp
     val provider = ServerRepository.provider(connection)
 
@@ -193,7 +198,7 @@ private fun MediaServerSettingsBody(
             )
             if (connection.libraries.isNotEmpty()) {
                 SettingsGroup(isTablet = isTablet) {
-                    connection.libraries.forEachIndexed { index, library ->
+                    connection.libraries.filterNot { it.isCollectionRow }.forEachIndexed { index, library ->
                         if (index > 0) SettingsGroupDivider(isTablet = isTablet)
                         SettingsSwitchRow(
                             title = library.name,
@@ -204,6 +209,18 @@ private fun MediaServerSettingsBody(
                         )
                     }
                 }
+            }
+        }
+
+        if (connection.libraries.any { it.kind == ServerMediaKind.COLLECTION }) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.servers_collections),
+                    description = stringResource(Res.string.servers_collections_note),
+                    enabled = connection.enabled,
+                    isTablet = isTablet,
+                    onClick = { pickCollections = true },
+                )
             }
         }
 

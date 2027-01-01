@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_search">Szukaj</string>
+    <string name="community_filters">Filtry</string>
+    <string name="community_liked_most">Najbardziej lubiane</string>
+    <string name="community_a_to_z">Od A do Z</string>
+    <string name="community_search_hint">Seria, film, serial lub autor</string>
+    <string name="community_search_clear">Wyczyść wyszukiwanie</string>
+    <string name="community_filter_genre">Gatunek</string>
+    <string name="community_filter_kind">Filmy lub seriale</string>
+    <string name="community_filter_length">Długość</string>
+    <string name="community_filter_language">Język</string>
+    <string name="community_kind_movies">Filmy</string>
+    <string name="community_kind_shows">Seriale</string>
+    <string name="community_kind_both">Filmy i seriale</string>
+    <string name="community_size_short">Krótkie (do %1$d)</string>
+    <string name="community_size_medium">Średnie (od %1$d do %2$d)</string>
+    <string name="community_size_long">Długie (%1$d lub więcej)</string>
+    <string name="community_hide_added">Ukryj te, które już mam</string>
+    <string name="community_not_added">Jeszcze niedodane</string>
+    <string name="community_clear_all">Wyczyść wszystko</string>
+    <string name="community_clear_filters">Wyczyść filtry</string>
+    <string name="community_found_none">Nie znaleziono map tras</string>
+    <string name="community_found_none_search">Wpisz nazwę filmu lub serialu albo krótsze słowo.</string>
+    <string name="community_found_none_filters">Żadna mapa tras nie pasuje do wszystkich tych filtrów.</string>
+    <string name="community_found_still_on">Filtry są nadal włączone.</string>
+    <string name="community_has">Zawiera: %1$s</string>
+    <string name="community_has_more">i jeszcze %1$d</string>
+    <string name="community_made_by">Autor: %1$s</string>
+    <string name="community_genre_action">Akcja</string>
+    <string name="community_genre_adventure">Przygodowe</string>
+    <string name="community_genre_animation">Animacja</string>
+    <string name="community_genre_comedy">Komedia</string>
+    <string name="community_genre_crime">Kryminał</string>
+    <string name="community_genre_documentary">Dokument</string>
+    <string name="community_genre_drama">Dramat</string>
+    <string name="community_genre_family">Familijne</string>
+    <string name="community_genre_fantasy">Fantasy</string>
+    <string name="community_genre_history">Historyczne</string>
+    <string name="community_genre_horror">Horror</string>
+    <string name="community_genre_music">Muzyka</string>
+    <string name="community_genre_mystery">Tajemnica</string>
+    <string name="community_genre_romance">Romans</string>
+    <string name="community_genre_scifi">Science fiction</string>
+    <string name="community_genre_sports">Sport</string>
+    <string name="community_genre_superhero">Superbohaterowie</string>
+    <string name="community_genre_thriller">Thriller</string>
+    <string name="community_genre_war">Wojenne</string>
+    <string name="community_genre_western">Western</string>
+    <plurals name="community_n_maps">
+        <item quantity="one">%1$d mapa tras</item>
+        <item quantity="few">%1$d mapy tras</item>
+        <item quantity="many">%1$d map tras</item>
+        <item quantity="other">%1$d mapy tras</item>
+    </plurals>
+    <plurals name="community_show_maps">
+        <item quantity="one">Pokaż %1$d mapę tras</item>
+        <item quantity="few">Pokaż %1$d mapy tras</item>
+        <item quantity="many">Pokaż %1$d map tras</item>
+        <item quantity="other">Pokaż %1$d mapy tras</item>
+    </plurals>
+</resources>

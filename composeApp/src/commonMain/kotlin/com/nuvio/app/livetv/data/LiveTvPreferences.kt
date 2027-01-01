@@ -1173,6 +1173,11 @@ class LiveTvPreferences(
         store.edit { it[my(Keys.groupOrder)] = encodeStringList(order) }
     }
 
+    /** The groups in this order, as dragged into place. */
+    suspend fun saveGroupOrder(order: List<String>) {
+        store.edit { it[my(Keys.groupOrder)] = encodeStringList(order) }
+    }
+
     suspend fun createCustomGroup(name: String): String {
         val id = com.nuvio.app.livetv.model.ChannelGroup.CUSTOM_PREFIX + musicRandomId().take(8)
         updateCustomGroups { it + CustomGroup(id, name.trim().ifBlank { "My group" }) }
@@ -2203,7 +2208,7 @@ class LiveTvPreferences(
     private companion object {
         const val EPG_SEP = "\u0001"
         /** Per-TV keys that Google Drive sync never copies. */
-        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled", "addon_channels", "custom_channels_wake") +
+        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "recording_smb_enabled", "addon_channels", "custom_channels_wake", com.nuvio.app.features.kids.KidsDrive.KEY) +
             // Written by the Drive sync itself, to their own encrypted store (UsenetSync).
             USENET_SYNC_KEYS
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")

@@ -200,6 +200,7 @@ open class MainActivity : AppCompatActivity() {
         PlatformLocalAccountDataCleaner.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.bindActivity(this)
+        PlayerPictureInPictureManager.attach(this)
 
         if (StartupPreloader.isComplete) {
             showContent()
@@ -213,6 +214,11 @@ open class MainActivity : AppCompatActivity() {
 
     private fun showContent() {
         handleIncomingAppIntent(intent)
+        com.nuvio.app.features.settings.remoteLauncher = {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val colors = androidx.compose.material3.MaterialTheme.colorScheme
+            com.nuvio.app.remote.remoteAction(context, colors)
+        }
         setContent {
             // Keep the interface left-to-right for every language. Arabic, Hebrew and Urdu
             // still render correctly, but the app does not mirror around them.

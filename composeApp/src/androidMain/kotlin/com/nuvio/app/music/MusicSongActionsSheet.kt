@@ -77,7 +77,13 @@ import org.jetbrains.compose.resources.stringResource
  * menu works from any shelf or list without each one carrying navigation callbacks.
  */
 internal object SongMenuNav {
-    var openAlbum: ((title: String, artist: String, thumbnailUrl: String?) -> Unit)? = null
+    var openAlbum: ((song: Song) -> Unit)? = null
+
+    private val publicId = Regex("[A-Za-z0-9_-]{11}")
+
+    /** Whether [song] names its album, or is one whose album can be looked up. */
+    fun hasAlbum(song: Song): Boolean = !song.albumId.isNullOrBlank() || !song.albumName.isNullOrBlank() ||
+        (song.localUri.isNullOrBlank() && song.videoId.matches(publicId))
     var openArtist: ((browseId: String?, name: String, thumbnailUrl: String?) -> Unit)? = null
 }
 
@@ -272,13 +278,13 @@ private fun SongFullMenu(song: Song, onDismiss: () -> Unit) {
             }
         )
         val openAlbum = SongMenuNav.openAlbum
-        if (openAlbum != null && !song.albumName.isNullOrBlank()) {
+        if (openAlbum != null && SongMenuNav.hasAlbum(song)) {
             add(
                 MoreSheetItem(
                     Icons.Default.Album,
                     stringResource(Res.string.music_song_menu_view_album),
                     "",
-                ) { openAlbum(song.albumName.orEmpty(), song.artist, song.thumbnailUrl) }
+                ) { openAlbum(song) }
             )
         }
         val openArtist = SongMenuNav.openArtist

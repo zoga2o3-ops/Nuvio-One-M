@@ -2806,10 +2806,10 @@
     <string name="settings_trakt_auth_method_browser">Ανακατεύθυνση προγράμματος περιήγησης</string>
     <string name="settings_trakt_auth_method_browser_description">Ανοίξτε το Trakt login και επιστρέψτε στο Nuvio.</string>
     <string name="settings_trakt_auth_method_device">Κωδικός συσκευής</string>
-    <string name="settings_trakt_auth_method_device_description">Εισαγάγετε έναν κωδικό στο trakt.tv/activate.</string>
+    <string name="settings_trakt_auth_method_device_description">Εισαγάγετε έναν κωδικό στο auth.trakt.tv/activate.</string>
     <string name="settings_trakt_copy_device_code">Αντιγραφή κωδικού</string>
     <string name="settings_trakt_device_code_copied">Trakt ο κωδικός ενεργοποίησης αντιγράφηκε στο πρόχειρο.</string>
-    <string name="settings_trakt_device_approval_redirect">Ανοίξτε το trakt.tv/activate, πληκτρολογήστε τον κωδικό που φαίνεται παρακάτω και κρατήστε το Nuvio ανοιχτό μέχρι το Trakt να επιβεβαιώσει την εξουσιοδότηση.</string>
+    <string name="settings_trakt_device_approval_redirect">Ανοίξτε το auth.trakt.tv/activate, πληκτρολογήστε τον κωδικό που φαίνεται παρακάτω και κρατήστε το Nuvio ανοιχτό μέχρι το Trakt να επιβεβαιώσει την εξουσιοδότηση.</string>
     <string name="settings_trakt_device_finish_sign_in">Ολοκληρώστε την ενεργοποίηση Trakt με τον κωδικό της συσκευής σας</string>
     <string name="settings_trakt_device_sign_in_description">Συνδεθείτε με έναν κωδικό συσκευής Trakt. Αυτή η μέθοδος λειτουργεί με το LiveContainer.</string>
     <string name="settings_trakt_open_activate">Ανοίξτε το Trakt Ενεργοποίηση</string>
@@ -3198,7 +3198,7 @@
     <string name="live_tv_ui_from_the_start">Από την αρχή</string>
     <string name="live_tv_ui_search_logos">Αναζήτηση λογότυπων</string>
     <string name="live_tv_ui_sort_by">Ταξινόμηση κατά</string>
-    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Απόκρυψη αυτής της κατηγορίας ή κλειδώστε την ώστε να χρειάζεται το PIN σας. Το \"Εμφάνιση κρυφών\" επαναφέρει τα κρυφά.</string>
+    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Απόκρυψη αυτής της κατηγορίας ή κλειδώστε την ώστε να χρειάζεται το PIN σας. Το "Εμφάνιση κρυφών" επαναφέρει τα κρυφά.</string>
     <string name="live_tv_ui_genre">Είδος</string>
     <string name="live_tv_ui_enter_your_pin">Εισαγάγετε το PIN σας</string>
     <string name="live_tv_ui_set_a_pin">Ορίστε ένα PIN</string>
@@ -3965,7 +3965,7 @@
     <string name="live_tv_ui_stop_recording">Διακοπή εγγραφής</string>
     <string name="live_tv_ui_always">Πάντοτε</string>
     <string name="live_tv_ui_match_the_picture_motion">Ταίριασμα της εικόνας (πιο ομαλή κίνηση)</string>
-    <string name="live_tv_ui_remove_tags_hint">Καταργήστε ετικέτες όπως \"ΗΠΑ:\" ή \"HD\" από ονόματα.</string>
+    <string name="live_tv_ui_remove_tags_hint">Καταργήστε ετικέτες όπως "ΗΠΑ:" ή "HD" από ονόματα.</string>
     <string name="live_tv_ui_removing">Αφαίρεση: %1$s</string>
     <string name="live_tv_ui_setup_sync_description">Διατηρήστε τις λίστες αναπαραγωγής, τους οδηγούς, τα αγαπημένα, τις επιλογές αθλημάτων και ημερολογίου και τις ρυθμίσεις ζωντανής τηλεόρασης ίδια σε όλες τις συσκευές σας. Το ίδιο αποθηκευμένο αντίγραφο χρησιμοποιεί η εφαρμογή TV. Χρησιμοποιήστε είτε αυτό είτε τον συγχρονισμό του Google Drive, όχι και τα δύο.</string>
     <string name="live_tv_ui_last_synced">Τελευταίος συγχρονισμός %1$s.</string>

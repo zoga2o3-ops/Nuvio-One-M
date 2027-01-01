@@ -81,7 +81,7 @@ internal actual object LiveTvReminderPlatform {
         channel(SCORING_CHANNEL_ID, "Scoring alerts", "A notification when a team you follow scores.")
     }
 
-    internal fun notify(context: Context, channel: String, title: String, startMs: Long) {
+    internal fun notify(context: Context, channel: String, title: String, startMs: Long, game: Boolean = false) {
         if (!canNotify(context)) return
         ensureChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -95,6 +95,8 @@ internal actual object LiveTvReminderPlatform {
             .setAutoCancel(true)
             .setContentIntent(tap)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            // The watch has one of its own for games.
+            .setLocalOnly(game && com.nuvio.app.remote.WatchGames.tells(context))
             .build()
         manager.notify((channel + startMs).hashCode(), n)
     }
@@ -115,6 +117,7 @@ internal actual object LiveTvReminderPlatform {
             .setContentIntent(tap)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setLocalOnly(com.nuvio.app.remote.WatchGames.tells(context))
             .build()
         manager.notify((title + text).hashCode(), n)
     }
@@ -142,6 +145,6 @@ class LiveTvReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: return
         val start = intent.getLongExtra(EXTRA_START, 0L)
         if (!LiveTvReminderPlatform.canNotify(context)) return
-        LiveTvReminderPlatform.notify(context, channel, title, start)
+        LiveTvReminderPlatform.notify(context, channel, title, start, intent.getStringExtra(EXTRA_KEY).orEmpty().startsWith("sport:"))
     }
 }

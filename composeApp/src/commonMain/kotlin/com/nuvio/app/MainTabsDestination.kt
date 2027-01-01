@@ -51,8 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
@@ -149,7 +147,8 @@ internal fun MainTabsDestination(
         }
         val navBarNew = navBarStyleSetting.isNewBar
         val floatingBarOnTop = navBarStyleSetting != NavBarStyle.CLASSIC && !navBarNew && navBarPosition == NavBarPosition.TOP
-        val watchFullscreen by com.nuvio.app.features.youtube.WatchFullscreenState.active.collectAsStateWithLifecycle()
+        val oneTubeFullscreen by com.nuvio.app.features.youtube.WatchFullscreenState.active.collectAsStateWithLifecycle()
+        val watchFullscreen = oneTubeFullscreen || MusicHost.videoFullScreen
         // The backdrop source is only consumed by the custom floating bar, not native or CLASSIC navigation.
         val floatingBarVisible = tabsRouteActive && !useNativeBottomTabs && navBarStyleSetting != NavBarStyle.CLASSIC && !watchFullscreen
         val navBarBackdrop = if (floatingBarVisible) rememberNuvioBackdrop() else null
@@ -282,9 +281,7 @@ internal fun MainTabsDestination(
                     )
                 }
 
-                // While the full-screen music video is on its side, the bar is laid on its side with it, so its corner
-                // stays the picture's bottom-right corner.
-                if (floatingBarVisible) Box(Modifier.matchParentSize().quarterTurn(MusicHost.videoTurned)) {
+                if (floatingBarVisible) Box(Modifier.matchParentSize()) {
                     when (navBarStyleSetting) {
                         NavBarStyle.EXPANDED -> navBarScrollState.expand()
                         NavBarStyle.COMPACT -> navBarScrollState.collapse()
@@ -341,24 +338,6 @@ internal fun MainTabsDestination(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Lays the content on its side (90 degrees clockwise) filling this space: it is measured with the width and height
- * swapped and turned about the centre, so what was its bottom-right corner lands at the bottom-left of the space.
- */
-private fun Modifier.quarterTurn(enabled: Boolean): Modifier = layout { measurable, constraints ->
-    if (!enabled || !constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
-        val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    } else {
-        val w = constraints.maxWidth
-        val h = constraints.maxHeight
-        val placeable = measurable.measure(Constraints.fixed(h, w))
-        layout(w, h) {
-            placeable.placeWithLayer((w - h) / 2, (h - w) / 2) { rotationZ = 90f }
         }
     }
 }

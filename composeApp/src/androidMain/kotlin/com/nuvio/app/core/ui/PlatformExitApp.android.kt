@@ -1,9 +1,6 @@
 package com.nuvio.app.core.ui
 
-import android.os.Process
-import kotlin.system.exitProcess
+import com.nuvio.app.features.player.PlayerPictureInPictureManager
 
-actual fun platformExitApp() {
-    Process.killProcess(Process.myPid())
-    exitProcess(0)
-}
+/** Back on the first page leaves the app as the Home button does: a video that plays goes on in Android's small window. */
+actual fun platformExitApp() = PlayerPictureInPictureManager.leaveApp()

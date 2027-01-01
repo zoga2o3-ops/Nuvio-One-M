@@ -179,6 +179,7 @@ internal fun NavigationBarPreview(
         Text(
             text = stringResource(
                 if (!topPill && style == NavBarStyle.ADAPTIVE) Res.string.settings_nav_bar_preview_hint
+                else if (!topPill && style == NavBarStyle.ORB) Res.string.settings_nav_bar_preview_orb_hint
                 else Res.string.settings_nav_bar_preview_tap_hint,
             ),
             style = MaterialTheme.typography.bodySmall,

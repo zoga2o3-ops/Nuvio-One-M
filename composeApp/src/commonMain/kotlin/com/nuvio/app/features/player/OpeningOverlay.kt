@@ -66,6 +66,8 @@ internal fun OpeningOverlay(
     modifier: Modifier = Modifier,
     message: String? = null,
     progress: Float? = null,
+    /** The logo and message sit at the bottom, and the picture above them stays bright. */
+    atBottom: Boolean = false,
 ) {
     val contentAlpha by animateFloatAsState(
         targetValue = 1f,
@@ -91,7 +93,7 @@ internal fun OpeningOverlay(
             .background(Color.Black),
     ) {
         val logoWidth = minOf(320.dp, maxWidth - 48.dp)
-        val logoHeight = minOf(180.dp, maxHeight * 0.4f)
+        val logoHeight = minOf(if (atBottom) 120.dp else 180.dp, maxHeight * (if (atBottom) 0.3f else 0.4f))
         val titleFontSize = if (maxWidth < 600.dp) 30.sp else 42.sp
         if (artwork != null) {
             AsyncImage(
@@ -106,7 +108,12 @@ internal fun OpeningOverlay(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colorStops = arrayOf(
+                            colorStops = if (atBottom) arrayOf(
+                                0f to Color.Black.copy(alpha = 0.15f),
+                                0.45f to Color.Black.copy(alpha = 0.1f),
+                                0.7f to Color.Black.copy(alpha = 0.55f),
+                                1f to Color.Black.copy(alpha = 0.9f),
+                            ) else arrayOf(
                                 0f to Color.Black.copy(alpha = 0.3f),
                                 0.35f to Color.Black.copy(alpha = 0.6f),
                                 0.7f to Color.Black.copy(alpha = 0.8f),
@@ -144,6 +151,7 @@ internal fun OpeningOverlay(
         Layout(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (atBottom) Modifier.windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Bottom)) else Modifier)
                 .padding(centeredVerticalBarPadding(24.dp)),
             content = {
                 Box(contentAlignment = Alignment.Center) {
@@ -166,6 +174,7 @@ internal fun OpeningOverlay(
                                         }
                                     },
                                 contentScale = ContentScale.Fit,
+                                alignment = if (atBottom) Alignment.BottomCenter else Alignment.Center,
                                 onError = { logoLoadError = true },
                             )
                             if (progressActive) {
@@ -180,6 +189,7 @@ internal fun OpeningOverlay(
                                             }
                                         },
                                     contentScale = ContentScale.Fit,
+                                alignment = if (atBottom) Alignment.BottomCenter else Alignment.Center,
                                 )
                             }
                         }
@@ -260,7 +270,9 @@ internal fun OpeningOverlay(
         ) { measurables, constraints ->
             val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
             val artworkContent = measurables[0].measure(looseConstraints)
-            val artworkTop = (constraints.maxHeight - artworkContent.height) / 2
+            // Room for the message and the progress line is always kept, so the logo doesn't move when they appear.
+            val artworkTop = if (atBottom) (constraints.maxHeight - 70.dp.roundToPx() - artworkContent.height).coerceAtLeast(0)
+            else (constraints.maxHeight - artworkContent.height) / 2
             val statusTop = artworkTop + artworkContent.height
             val statusContent = measurables[1].measure(
                 looseConstraints.copy(maxHeight = constraints.maxHeight - statusTop),

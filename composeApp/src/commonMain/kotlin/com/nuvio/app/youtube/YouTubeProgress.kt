@@ -106,6 +106,8 @@ object YouTubeProgress {
         }
         changed()
 
+        // A kids profile has nothing to do with the account.
+        if (com.nuvio.app.features.kids.KidsProfiles.on) return
         val now = monoMs()
         val last = lastReported[videoId] ?: 0L
         // Always report the end of a video; otherwise keep to the interval.

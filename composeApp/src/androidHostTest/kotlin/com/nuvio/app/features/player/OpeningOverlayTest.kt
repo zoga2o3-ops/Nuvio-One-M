@@ -31,6 +31,7 @@ class OpeningOverlayTest {
 
     private val message = mutableStateOf<String?>(null)
     private val progress = mutableStateOf<Float?>(null)
+    private val bottom = mutableStateOf(false)
 
     @Test
     fun statusToggleKeepsTheTitleAndCloseActionVisible() {
@@ -117,6 +118,22 @@ class OpeningOverlayTest {
         assertContentCentered()
     }
 
+    @Test
+    fun atTheBottomTheTitleStaysPutWhileTheMessageComesAndGoes() {
+        bottom.value = true
+        showOverlay()
+        compose.waitForIdle()
+        val before = compose.onNodeWithText("Example title").getUnclippedBoundsInRoot()
+        assertTrue(before.top.value > 180f)
+        compose.runOnIdle { message.value = "Starting stream"; progress.value = 0.5f }
+        compose.mainClock.advanceTimeBy(300)
+        val after = compose.onNodeWithText("Example title").getUnclippedBoundsInRoot()
+        val status = compose.onNodeWithText("Starting stream").getUnclippedBoundsInRoot()
+        assertEquals(before.top.value, after.top.value, absoluteTolerance = 1.5f)
+        assertTrue(status.top >= after.bottom)
+        assertTrue(status.bottom.value <= 360f)
+    }
+
     private fun assertContentCentered() {
         compose.waitForIdle()
         val overlay = compose.onNodeWithTag("opening-overlay").getUnclippedBoundsInRoot()
@@ -137,6 +154,7 @@ class OpeningOverlayTest {
                         horizontalSafePadding = 0.dp,
                         message = message.value,
                         progress = progress.value,
+                        atBottom = bottom.value,
                         modifier = Modifier.testTag("opening-overlay"),
                     )
                 }

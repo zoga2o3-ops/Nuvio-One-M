@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.features.kids.KidsRatings
+import com.nuvio.app.features.kids.kidsLimited
 import com.nuvio.app.core.network.NetworkCondition
 import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.ui.NuvioInputField
@@ -120,8 +122,10 @@ fun SearchScreen(
     }
 
     val addonsUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
-    val uiState by SearchRepository.uiState.collectAsStateWithLifecycle()
-    val discoverUiState by SearchRepository.discoverUiState.collectAsStateWithLifecycle()
+    val everyUiState by SearchRepository.uiState.collectAsStateWithLifecycle()
+    val uiState = kidsLimited(everyUiState, SearchUiState(isLoading = everyUiState.isLoading)) { s -> s.copy(sections = KidsRatings.rows(s.sections)) }
+    val everyDiscoverUiState by SearchRepository.discoverUiState.collectAsStateWithLifecycle()
+    val discoverUiState = kidsLimited(everyDiscoverUiState, everyDiscoverUiState.copy(items = emptyList())) { s -> s.copy(items = KidsRatings.titles(s.items)) }
     val homeCatalogSettingsUiState by remember {
         HomeCatalogSettingsRepository.snapshot()
         HomeCatalogSettingsRepository.uiState

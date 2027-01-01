@@ -35,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import com.nuvio.app.features.kids.KidsRatings
+import com.nuvio.app.features.kids.kidsLimited
 import com.nuvio.app.features.ratings.UserRatingSheet
 import com.nuvio.app.features.ratings.UserRatingSheetRequest
 import com.nuvio.app.features.ratings.episodeUserRatingTarget
@@ -2608,10 +2610,11 @@ private fun ConfiguredMetaSections(
                 }
             }
             MetaScreenSectionKey.COLLECTION -> {
-                if (!hasEpisodes && hasCollectionSection) {
+                val collectionItems = kidsLimited(meta.collectionItems, emptyList()) { KidsRatings.titles(it) }
+                if (!hasEpisodes && hasCollectionSection && collectionItems.isNotEmpty()) {
                     DetailPosterRailSection(
                         title = meta.collectionName.orEmpty(),
-                        items = meta.collectionItems,
+                        items = collectionItems,
                         watchedKeys = watchedKeys,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                         showHeader = showHeader,
@@ -2621,7 +2624,8 @@ private fun ConfiguredMetaSections(
                 }
             }
             MetaScreenSectionKey.MORE_LIKE_THIS -> {
-                if (hasMoreLikeThisSection) {
+                val moreLikeThis = kidsLimited(meta.moreLikeThis, emptyList()) { KidsRatings.titles(it) }
+                if (hasMoreLikeThisSection && moreLikeThis.isNotEmpty()) {
                     val sourceLabel = when (meta.moreLikeThisSource) {
                         MoreLikeThisSource.TMDB -> stringResource(Res.string.detail_more_like_this_powered_by_tmdb)
                         MoreLikeThisSource.TRAKT -> stringResource(Res.string.detail_more_like_this_powered_by_trakt)
@@ -2630,14 +2634,14 @@ private fun ConfiguredMetaSections(
                     }
                     DetailPosterRailSection(
                         title = stringResource(Res.string.details_more_like_this),
-                        items = meta.moreLikeThis,
+                        items = moreLikeThis,
                         watchedKeys = watchedKeys,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                         showHeader = showHeader,
                         horizontalScrollPadding = horizontalScrollPadding,
                         sourceLabel = sourceLabel,
                         onViewAllClick = onOpenMoreLikeThis
-                            ?.takeIf { meta.moreLikeThisHasMore && meta.moreLikeThisSource != null }
+                            ?.takeIf { !com.nuvio.app.features.kids.KidsProfiles.on && meta.moreLikeThisHasMore && meta.moreLikeThisSource != null }
                             ?.let { open -> { open(meta) } },
                         onPosterClick = onOpenMeta,
                     )

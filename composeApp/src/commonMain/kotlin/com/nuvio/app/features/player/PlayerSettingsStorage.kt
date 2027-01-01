@@ -10,7 +10,9 @@ internal expect object PlayerSettingsStorage {
     fun loadUseLegacyPlayerLayout(): Boolean?
     fun saveUseLegacyPlayerLayout(enabled: Boolean)
     fun loadShowLoadingOverlay(): Boolean?
+    fun loadLoadingTitleAtBottom(): Boolean?
     fun saveShowLoadingOverlay(enabled: Boolean)
+    fun saveLoadingTitleAtBottom(enabled: Boolean)
     fun loadAutoSwitchPlaybackEngineOnError(): Boolean?
     fun saveAutoSwitchPlaybackEngineOnError(enabled: Boolean)
     fun loadStreamAutoPlayFallbackOnFailure(): Boolean?

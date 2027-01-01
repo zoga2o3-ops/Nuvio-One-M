@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +63,8 @@ internal sealed class SettingsSearchTarget {
     object Collections : SettingsSearchTarget()
     object SwitchProfile : SettingsSearchTarget()
     object CheckForUpdates : SettingsSearchTarget()
+    /** Opens over Settings instead of being a page of it. */
+    class TvRemote(val open: () -> Unit) : SettingsSearchTarget()
 }
 
 internal val SettingsSearchTarget.icon: ImageVector
@@ -70,6 +73,7 @@ internal val SettingsSearchTarget.icon: ImageVector
         SettingsSearchTarget.Collections -> Icons.Default.CollectionsBookmark
         SettingsSearchTarget.SwitchProfile -> Icons.Default.People
         SettingsSearchTarget.CheckForUpdates -> Icons.Default.CloudDownload
+        is SettingsSearchTarget.TvRemote -> Icons.Rounded.Tv
     }
 
 internal data class SettingsSearchEntry(
@@ -210,6 +214,15 @@ internal fun settingsSearchEntries(
             section = stringResource(Res.string.compose_settings_root_account_section),
             category = accountCategory,
             target = SettingsSearchTarget.SwitchProfile,
+        )
+    }
+    remoteLauncher?.let { launcher ->
+        add(
+            key = "tv-remote",
+            title = stringResource(Res.string.tv_remote_title),
+            description = stringResource(Res.string.tv_remote_description),
+            category = categories.getValue(SettingsCategory.Watch),
+            target = SettingsSearchTarget.TvRemote(launcher()),
         )
     }
     addPage(
@@ -624,6 +637,11 @@ internal fun settingsSearchEntries(
                 "loading-overlay",
                 stringResource(Res.string.settings_playback_show_loading_overlay),
                 stringResource(Res.string.settings_playback_show_loading_overlay_description),
+            ),
+            PlaybackSearchRow(
+                "loading-title-bottom",
+                stringResource(Res.string.settings_playback_loading_title_bottom),
+                stringResource(Res.string.settings_playback_loading_title_bottom_description),
             ),
             PlaybackSearchRow(
                 "pause-overlay",

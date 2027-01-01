@@ -95,6 +95,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.nuvio.app.features.kids.KidsRatings
+import com.nuvio.app.features.kids.kidsLimited
 import com.nuvio.app.core.i18n.localizedMonthName
 import com.nuvio.app.core.i18n.localizedShortMonthName
 import com.nuvio.app.core.ui.ScreenActivityEffect
@@ -191,10 +193,17 @@ fun LibraryScreen(
     onPreviewLongClick: ((MetaPreview) -> Unit)? = null,
     onDownloadsClick: (() -> Unit)? = null,
 ) {
-    val uiState by remember {
+    val everyUiState by remember {
         LibraryRepository.ensureLoaded()
         LibraryRepository.uiState
     }.collectAsStateWithLifecycle()
+    val kids by com.nuvio.app.features.kids.KidsProfiles.active.collectAsStateWithLifecycle()
+    val uiState = kidsLimited(everyUiState, LibraryUiState(isLoading = true)) { s ->
+        s.copy(
+            items = KidsRatings.keep(s.items) { KidsRatings.allows(it.id, it.type) },
+            sections = s.sections.map { l -> l.copy(items = KidsRatings.keep(l.items) { KidsRatings.allows(it.id, it.type) }) }.filter { it.items.isNotEmpty() },
+        )
+    }
     val libraryPosterPattern by remember {
         CustomPosterUrlRepository.ensureLoaded()
         CustomPosterUrlRepository.pattern
@@ -225,11 +234,11 @@ fun LibraryScreen(
         ServerRepository.ensureLoaded()
         ServerRepository.uiState
     }.collectAsStateWithLifecycle()
-    val hasServers = serversUiState.connections.any { it.enabled }
+    val hasServers = !kids.on && serversUiState.connections.any { it.enabled }
     var sourceModeName by rememberSaveable { mutableStateOf(LibraryViewMode.Saved.name) }
-    val sourceMode = remember(sourceModeName, hasServers) {
+    val sourceMode = remember(sourceModeName, hasServers, kids.on) {
         runCatching { LibraryViewMode.valueOf(sourceModeName) }.getOrDefault(LibraryViewMode.Saved)
-            .takeUnless { it == LibraryViewMode.Servers && !hasServers }
+            .takeUnless { it == LibraryViewMode.Servers && !hasServers || kids.on }
             ?: LibraryViewMode.Saved
     }
     var showReleaseCalendar by rememberSaveable { mutableStateOf(false) }

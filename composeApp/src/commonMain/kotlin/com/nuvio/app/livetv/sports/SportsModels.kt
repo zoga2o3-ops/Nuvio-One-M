@@ -206,7 +206,21 @@ data class SportsSettings(
     /** Channel groups (lowercase names) whose channels go to the top of every game's list. */
     val preferredGroups: Set<String> = emptySet(),
     /** "Channels from" on the game page ("" = all; see [ChannelRegions]). */
-    val channelRegion: String = ""
+    val channelRegion: String = "",
+    /** The leagues' own channels: a network's id (see [LeagueNetworks]) -> the channel you picked for it. */
+    val leagueNetworkChannels: Map<String, String> = emptyMap(),
+    /** Scores, clocks and results show this many seconds late, to match a stream that runs behind (0 = off). */
+    val scoreDelaySeconds: Int = 0,
+    /** The game's card in the player's top right corner while its buttons show. */
+    val cornerCard: Boolean = true,
+    /** Pinned games' scores in the player's corner. */
+    val pinnedScores: Boolean = true,
+    /** A card when the game you're watching scores. */
+    val goalPopups: Boolean = true,
+    /** A tap on a live game opens its page; off: it starts watching, and holding opens the page. */
+    val tapOpensGameInfo: Boolean = true,
+    val showHighlights: Boolean = true,
+    val showCondensed: Boolean = true
 ) {
     fun toJson(): String = buildJsonObject {
         put("showInSidebar", showInSidebar)
@@ -228,6 +242,14 @@ data class SportsSettings(
         put("leagueChannels", buildJsonObject { leagueChannels.forEach { (k, v) -> put(k, v) } })
         put("preferredGroups", buildJsonArray { preferredGroups.forEach { add(it) } })
         put("channelRegion", channelRegion)
+        put("leagueNetworkChannels", buildJsonObject { leagueNetworkChannels.forEach { (k, v) -> put(k, v) } })
+        put("scoreDelaySeconds", scoreDelaySeconds)
+        put("cornerCard", cornerCard)
+        put("pinnedScores", pinnedScores)
+        put("goalPopups", goalPopups)
+        put("tapOpensGameInfo", tapOpensGameInfo)
+        put("showHighlights", showHighlights)
+        put("showCondensed", showCondensed)
     }.toString()
 
     companion object {
@@ -256,7 +278,15 @@ data class SportsSettings(
                     teamChannels = o.obj("teamChannels").strMap(),
                     leagueChannels = o.obj("leagueChannels").strMap(),
                     preferredGroups = o.arr("preferredGroups").strs().toSet(),
-                    channelRegion = o.str("channelRegion", "")
+                    channelRegion = o.str("channelRegion", ""),
+                    leagueNetworkChannels = o.obj("leagueNetworkChannels").strMap(),
+                    scoreDelaySeconds = o.int("scoreDelaySeconds", d.scoreDelaySeconds).coerceIn(0, 300),
+                    cornerCard = o.bool("cornerCard", d.cornerCard),
+                    pinnedScores = o.bool("pinnedScores", d.pinnedScores),
+                    goalPopups = o.bool("goalPopups", d.goalPopups),
+                    tapOpensGameInfo = o.bool("tapOpensGameInfo", d.tapOpensGameInfo),
+                    showHighlights = o.bool("showHighlights", d.showHighlights),
+                    showCondensed = o.bool("showCondensed", d.showCondensed)
                 )
             }.getOrDefault(SportsSettings())
         }
@@ -321,8 +351,12 @@ data class SportsFollows(
      */
     val order: List<String> = emptyList(),
     /** Single games with score alerts on (Score alerts on the game page). */
-    val alertGames: List<GameAlertPick> = emptyList()
+    val alertGames: List<GameAlertPick> = emptyList(),
+    /** Followed college leagues that only show games with a ranked team. */
+    val top25Leagues: Set<String> = emptySet()
 ) {
+    fun isTop25Only(leagueId: String): Boolean = leagueId in top25Leagues && SportsRankings.isRankedLeague(leagueId)
+
     val isEmpty: Boolean get() = teams.isEmpty() && leagues.isEmpty() && words.isEmpty() && pins.isEmpty()
 
     /**
@@ -371,6 +405,7 @@ data class SportsFollows(
         put("pins", buildJsonArray { pins.forEach { add(it) } })
         put("unpinned", buildJsonArray { unpinned.forEach { add(it) } })
         put("order", buildJsonArray { order.forEach { add(it) } })
+        if (top25Leagues.isNotEmpty()) put("top25", buildJsonArray { top25Leagues.forEach { add(it) } })
         put("alertGames", buildJsonArray {
             alertGames.forEach { g ->
                 add(buildJsonObject {
@@ -414,6 +449,7 @@ data class SportsFollows(
                     pins = (o.arr("pins").strs() + o.arr("leagues").strs()).distinct(),
                     unpinned = o.arr("unpinned").strs().toSet(),
                     order = o.arr("order").strs(),
+                    top25Leagues = o.arr("top25").strs().toSet(),
                     alertGames = o.arr("alertGames")?.let { a ->
                         a.mapNotNull { el ->
                             val g = el as? JsonObject ?: return@mapNotNull null

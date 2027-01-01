@@ -4,7 +4,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,13 +44,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +72,7 @@ import nuvio.composeapp.generated.resources.mini_player_expand
 import nuvio.composeapp.generated.resources.mini_player_pause
 import nuvio.composeapp.generated.resources.mini_player_play
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 val LocalPlayerMiniPresentation = compositionLocalOf<Boolean?> { null }
@@ -212,15 +219,91 @@ private fun MiniPlayerFrame(
     modifier: Modifier,
     content: @Composable (PlayerRoute) -> Unit,
 ) {
+    val runtime = MiniPlayerController.hostedRuntime
+    // In Android's own small window there is only room for the picture.
+    val small = mini && !rememberIsInPictureInPicture()
+    val snapshot = runtime?.playbackSnapshot?.takeIf { small }
+    val durationMs = snapshot?.durationMs ?: 0L
+    val title: String
+    val subtitle: String?
+    if (runtime == null) {
+        title = route.title
+        subtitle = null
+    } else {
+        val isLive = runtime.isLiveTvPlayback
+        val seasonNumber = runtime.activeSeasonNumber
+        val episodeNumber = runtime.activeEpisodeNumber
+        title = if (isLive) runtime.activeStreamTitle else runtime.title
+        subtitle = if (seasonNumber != null && episodeNumber != null) {
+            listOfNotNull(
+                "S$seasonNumber E$episodeNumber",
+                runtime.activeEpisodeTitle?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+        } else if (isLive) {
+            runtime.activeStreamSubtitle?.takeIf { it.isNotBlank() }
+        } else {
+            runtime.activeStreamTitle.takeIf { it.isNotBlank() }
+        }
+    }
+    MiniVideoCard(
+        small = small,
+        info = MiniVideoInfo(
+            title = title,
+            subtitle = subtitle,
+            progress = if (snapshot != null && durationMs > 0L) {
+                (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                null
+            },
+            playing = snapshot != null &&
+                (snapshot.isPlaying || (runtime?.shouldPlay == true && snapshot.isLoading)),
+            loading = snapshot != null && snapshot.isLoading && runtime?.errorMessage == null,
+        ),
+        onExpand = { onExpand(route) },
+        onToggle = { runtime?.togglePlayback() },
+        onClose = { MiniPlayerController.close() },
+        modifier = modifier,
+    ) {
+        CompositionLocalProvider(LocalPlayerMiniPresentation provides mini) {
+            content(route)
+        }
+    }
+}
+
+internal data class MiniVideoInfo(
+    val title: String,
+    val subtitle: String?,
+    /** How far it is, 0 to 1; null for something without a length. */
+    val progress: Float?,
+    val playing: Boolean,
+    val loading: Boolean,
+)
+
+/**
+ * The small video window over the app: drag it anywhere, pinch to resize, tap to open it again. With [small] off the
+ * same [picture] fills the whole space, so going between the two never starts the video again.
+ */
+@Composable
+internal fun MiniVideoCard(
+    small: Boolean,
+    info: MiniVideoInfo,
+    onExpand: () -> Unit,
+    onToggle: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    picture: @Composable () -> Unit,
+) {
     val colors = MaterialTheme.nuvio.colors
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val runtime = MiniPlayerController.hostedRuntime
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val containerWidthPx = constraints.maxWidth.toFloat()
         val containerHeightPx = constraints.maxHeight.toFloat()
-        val cardWidth = if (maxWidth >= 600.dp) 320.dp else maxWidth * 0.58f
+        var zoom by remember { mutableStateOf(1f) }
+        val widest = minOf(520.dp, maxWidth - MiniPlayerEdgeMargin * 2)
+        val cardWidth = ((if (maxWidth >= 600.dp) 320.dp else maxWidth * 0.58f) * zoom)
+            .coerceIn(minOf(200.dp, widest), widest.coerceAtLeast(0.dp))
         val videoHeight = cardWidth * 9f / 16f
         val cardHeight = videoHeight + MiniPlayerProgressHeight + MiniPlayerInfoHeight
         val cardWidthPx = with(density) { cardWidth.toPx() }
@@ -237,29 +320,54 @@ private fun MiniPlayerFrame(
         val offsetX = remember { Animatable(maxX) }
         val offsetY = remember { Animatable(maxY) }
         var dockedToEnd by remember { mutableStateOf(true) }
+        var held by remember { mutableStateOf(false) }
 
         LaunchedEffect(minX, maxX, minY, maxY) {
             offsetX.updateBounds(minX, maxX)
             offsetY.updateBounds(minY, maxY)
-            offsetX.snapTo(if (dockedToEnd) maxX else minX)
+            // While fingers are resizing it, it stays under them.
+            if (!held) offsetX.snapTo(if (dockedToEnd) maxX else minX)
             offsetY.snapTo(offsetY.value.coerceIn(minY, maxY))
         }
 
-        val dragModifier = Modifier.pointerInput(minX, maxX, minY, maxY) {
-            val dock: () -> Unit = {
-                dockedToEnd = offsetX.value + cardWidthPx / 2f > containerWidthPx / 2f
-                scope.launch {
-                    offsetX.animateTo(if (dockedToEnd) maxX else minX, tween(durationMillis = 220))
-                }
-            }
-            detectDragGestures(
-                onDragEnd = dock,
-                onDragCancel = dock,
-            ) { change, dragAmount ->
-                change.consume()
-                scope.launch {
-                    offsetX.snapTo(offsetX.value + dragAmount.x)
-                    offsetY.snapTo(offsetY.value + dragAmount.y)
+        val smallest by rememberUpdatedState(cardWidthPx)
+        val furthest by rememberUpdatedState(maxX)
+        val baseWidth = cardWidth / zoom
+        val zoomRange by rememberUpdatedState((200.dp / baseWidth).coerceAtMost(1f)..(widest / baseWidth).coerceAtLeast(1f))
+        val dragModifier = Modifier.pointerInput(minX, containerWidthPx) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var travelled = Offset.Zero
+                var pinched = 1f
+                var moving = false
+                try {
+                    do {
+                        val event = awaitPointerEvent()
+                        val pan = event.calculatePan()
+                        val pinch = event.calculateZoom()
+                        travelled += pan
+                        pinched *= pinch
+                        if (!moving && (travelled.getDistance() > viewConfiguration.touchSlop || abs(pinched - 1f) > 0.04f)) {
+                            moving = true
+                            held = true
+                        }
+                        if (moving) {
+                            if (pinch != 1f) zoom = (zoom * pinch).coerceIn(zoomRange)
+                            scope.launch {
+                                offsetX.snapTo(offsetX.value + pan.x)
+                                offsetY.snapTo(offsetY.value + pan.y)
+                            }
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    held = false
+                    if (moving) {
+                        dockedToEnd = offsetX.value + smallest / 2f > containerWidthPx / 2f
+                        scope.launch {
+                            offsetX.animateTo(if (dockedToEnd) furthest else minX, tween(durationMillis = 220))
+                        }
+                    }
                 }
             }
         }
@@ -267,7 +375,7 @@ private fun MiniPlayerFrame(
             IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt())
         }
 
-        if (mini) {
+        if (small) {
             Box(
                 modifier = Modifier
                     .offset { cardOffset() }
@@ -279,7 +387,7 @@ private fun MiniPlayerFrame(
         }
 
         Box(
-            modifier = if (mini) {
+            modifier = if (small) {
                 Modifier
                     .offset { cardOffset() }
                     .size(width = cardWidth, height = videoHeight)
@@ -288,11 +396,9 @@ private fun MiniPlayerFrame(
                 Modifier.fillMaxSize()
             },
         ) {
-            CompositionLocalProvider(LocalPlayerMiniPresentation provides mini) {
-                content(route)
-            }
-            if (mini) {
-                if (runtime != null && runtime.playbackSnapshot.isLoading && runtime.errorMessage == null) {
+            picture()
+            if (small) {
+                if (info.loading) {
                     CircularProgressIndicator(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -305,44 +411,12 @@ private fun MiniPlayerFrame(
                     modifier = Modifier
                         .matchParentSize()
                         .then(dragModifier)
-                        .clickable(onClickLabel = stringResource(Res.string.mini_player_expand)) {
-                            onExpand(route)
-                        },
+                        .clickable(onClickLabel = stringResource(Res.string.mini_player_expand), onClick = onExpand),
                 )
             }
         }
 
-        if (mini) {
-            val snapshot = runtime?.playbackSnapshot
-            val durationMs = snapshot?.durationMs ?: 0L
-            val progressFraction = if (snapshot != null && durationMs > 0L) {
-                (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            val title: String
-            val subtitle: String?
-            if (runtime == null) {
-                title = route.title
-                subtitle = null
-            } else {
-                val isLive = runtime.isLiveTvPlayback
-                val seasonNumber = runtime.activeSeasonNumber
-                val episodeNumber = runtime.activeEpisodeNumber
-                title = if (isLive) runtime.activeStreamTitle else runtime.title
-                subtitle = if (seasonNumber != null && episodeNumber != null) {
-                    listOfNotNull(
-                        "S$seasonNumber E$episodeNumber",
-                        runtime.activeEpisodeTitle?.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ")
-                } else if (isLive) {
-                    runtime.activeStreamSubtitle?.takeIf { it.isNotBlank() }
-                } else {
-                    runtime.activeStreamTitle.takeIf { it.isNotBlank() }
-                }
-            }
-            val playing = snapshot != null &&
-                (snapshot.isPlaying || (runtime?.shouldPlay == true && snapshot.isLoading))
+        if (small) {
             Column(
                 modifier = Modifier
                     .offset { cardOffset() + IntOffset(0, videoHeightPx.roundToInt()) }
@@ -355,10 +429,10 @@ private fun MiniPlayerFrame(
                         .height(MiniPlayerProgressHeight)
                         .background(Color.White.copy(alpha = 0.12f)),
                 ) {
-                    if (durationMs > 0L) {
+                    if (info.progress != null) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(progressFraction)
+                                .fillMaxWidth(info.progress)
                                 .fillMaxHeight()
                                 .background(colors.accent),
                         )
@@ -375,19 +449,19 @@ private fun MiniPlayerFrame(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onExpand(route) },
+                            .clickable(onClick = onExpand),
                     ) {
                         Text(
-                            text = title,
+                            text = info.title,
                             color = colors.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (subtitle != null) {
+                        if (info.subtitle != null) {
                             Text(
-                                text = subtitle,
+                                text = info.subtitle,
                                 color = colors.textMuted,
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -395,16 +469,16 @@ private fun MiniPlayerFrame(
                             )
                         }
                     }
-                    IconButton(onClick = { runtime?.togglePlayback() }) {
+                    IconButton(onClick = onToggle) {
                         Icon(
-                            imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (info.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(
-                                if (playing) Res.string.mini_player_pause else Res.string.mini_player_play,
+                                if (info.playing) Res.string.mini_player_pause else Res.string.mini_player_play,
                             ),
                             tint = colors.textPrimary,
                         )
                     }
-                    IconButton(onClick = { MiniPlayerController.close() }) {
+                    IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(Res.string.mini_player_close),
@@ -415,4 +489,9 @@ private fun MiniPlayerFrame(
             }
         }
     }
+}
+
+/** The other videos of the app (Live TV, OneTube, music videos) in the same small window. Set by the Android app. */
+object FloatingVideoHook {
+    var content: (@Composable (playerOpen: Boolean, openTab: (com.nuvio.app.AppScreenTab) -> Unit) -> Unit)? = null
 }

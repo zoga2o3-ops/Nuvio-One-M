@@ -17,5 +17,6 @@ internal fun rememberSectionVisibility(): SectionVisibility {
     val music by ThemeSettingsRepository.musicTabEnabled.collectAsStateWithLifecycle()
     val youtube by ThemeSettingsRepository.youtubeTabEnabled.collectAsStateWithLifecycle()
     val liveTv by ThemeSettingsRepository.liveTvTabEnabled.collectAsStateWithLifecycle()
-    return SectionVisibility(music = music, youtube = youtube, liveTv = liveTv)
+    val kids by com.nuvio.app.features.kids.KidsProfiles.active.collectAsStateWithLifecycle()
+    return SectionVisibility(music = music && !kids.on, youtube = youtube, liveTv = liveTv)
 }

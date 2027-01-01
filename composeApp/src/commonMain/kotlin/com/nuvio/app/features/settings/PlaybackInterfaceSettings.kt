@@ -80,6 +80,14 @@ internal fun PlaybackInterfaceSettings(
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_playback_loading_title_bottom),
+                    description = stringResource(Res.string.settings_playback_loading_title_bottom_description),
+                    checked = settings.loadingTitleAtBottom,
+                    isTablet = isTablet,
+                    onCheckedChange = PlayerSettingsRepository::setLoadingTitleAtBottom,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_exo_chapters),
                     description = stringResource(Res.string.settings_playback_exo_chapters_description),
                     checked = settings.androidExoChaptersEnabled,

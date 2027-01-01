@@ -93,6 +93,13 @@ class LiveTvViewModel(context: Context) : ViewModel() {
         }
     }
 
+    fun dropReminder(r: com.nuvio.app.livetv.model.Reminder) {
+        viewModelScope.launch {
+            prefs.removeReminder(r.channelKey, r.startMs)
+            com.nuvio.app.livetv.reminders.LiveTvReminders.cancel(r)
+        }
+    }
+
     fun setLastGroup(id: String) {
         viewModelScope.launch { prefs.setLastGroup(id) }
     }
@@ -221,12 +228,12 @@ class LiveTvViewModel(context: Context) : ViewModel() {
     val sports get() = live.sports
 
     /** Schedules [ev] on [channel]'s channel to record, from 5 minutes before it starts. Returns what to tell the user. */
-    fun recordSportsEvent(ev: com.nuvio.app.livetv.sports.SportsEvent, channel: LiveChannel): String {
+    fun recordSportsEvent(ev: com.nuvio.app.livetv.sports.SportsEvent, channel: LiveChannel, runFor: Int? = null): String {
         val league = com.nuvio.app.livetv.sports.SportsCatalog.league(ev.leagueId)
         val minutes = league?.minutes ?: 180
         val program = EpgProgram(
             startMs = ev.startMs - 5 * 60_000L,
-            stopMs = ev.endMs ?: (ev.startMs + minutes * 60_000L),
+            stopMs = runFor?.let { maxOf(ev.startMs, System.currentTimeMillis()) + it * 60_000L } ?: ev.endMs ?: (ev.startMs + minutes * 60_000L),
             title = ev.title,
             description = listOfNotNull(league?.name, ev.subtitle).joinToString(" \u00B7 ").ifBlank { null },
         )
@@ -365,6 +372,20 @@ class LiveTvViewModel(context: Context) : ViewModel() {
 
     fun toggleFavorite(key: String) {
         viewModelScope.launch { prefs.toggleFavorite(key) }
+    }
+
+    /** Updates just this playlist or guide, and the movies and series that come with it. */
+    fun refreshOne(id: String) {
+        repository.refreshOne(id)
+        live.onDemand.refreshNow(id)
+    }
+
+    /** The groups in this order, as dragged into place. */
+    fun saveGroupOrder(order: List<String>) {
+        viewModelScope.launch {
+            prefs.saveGroupOrder(order)
+            prefs.updateSettings { it.copy(groupSort = "custom") }
+        }
     }
 
     fun refresh() {

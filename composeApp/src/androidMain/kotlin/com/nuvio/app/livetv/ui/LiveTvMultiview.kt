@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
@@ -75,6 +77,9 @@ import nuvio.composeapp.generated.resources.live_tv_ui_multiview
 import nuvio.composeapp.generated.resources.live_tv_ui_multiview_pick
 import nuvio.composeapp.generated.resources.live_tv_ui_multiview_pick_three
 import nuvio.composeapp.generated.resources.live_tv_ui_multiview_sound
+import nuvio.composeapp.generated.resources.action_close
+import nuvio.composeapp.generated.resources.live_tv_ui_full_screen
+import nuvio.composeapp.generated.resources.spt_mv_change
 import org.jetbrains.compose.resources.stringResource
 
 /** A phone shows three screens at once; a tablet has room for four. */
@@ -89,10 +94,12 @@ internal fun LiveTvMultiviewPicker(
     channels: List<LiveChannel>,
     onStart: (List<LiveChannel>) -> Unit,
     onDismiss: () -> Unit,
+    /** Already picked when it opens. */
+    first: List<LiveChannel> = emptyList(),
 ) {
     val playable = remember(channels) { channels.filter { it.url.isNotBlank() && it.drm == null } }
     var query by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<List<LiveChannel>>(emptyList()) }
+    var picked by remember { mutableStateOf(first) }
     val shown = remember(playable, query) {
         val needle = query.trim()
         if (needle.isBlank()) playable
@@ -226,6 +233,9 @@ internal fun LiveTvMultiviewPicker(
 internal fun LiveTvMultiviewScreen(
     channels: List<LiveChannel>,
     backupFor: (LiveChannel) -> LiveChannel? = { null },
+    /** The new look's bar: the channel with sound on the full screen, and other channels in the grid. */
+    onFull: ((LiveChannel) -> Unit)? = null,
+    onChange: ((List<LiveChannel>) -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -294,6 +304,7 @@ internal fun LiveTvMultiviewScreen(
             }
         }
     }
+    val showing = playsWhileOnScreen(players)
     LaunchedEffect(players, soundIndex) {
         players.forEachIndexed { index, player -> runCatching { player?.volume = if (index == soundIndex) 1f else 0f } }
     }
@@ -303,13 +314,14 @@ internal fun LiveTvMultiviewScreen(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        KeepsScreenOn(showing)
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val tablet = maxWidth >= TABLET_MIN_WIDTH_DP.dp && maxHeight >= TABLET_MIN_HEIGHT_DP.dp
             val landscape = maxWidth > maxHeight
             val limit = if (tablet) MAX_TILES_TABLET else MAX_TILES_PHONE
             val tiles = panes.take(limit)
-            Column(Modifier.fillMaxSize()) {
-                Row(
+            Column(Modifier.fillMaxSize().then(if (onFull != null && !landscape) Modifier.statusBarsPadding().padding(bottom = 84.dp) else Modifier)) {
+                if (onFull == null) Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -401,6 +413,13 @@ internal fun LiveTvMultiviewScreen(
                         }
                     }
                 }
+            }
+            if (onFull != null) Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).clip(RoundedCornerShape(99.dp)).background(Color(0xF2121516)).padding(4.dp)
+            ) {
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(Res.string.action_close), tint = Color.White) }
+                IconButton(onClick = { panes.getOrNull(soundIndex)?.let(onFull) }) { Icon(Icons.Default.Fullscreen, stringResource(Res.string.live_tv_ui_full_screen), tint = Color.White) }
+                if (onChange != null) IconButton(onClick = { onChange(panes) }) { Icon(Icons.Default.GridView, stringResource(Res.string.spt_mv_change), tint = Color.White) }
             }
         }
     }

@@ -15,11 +15,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,17 +52,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -76,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -108,6 +116,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** A section that exists but is not on the bar right now: shown as a "+" chip while editing. */
 internal data class NavSectionChip(val id: String, val label: String)
@@ -129,6 +138,10 @@ private fun markBarHintSeen() {
 }
 
 private val OrbSize = 56.dp
+private val OrbSide = 16.dp
+
+/** Dropped this close to its corner, the Orb goes back into it. */
+private val OrbHomeReach = 40.dp
 private val BarHeight = 48.dp
 
 /** How long the open Floating button waits without a touch before it folds away. */
@@ -190,6 +203,24 @@ internal fun BoxScope.NewStyleNavigationBar(
         animationSpec = tween(260),
         label = "orb_mini_lift",
     )
+
+    // The Orb can be dragged anywhere on the screen. It stays in its corner in the settings preview.
+    val movable = orb && previewBottomPadding == null
+    val orbPlace = if (movable) OrbPlaces.place else null
+    var dragAt by remember { mutableStateOf<Offset?>(null) }
+    val dragging by remember { derivedStateOf { dragAt != null } }
+    val safe = WindowInsets.safeDrawing
+    val layoutDirection = LocalLayoutDirection.current
+    /** Where the Orb's top left corner may be: clear of the screen's edges and of the bar's own row at the bottom. */
+    fun orbRoom(): Rect = with(density) {
+        Rect(
+            left = safe.getLeft(density, layoutDirection) + OrbSide.toPx(),
+            top = safe.getTop(density) + 8.dp.toPx(),
+            right = parentSize.width - safe.getRight(density, layoutDirection) - (OrbSide + OrbSize).toPx(),
+            bottom = parentSize.height - (barBottomPad + OrbSize).toPx(),
+        )
+    }
+    val barOrigin = TransformOrigin(if (orbPlace != null && orbPlace.x < 0.5f) 0f else 1f, 1f)
 
     fun finishEdit() {
         editing = false
@@ -278,12 +309,12 @@ internal fun BoxScope.NewStyleNavigationBar(
         visible = barVisible,
         modifier = Modifier.align(Alignment.BottomCenter),
         enter = if (orb) {
-            scaleIn(tween(420), transformOrigin = TransformOrigin(1f, 1f)) + fadeIn(tween(200))
+            scaleIn(tween(420), transformOrigin = barOrigin) + fadeIn(tween(200))
         } else {
             slideInVertically(tween(380)) { it } + fadeIn(tween(200))
         },
         exit = if (orb) {
-            scaleOut(tween(300), transformOrigin = TransformOrigin(1f, 1f)) + fadeOut(tween(200))
+            scaleOut(tween(300), transformOrigin = barOrigin) + fadeOut(tween(200))
         } else {
             slideOutVertically(tween(320)) { it } + fadeOut(tween(200))
         },
@@ -421,8 +452,42 @@ internal fun BoxScope.NewStyleNavigationBar(
             val visual = floor((p.x - left) / (barWidth / n)).toInt().coerceIn(0, n - 1)
             return if (isRtl) n - 1 - visual else visual
         }
+        /** True once a held thumb is well away from the bar's row: it is carrying the Orb, not picking a section. */
+        fun awayFromBar(p: Offset): Boolean {
+            if (!movable || parentSize.height == 0) return false
+            val barBottom = parentSize.height - with(density) { barBottomPad.toPx() }
+            val barTop = barBottom - with(density) { BarHeight.toPx() }
+            return p.y < barTop - with(density) { 140.dp.toPx() } || p.y > barBottom + with(density) { 40.dp.toPx() }
+        }
         OrbCircle(
             current = current,
+            movable = movable,
+            moving = dragging,
+            // Read while it is laid out, so a drag moves the circle without drawing the whole bar again.
+            spot = if (!dragging && orbPlace == null) null else ({
+                val room = orbRoom()
+                val at = dragAt ?: orbPlace?.topLeft(room) ?: Offset(room.right, room.bottom)
+                // A mini player along the bottom pushes it up, as it does in the corner.
+                val lowest = (room.bottom - with(density) { lift.toPx() }).coerceAtLeast(room.top)
+                if (dragAt == null) at.copy(y = at.y.coerceAtMost(lowest)) else at
+            }),
+            onMove = { local, grab ->
+                val room = orbRoom()
+                val at = circleOrigin + local - grab
+                dragAt = Offset(
+                    at.x.coerceIn(room.left, room.right.coerceAtLeast(room.left)),
+                    at.y.coerceIn(room.top, room.bottom.coerceAtLeast(room.top)),
+                )
+            },
+            onMoveEnd = {
+                dragAt?.let { at ->
+                    val room = orbRoom()
+                    val home = Offset(if (isRtl) room.left else room.right, room.bottom)
+                    val reach = with(density) { (OrbHomeReach + lift).toPx() }
+                    OrbPlaces.place = if ((at - home).getDistance() < reach) null else OrbPlace.of(at, room)
+                }
+                dragAt = null
+            },
             tucked = !barOpen,
             interactive = !barOpen || sliding,
             bottomPadding = barBottomPad + lift,
@@ -446,7 +511,16 @@ internal fun BoxScope.NewStyleNavigationBar(
                 onOpenChange(true)
             },
             onSlideMove = { local ->
-                hot = hotIndex(circleOrigin + local)
+                val at = circleOrigin + local
+                if (awayFromBar(at)) {
+                    sliding = false
+                    hot = -1
+                    onOpenChange(false)
+                    true
+                } else {
+                    hot = hotIndex(at)
+                    false
+                }
             },
             onSlideEnd = { local, moved ->
                 val target = if (local == null) -1 else hotIndex(circleOrigin + local)
@@ -462,6 +536,20 @@ internal fun BoxScope.NewStyleNavigationBar(
     }
 }
 
+/** What the first moment of a touch on the Orb turned out to be. */
+private enum class OrbStart { WAIT, TAP, MOVE, NOTHING }
+
+/** Carries the circle under the finger until it is let go. */
+private suspend fun AwaitPointerEventScope.carry(down: PointerInputChange, onMove: (Offset, Offset) -> Unit, onEnd: () -> Unit) {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        if (change.pressed) onMove(change.position, down.position)
+        change.consume()
+        if (!change.pressed) break
+    }
+    onEnd()
+}
+
 @Composable
 private fun BoxScope.OrbCircle(
     current: FloatingNavigationItem?,
@@ -472,8 +560,16 @@ private fun BoxScope.OrbCircle(
     onLayout: (IntSize, Offset) -> Unit,
     onTap: () -> Unit,
     onSlideStart: () -> Unit,
-    onSlideMove: (Offset) -> Unit,
+    /** True when the thumb has left the bar's row, so from here on it carries the circle instead. */
+    onSlideMove: (Offset) -> Boolean,
     onSlideEnd: (Offset?, Boolean) -> Unit,
+    movable: Boolean,
+    moving: Boolean,
+    /** The circle's top left corner once it was moved; null keeps it in its corner. */
+    spot: (() -> Offset)?,
+    /** The finger's place on the circle, and where on the circle it took hold. */
+    onMove: (Offset, Offset) -> Unit,
+    onMoveEnd: () -> Unit,
 ) {
     val accent = MaterialTheme.nuvio.colors.accent
     val appear by animateFloatAsState(if (tucked) 1f else 0f, tween(200), label = "orb_circle")
@@ -481,23 +577,30 @@ private fun BoxScope.OrbCircle(
     val latestStart by rememberUpdatedState(onSlideStart)
     val latestMove by rememberUpdatedState(onSlideMove)
     val latestEnd by rememberUpdatedState(onSlideEnd)
+    val latestCarry by rememberUpdatedState(onMove)
+    val latestDrop by rememberUpdatedState(onMoveEnd)
+    val latestMovable by rememberUpdatedState(movable)
+    val latestSpot by rememberUpdatedState(spot)
+    val lifted by animateFloatAsState(if (moving) 1.12f else 1f, tween(140), label = "orb_lifted")
     val description = stringResource(Res.string.nav_new_current, current?.label.orEmpty())
     Box(
         modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 16.dp, bottom = bottomPadding)
+            .then(
+                if (spot == null) {
+                    Modifier.align(Alignment.BottomEnd).padding(end = OrbSide, bottom = bottomPadding)
+                } else {
+                    Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset {
+                        val at = latestSpot?.invoke() ?: Offset.Zero
+                        IntOffset(at.x.roundToInt(), at.y.roundToInt())
+                    }
+                },
+            )
             .size(OrbSize)
             .onGloballyPositioned { coords ->
                 onLayout(
                     coords.parentLayoutCoordinates?.size ?: IntSize.Zero,
                     coords.positionInParent(),
                 )
-            }
-            .graphicsLayer {
-                alpha = appear
-                val scale = 0.6f + 0.4f * appear
-                scaleX = scale
-                scaleY = scale
             }
             .then(
                 if (interactive) {
@@ -510,16 +613,28 @@ private fun BoxScope.OrbCircle(
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                var released = false
-                                val up = withTimeoutOrNull(220L) {
-                                    val u = waitForUpOrCancellation()
-                                    released = true
-                                    u
+                                val first = withTimeoutOrNull(220L) {
+                                    var step = OrbStart.WAIT
+                                    while (step == OrbStart.WAIT) {
+                                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                        step = when {
+                                            change == null || change.isConsumed -> OrbStart.NOTHING
+                                            !change.pressed -> OrbStart.TAP
+                                            (change.position - down.position).getDistance() > viewConfiguration.touchSlop -> {
+                                                change.consume()
+                                                if (latestMovable) OrbStart.MOVE else OrbStart.NOTHING
+                                            }
+                                            else -> OrbStart.WAIT
+                                        }
+                                    }
+                                    step
                                 }
-                                if (released) {
-                                    if (up != null) latestTap()
-                                    return@awaitEachGesture
+                                when (first) {
+                                    OrbStart.TAP -> latestTap()
+                                    OrbStart.MOVE -> carry(down, { at, grab -> latestCarry(at, grab) }, { latestDrop() })
+                                    else -> Unit
                                 }
+                                if (first != null) return@awaitEachGesture
                                 // Held: the bar opens and the thumb can slide to a section in one move.
                                 latestStart()
                                 val moveSlop = 12.dp.toPx()
@@ -533,8 +648,11 @@ private fun BoxScope.OrbCircle(
                                         latestEnd(change.position, moved)
                                         return@awaitEachGesture
                                     }
-                                    latestMove(change.position)
                                     change.consume()
+                                    if (moved && latestMove(change.position)) {
+                                        carry(down, { at, grab -> latestCarry(at, grab) }, { latestDrop() })
+                                        return@awaitEachGesture
+                                    }
                                 }
                                 latestEnd(null, false)
                             }
@@ -543,6 +661,13 @@ private fun BoxScope.OrbCircle(
                     Modifier.clearAndSetSemantics { }
                 },
             )
+            // Under the touches, so the finger's place is read on the circle's real size.
+            .graphicsLayer {
+                alpha = appear
+                val scale = (0.6f + 0.4f * appear) * lifted
+                scaleX = scale
+                scaleY = scale
+            }
             .navGlass(backdrop, RoundedCornerShape(50)),
         contentAlignment = Alignment.Center,
     ) {

@@ -276,6 +276,21 @@ private fun AccountsPanel(
         actions.busy -> SrcLoadingCard(stringResource(Res.string.music_accounts_switching))
     }
 
+        account.error?.let { raw ->
+            SrcStateCard(
+                tone = SrcTone.Error,
+                title = stringResource(Res.string.music_src_account_failed_title),
+                body = stringResource(Res.string.music_src_account_failed_body)
+            ) {
+                if (raw.isNotBlank()) SrcDetails(text = raw)
+                SrcPill(
+                    label = stringResource(Res.string.music_src_try_again),
+                    onClick = onAddAccount,
+                    icon = Icons.Default.Refresh
+                )
+            }
+        }
+
     Head(stringResource(Res.string.music_src_account_head_accounts))
     SettingsCard {
         registry.accounts.forEachIndexed { index, item ->

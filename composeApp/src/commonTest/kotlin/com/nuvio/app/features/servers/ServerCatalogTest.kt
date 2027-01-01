@@ -169,4 +169,22 @@ class ServerCatalogTest {
         assertEquals(false, details.externalIds.hasAny)
         assertEquals(ServerItemRef(connection.id, "901"), ServerItemRef.parse(details.meta.videos.single().id))
     }
+
+    @Test
+    fun aChosenCollectionIsARowOfItsOwn() = runTest {
+        val libraries = listOf(FakeServerProvider.MOVIE_LIBRARY, FakeServerProvider.COLLECTION_LIBRARY)
+        val connection = installFakeServer(libraries = libraries)
+        val repository = ServerRepository
+        val all = repository.collections(connection.id)
+        assertEquals(120, all.size)
+        val picked = all.first { it.name == "Item 7" }
+        repository.setCollectionRow(connection.id, picked, shown = true)
+        repository.refreshLibraries(connection.id)
+        assertEquals(listOf("collection:7"), repository.connection(connection.id)!!.libraries.filter { it.isCollectionRow }.map { it.id })
+        val row = ServerCatalog.homeDefinitions().first { it.catalogId == "collection:7" }
+        assertEquals("Box · Item 7", row.defaultTitle)
+        assertEquals(2, ServerCatalog.page(CatalogTarget.Server(connection.id, row.catalogId, row.type), skip = 0).items.size)
+        repository.setCollectionRow(connection.id, picked, shown = false)
+        assertTrue(repository.connection(connection.id)!!.libraries.none { it.isCollectionRow })
+    }
 }

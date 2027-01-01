@@ -1,0 +1,64 @@
+body { overflow:hidden; user-select:none; background:var(--bg) }
+.screen { width:100vw; height:100vh; border-radius:0 }
+.page, .side .page { padding-top:0 }
+.film, .side .film { --st:0px }
+.page { overflow:auto }
+.kr:not(.b) { grid-template-columns:repeat(3,1fr) }
+.kr.b { padding-bottom:24px }
+.tw { grid-template-columns:minmax(0,1fr) clamp(320px,33%,392px) }
+.tw .rem { padding-bottom:0 }
+.ex { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1fr }
+.ex:empty { display:none }
+.fb { padding-top:16px }
+.vls .num { margin-bottom:12px }
+.hero2>.lg { width:100%; height:100%; font-size:64px; border-radius:0 }
+.art.sq img { object-fit:contain }
+.tp:has([data-key^="song"]) { justify-content:space-evenly }
+button, .swp { touch-action:manipulation }
+[data-key], .swp { touch-action:none }
+input { user-select:text }
+.scr input:disabled { opacity:1 }
+.nowb .tx { min-width:0 }
+.nowb .lowp { margin:0 }
+.bar h2, .big1 h1, .item b { overflow-wrap:anywhere }
+.pl h1, .pl p, .np h1, .np p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.padw { min-height:132px }
+.side .padw { min-height:0 }
+.side .sheet { max-height:95%; padding-bottom:12px }
+.side .sht { padding-bottom:6px }
+.side .shf { padding-top:6px }
+.side .nump button { height:min(52px,17vh) }
+.side .page:has(.np) .np { overflow:auto }
+.mid .over2, .mid>.bar { padding-left:20px }
+.mid .bar .ib { display:none }
+.mid>.none { margin:auto }
+.mid .lowp.fl { width:auto; max-width:440px }
+.screen { --mu:color-mix(in srgb,var(--fg) 66%,var(--bg)); --ln:color-mix(in srgb,var(--fg) 13%,transparent) }
+@media(max-height:300px) {
+  .sheet { max-height:100%; overflow:auto }
+  .sheet .shb { flex:none }
+  .sheet:has(input[type=text]) .sht p { display:none }
+}
+
+/* Setting up a Fire TV's Home button */
+.wz { padding:8px 20px 20px }
+.wz h1 { font-size:calc(26px*var(--t)); line-height:1.18; letter-spacing:-.01em; text-wrap:balance }
+.wz p { color:var(--mu); margin-top:10px }
+.wz ol { list-style:none; padding:0; margin:20px 0 0; display:grid; gap:14px }
+.wz li { display:flex; align-items:center; gap:12px }
+.wz li>span { min-width:0; overflow-wrap:anywhere }
+.wz .n { flex:none; min-width:28px; height:28px; border-radius:14px; display:grid; place-content:center; background:var(--cd); font-size:calc(14px*var(--t)) }
+.wz .lk { margin-top:14px; min-height:48px; color:var(--ac); font-weight:600; text-align:left }
+.wz .info { margin-top:22px; padding:14px 16px; border-radius:14px; background:var(--el) }
+.wz .top { width:48px; height:48px; color:var(--ac); display:block; margin:4px 0 18px }
+.wz .top.w { color:#ffb454 }
+.wz .spin { width:44px; height:44px; border-radius:50%; border:4px solid var(--cd); border-top-color:var(--ac); animation:sp 1s linear infinite; margin:4px 0 18px }
+@keyframes sp { to { transform:rotate(1turn) } }
+@media (prefers-reduced-motion:reduce) { .wz .spin { animation-duration:3s } }
+.dots1 { display:flex; gap:6px; padding:4px 20px 10px }
+.dots1 i { height:4px; flex:1; border-radius:2px; background:var(--cd) }
+.dots1 i.on { background:var(--ac) }
+.tab .wz, .tab .dots1 { width:min(100%,560px); margin-inline:auto }
+.item .spin{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--ln);border-top-color:var(--hi);animation:spin 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.item .spin{animation-duration:3s}}
+@keyframes spin{to{transform:rotate(1turn)}}

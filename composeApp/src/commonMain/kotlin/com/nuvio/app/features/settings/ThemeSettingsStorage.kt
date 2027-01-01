@@ -56,6 +56,9 @@ internal expect object ThemeSettingsStorage {
     /** True once the bar's first-use hint has been shown on this device; it never comes back. */
     fun loadNavHintSeen(): Boolean
     fun saveNavHintSeen()
+    /** Where the Orb was dragged to on this device, or null while it is in its corner. */
+    fun loadNavOrbPlace(): String?
+    fun saveNavOrbPlace(value: String?)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }

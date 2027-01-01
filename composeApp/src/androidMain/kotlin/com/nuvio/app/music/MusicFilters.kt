@@ -107,6 +107,13 @@ internal object MusicFilters {
             .filter { it.length >= 3 && it !in titleStopWords }
             .toSet()
 
+    /**
+     * What plays after a tap on a search result: that song, and autoplay adds similar ones after it. Autoplay can't
+     * grow from a local or add-on song, so those play on through the results, each song once whatever its sources.
+     */
+    fun searchQueue(results: List<Song>, picked: Song): List<Song> =
+        if (picked.isYouTubeTrack()) listOf(picked) else results.withoutRepeats(keep = picked)
+
     /** A YouTube Music/catalogue track; local files cannot seed a YouTube radio. */
     fun Song.isYouTubeTrack(): Boolean =
         videoId.isNotBlank() &&

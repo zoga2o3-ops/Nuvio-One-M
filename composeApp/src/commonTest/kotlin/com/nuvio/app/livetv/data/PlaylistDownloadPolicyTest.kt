@@ -20,20 +20,23 @@ class PlaylistDownloadPolicyTest {
 
     @Test
     fun `no explicit agent tries default then vlc and remembers vlc only`() {
-        val attempts = playlistAgentAttempts("", defaultUa, playerUa)
+        val attempts = playlistAgentAttempts("", defaultUa, listOf(playerUa, "okhttp/4.12.0"))
         assertEquals(defaultUa, attempts[0].userAgent)
         assertEquals("", attempts[0].fallbackUserAgent)
         assertEquals(playerUa, attempts[1].userAgent)
         assertEquals(playerUa, attempts[1].fallbackUserAgent)
+        assertEquals("okhttp/4.12.0", attempts[2].fallbackUserAgent)
+        assertEquals(3, attempts.size)
     }
 
     @Test
     fun `remembered vlc agent is tried first and cleared if default succeeds`() {
-        val attempts = playlistAgentAttempts(playerUa, defaultUa, playerUa)
+        val attempts = playlistAgentAttempts(playerUa, defaultUa, listOf(playerUa, "okhttp/4.12.0"))
         assertEquals(playerUa, attempts[0].userAgent)
         assertEquals(playerUa, attempts[0].fallbackUserAgent)
         assertEquals(defaultUa, attempts[1].userAgent)
         assertEquals("", attempts[1].fallbackUserAgent)
+        assertEquals(3, attempts.size)
     }
 
     @Test

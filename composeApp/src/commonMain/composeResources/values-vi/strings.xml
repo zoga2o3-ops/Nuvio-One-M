@@ -2203,7 +2203,7 @@
 <string name="collections_editor_media_series_suffix">Loạt phim</string>
 <string name="cloud_library_playback_disabled">Thư viện đám mây đang tắt</string>
 <string name="settings_playback_introdb_invalid_api_key">Mã khóa API không hợp lệ hoặc không thể kết nối</string>
-<string name="addons_manifest_missing_field">Tệp kê khai thiếu \"%1$s\"</string>
+<string name="addons_manifest_missing_field">Tệp kê khai thiếu "%1$s"</string>
 <string name="collections_editor_tmdb_collection_title_format">Bộ sưu tập TMDB %1$s</string>
 <string name="collections_editor_tmdb_director_title_format">Đạo diễn TMDB %1$s</string>
 <string name="collections_editor_tmdb_discover_title">Khám phá TMDB</string>
@@ -2807,10 +2807,10 @@
 <string name="settings_trakt_auth_method_browser">Chuyển hướng trình duyệt</string>
 <string name="settings_trakt_auth_method_browser_description">Mở Trakt đăng nhập và quay lại Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Mã thiết bị</string>
-<string name="settings_trakt_auth_method_device_description">Nhập mã tại trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Nhập mã tại auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Sao chép mã</string>
 <string name="settings_trakt_device_code_copied">Trakt mã kích hoạt được sao chép vào clipboard.</string>
-<string name="settings_trakt_device_approval_redirect">Mở trakt.tv/activate, nhập mã hiển thị bên dưới và giữ Nuvio mở cho đến khi Trakt xác nhận ủy quyền.</string>
+<string name="settings_trakt_device_approval_redirect">Mở auth.trakt.tv/activate, nhập mã hiển thị bên dưới và giữ Nuvio mở cho đến khi Trakt xác nhận ủy quyền.</string>
 <string name="settings_trakt_device_finish_sign_in">Hoàn tất quá trình kích hoạt Trakt bằng mã thiết bị của bạn</string>
 <string name="settings_trakt_device_sign_in_description">Kết nối với mã thiết bị Trakt. Phương pháp này hoạt động với LiveContainer.</string>
 <string name="settings_trakt_open_activate">Mở Trakt Kích hoạt</string>
@@ -3187,7 +3187,7 @@
 <string name="live_tv_ui_from_the_start">Ngay từ đầu</string>
 <string name="live_tv_ui_search_logos">Tìm kiếm logo</string>
 <string name="live_tv_ui_sort_by">Sắp xếp theo</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Ẩn danh mục này hoặc khóa nó để nó cần mã PIN của bạn. \"Hiển thị những cái bị ẩn\" đưa những cái bị ẩn trở lại.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Ẩn danh mục này hoặc khóa nó để nó cần mã PIN của bạn. "Hiển thị những cái bị ẩn" đưa những cái bị ẩn trở lại.</string>
 <string name="live_tv_ui_genre">thể loại</string>
 <string name="live_tv_ui_enter_your_pin">Nhập mã PIN của bạn</string>
 <string name="live_tv_ui_set_a_pin">Đặt mã PIN</string>
@@ -3968,7 +3968,7 @@
 <string name="live_tv_ui_stop_recording">Dừng ghi</string>
 <string name="live_tv_ui_always">Luôn luôn</string>
 <string name="live_tv_ui_match_the_picture_motion">Phù hợp với hình ảnh (chuyển động mượt mà hơn)</string>
-<string name="live_tv_ui_remove_tags_hint">Xóa các thẻ như \"US:\" hoặc \"HD\" khỏi tên.</string>
+<string name="live_tv_ui_remove_tags_hint">Xóa các thẻ như "US:" hoặc "HD" khỏi tên.</string>
 <string name="live_tv_ui_removing">Đang xóa: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">Giữ danh sách phát, hướng dẫn, mục yêu thích, lựa chọn Thể thao và Lịch cũng như cài đặt Truyền hình trực tiếp giống nhau trên tất cả các thiết bị của bạn. Bản sao đã lưu tương tự mà ứng dụng TV sử dụng. Sử dụng tính năng này hoặc đồng bộ hóa Google Drive, không phải cả hai.</string>
 <string name="live_tv_ui_last_synced">Đồng bộ hóa lần cuối %1$s.</string>

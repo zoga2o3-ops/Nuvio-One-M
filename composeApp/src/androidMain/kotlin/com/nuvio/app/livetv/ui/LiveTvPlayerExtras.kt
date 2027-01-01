@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.livetv.LiveTvHost
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.TimerOff
+import com.nuvio.app.hub.*
 import com.nuvio.app.livetv.LiveTv
 import com.nuvio.app.livetv.model.LiveTvSettings
 import kotlinx.coroutines.delay
@@ -103,6 +106,9 @@ fun LiveTvPlayerExtras(channelKey: String) {
             )
         }
     }
+    if (!LiveTvLook.classic(LocalContext.current)) {
+        LiveTvSportsOver(live, channelKey, settings.use24HourClock, com.nuvio.app.features.livetv.LocalLiveTvControlsShown.current)
+    }
     if (LiveTvSleep.endsAt > now) {
         val left = ((LiveTvSleep.endsAt - now) / 60_000L).toInt() + 1
         Box(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), contentAlignment = Alignment.TopStart) {
@@ -114,30 +120,16 @@ fun LiveTvPlayerExtras(channelKey: String) {
         }
     }
     if (LiveTvSleep.asking) {
-        AlertDialog(
-            onDismissRequest = { LiveTvSleep.asking = false },
-            title = { Text(stringResource(Res.string.music_settings_sleep_timer)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf(15, 30, 45, 60, 90, 120).forEach { m ->
-                        Text(
-                            "Stop after $m minutes",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable { LiveTvSleep.endsAt = System.currentTimeMillis() + m * 60_000L; LiveTvSleep.asking = false }
-                                .padding(vertical = 12.dp),
-                        )
-                    }
-                    if (LiveTvSleep.endsAt > 0L) {
-                        Text(
-                            stringResource(Res.string.live_tv_ui_turn_the_timer_off),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.fillMaxWidth().clickable { LiveTvSleep.cancel(); LiveTvSleep.asking = false }.padding(vertical = 12.dp),
-                        )
-                    }
+        val done = { LiveTvSleep.asking = false }
+        HubSheet(stringResource(Res.string.music_settings_sleep_timer), done, stringResource(Res.string.ltv_sleep_line)) {
+            LiveChips {
+                listOf(15, 30, 45, 60, 90, 120).forEach { m ->
+                    HubChip(stringResource(Res.string.live_tv_ui_minutes_short, m), false) { close { LiveTvSleep.endsAt = System.currentTimeMillis() + m * 60_000L; done() } }
                 }
-            },
-            confirmButton = { TextButton(onClick = { LiveTvSleep.asking = false }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
+            }
+            if (LiveTvSleep.endsAt > 0L) HubGroup(inSheet = true) {
+                HubItem(stringResource(Res.string.live_tv_ui_turn_the_timer_off), icon = Icons.Rounded.TimerOff) { close { LiveTvSleep.cancel(); done() } }
+            }
+        }
     }
 }

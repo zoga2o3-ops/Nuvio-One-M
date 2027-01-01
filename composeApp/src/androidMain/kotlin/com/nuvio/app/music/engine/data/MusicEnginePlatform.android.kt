@@ -27,6 +27,12 @@ internal actual fun platformNormalizeNfkc(text: String): String =
 internal actual fun createMusicHttpClientEngine(): HttpClientEngine =
     OkHttp.create { preconfigured = Http.client }
 
+internal actual fun createProviderHttpClientEngine(): HttpClientEngine = OkHttp.create {
+    preconfigured = Http.client.newBuilder()
+        .dns(com.nuvio.app.core.network.IPv4FirstDns(com.nuvio.app.core.network.NuvioProviderDns.dns))
+        .build()
+}
+
 internal actual val musicIoDispatcher: CoroutineDispatcher = Dispatchers.IO
 
 internal actual fun innertubeCurrentLanguage(): String =

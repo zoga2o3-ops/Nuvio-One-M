@@ -201,11 +201,12 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
 
         if (!runtime.isMiniPresentation) {
             EnterImmersivePlayerMode(keepScreenAwake = keepScreenAwake)
-            ManagePlayerPictureInPicture(
-                isPlaying = isPlaying,
-                videoSize = videoSize,
-            )
         }
+        // From the small window in the app too: leaving the app carries it on in Android's window.
+        ManagePlayerPictureInPicture(
+            isPlaying = isPlaying,
+            videoSize = videoSize,
+        )
         runtime.BindMiniPlayerEffects(miniPresentation)
         runtime.BindPlayerRuntimeEffects()
         CompositionLocalProvider(

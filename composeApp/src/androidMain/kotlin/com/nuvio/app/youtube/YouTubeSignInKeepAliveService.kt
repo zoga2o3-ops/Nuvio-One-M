@@ -53,7 +53,7 @@ class YouTubeSignInKeepAliveService : Service() {
     companion object {
         private const val CHANNEL = "youtube_sign_in"
         private const val NOTIFICATION_ID = 7421
-        private const val MAX_WAIT_MS = 10 * 60 * 1000L
+        private const val MAX_WAIT_MS = 35 * 60 * 1000L
 
         fun start(context: Context) {
             runCatching { context.startForegroundService(Intent(context, YouTubeSignInKeepAliveService::class.java)) }

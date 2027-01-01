@@ -28,13 +28,8 @@ internal object YouTubeSignInReturn {
     @Volatile
     private var tabOpen = false
 
-    @Volatile
-    private var appContext: Context? = null
-
     /** Opens [link] in a browser, never in the YouTube app, so it is the web sign-in page. */
     fun openActivatePage(context: Context, link: String) {
-        appContext = context.applicationContext
-        YouTubeSignInKeepAliveService.start(context.applicationContext)
         val uri = Uri.parse(link)
         val browser = browserPackage(context)
         Log.i(TAG, "opening the activate page in ${browser ?: "a browser"}")
@@ -83,7 +78,6 @@ internal object YouTubeSignInReturn {
 
     /** Brings the app's own screen back over the browser tab, but only when this sign-in opened one. */
     fun backToApp(context: Context) {
-        YouTubeSignInKeepAliveService.stop(context)
         if (!tabOpen) return
         tabOpen = false
         runCatching {
@@ -93,9 +87,8 @@ internal object YouTubeSignInReturn {
         }.onFailure { Log.w(TAG, "couldn't return to the app", it) }
     }
 
-    /** The sign-in was cancelled, so there is nothing to return from. */
+    /** The sign-in was cancelled or stopped, so there is nothing to return from. */
     fun cancelled() {
         tabOpen = false
-        appContext?.let(YouTubeSignInKeepAliveService::stop)
     }
 }

@@ -343,6 +343,7 @@ internal fun MusicLocalPlaylistPhone(
             onQueue = { addToQueue(listOf(song)) },
             onAddToPlaylist = { pickerSongs = listOf(song) },
             onDownload = { downloadOne(song) },
+            onAlbum = SongMenuNav.openAlbum?.takeIf { SongMenuNav.hasAlbum(song) }?.let { open -> { open(song) } },
             onArtist = if (onArtistClick != null && song.artist.isNotBlank()) {
                 { onArtistClick(song.artist, song.artistId ?: song.artists.firstOrNull()?.browseId) }
             } else {

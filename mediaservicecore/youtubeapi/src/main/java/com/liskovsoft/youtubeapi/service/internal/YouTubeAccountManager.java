@@ -22,6 +22,7 @@ import io.reactivex.Observable;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 
 public class YouTubeAccountManager {
     private static final String TAG = YouTubeAccountManager.class.getSimpleName();
@@ -130,6 +131,75 @@ public class YouTubeAccountManager {
                 // NOP
             }
         });
+    }
+
+    /** Starts a fresh sign-in and returns the code and timing. Blocking network call. */
+    public YouTubeSignInService.SignInCode requestSignInCode() {
+        UserCode userCode = getAuthService().getUserCode();
+        if (userCode == null || userCode.getUserCode() == null || userCode.getDeviceCode() == null) {
+            throw new IllegalStateException("No sign-in code");
+        }
+        return new YouTubeSignInService.SignInCode(
+                userCode.getUserCode(),
+                userCode.getDeviceCode(),
+                userCode.getExpiresIn(),
+                userCode.getInterval());
+    }
+
+    /** One poll of a device sign-in, saving the account through [guard] when approved. Blocking network call. */
+    public YouTubeSignInService.SignInPoll pollSignIn(String deviceCode, SignInGuard guard, BooleanSupplier cancelled) {
+        if (cancelled != null && cancelled.getAsBoolean()) {
+            return new YouTubeSignInService.SignInPoll(YouTubeSignInService.SignInPollState.CANCELLED, "");
+        }
+        AuthService.AccessTokenPoll poll = getAuthService().pollAccessToken(deviceCode);
+        if (poll.getState() == AuthService.AccessTokenPoll.State.APPROVED) {
+            if (cancelled != null && cancelled.getAsBoolean()) {
+                return new YouTubeSignInService.SignInPoll(YouTubeSignInService.SignInPollState.CANCELLED, "");
+            }
+            AccessToken token = poll.getToken();
+            if (token == null || token.getRefreshToken() == null) {
+                return new YouTubeSignInService.SignInPoll(YouTubeSignInService.SignInPollState.FAILED, "missing token");
+            }
+            try {
+                if (!guard.run(() -> persistRefreshToken(token.getRefreshToken()))) {
+                    return new YouTubeSignInService.SignInPoll(YouTubeSignInService.SignInPollState.FAILED, "not saved");
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Could not save the YouTube sign-in: " + e.getClass().getSimpleName());
+                return new YouTubeSignInService.SignInPoll(YouTubeSignInService.SignInPollState.FAILED, "not saved");
+            }
+            return new YouTubeSignInService.SignInPoll(YouTubeSignInService.SignInPollState.APPROVED, "");
+        }
+        YouTubeSignInService.SignInPollState state;
+        switch (poll.getState()) {
+            case WAITING:
+                state = YouTubeSignInService.SignInPollState.WAITING;
+                break;
+            case SLOW_DOWN:
+                state = YouTubeSignInService.SignInPollState.SLOW_DOWN;
+                break;
+            case DENIED:
+                state = YouTubeSignInService.SignInPollState.DENIED;
+                break;
+            case EXPIRED:
+                state = YouTubeSignInService.SignInPollState.EXPIRED;
+                break;
+            case NETWORK:
+                state = YouTubeSignInService.SignInPollState.NETWORK;
+                break;
+            case FAILED:
+            default:
+                state = YouTubeSignInService.SignInPollState.FAILED;
+                break;
+        }
+        return new YouTubeSignInService.SignInPoll(state, safeDetail(poll.getDetail()));
+    }
+
+    private static String safeDetail(String detail) {
+        if (detail == null) {
+            return "";
+        }
+        return detail.matches("[A-Za-z0-9_.-]{1,60}") ? detail : "";
     }
 
     @Nullable

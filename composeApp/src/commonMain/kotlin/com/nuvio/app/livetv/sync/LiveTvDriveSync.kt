@@ -11,6 +11,8 @@ import com.nuvio.app.core.drive.parseDriveJsonObject
 import com.nuvio.app.core.drive.randomDriveUuid
 import com.nuvio.app.core.drive.urlEncodeComponent
 import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.features.kids.KidsDrive
+import com.nuvio.app.features.kids.KidsProfiles
 import com.nuvio.app.features.usenet.UsenetSyncBridge
 import com.nuvio.app.livetv.data.AddonMergeReport
 import com.nuvio.app.livetv.data.LiveTvPreferences
@@ -321,9 +323,9 @@ class LiveTvDriveSync(
     }
 
     // The Usenet servers and indexers are added here and nowhere else (UsenetSync).
-    private fun setupChanges() = merge(prefs.changes.drop(1), UsenetSyncBridge.changes.drop(1).map { })
+    private fun setupChanges() = merge(prefs.changes.drop(1), UsenetSyncBridge.changes.drop(1).map { }, KidsProfiles.changes.drop(1).map { })
 
-    private suspend fun exportSetup(): JsonObject = UsenetSyncBridge.export(prefs.exportForSyncJson())
+    private suspend fun exportSetup(): JsonObject = KidsDrive.export(UsenetSyncBridge.export(prefs.exportForSyncJson()))
 
     private fun hasSources(data: JsonObject): Boolean = prefs.syncHasSourcesJson(data) || UsenetSyncBridge.hasAny(data)
 
@@ -363,6 +365,7 @@ class LiveTvDriveSync(
                 if (remoteData != null && (remoteData.toString() != base?.toString() || MusicSyncBridge.needsFirstRead(remoteData) ||
                     UsenetSyncBridge.needsFirstRead(remoteData))) {
                     val merged = merge(base, local = data, remote = remoteData, localWinsWithoutBase = true, removedHere = removedHere)
+                        .let { KidsDrive.join(it, data, remoteData) }
                     if (merged.toString() != data.toString()) applyLocally(merged, exported)
                     data = merged
                     combined = true
@@ -463,6 +466,7 @@ class LiveTvDriveSync(
             val exported = if (force) null else exportSetup()
             val data = if (exported == null) remoteData
             else merge(base, local = exported, remote = remoteData, localWinsWithoutBase = false, removedHere = prefs.removedSourceIds() + UsenetSyncBridge.removed())
+                .let { KidsDrive.join(it, exported, remoteData) }
             applyLocally(data, exported)
             store.putLong(KEY_APPLIED_AT, savedAt)
             store.putLong(KEY_LAST_SYNC, nowMs())
@@ -503,6 +507,7 @@ class LiveTvDriveSync(
             val before = prefs.exportForSyncJson()
             val changed = applyImport?.invoke(data) ?: prefs.importFromSyncJson(data)
             UsenetSyncBridge.import(data, exported)
+            com.nuvio.app.features.kids.KidsSync.arrived(KidsDrive.import(data))
             val after = prefs.exportForSyncJson()
             // What really changed here. Nothing: no reload at all (it used to reload Live TV,
             // reading the guide again, on every sync, often twice at start-up).

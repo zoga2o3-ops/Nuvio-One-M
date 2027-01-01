@@ -5,6 +5,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.liskovsoft.mediaserviceinterfaces.ContentService
+import com.nuvio.app.features.kids.KidsProfiles
+import com.nuvio.app.features.kids.KidsTube
+import com.nuvio.app.features.kids.KidsTubeChannel
+import com.nuvio.app.kids.KidsVideo
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
@@ -112,7 +116,7 @@ data class YtPlayable(
  * The YouTube section's data. Everything here is shown only inside the YouTube page; nothing is
  * handed to Home, Continue Watching or the library.
  */
-class YouTubeViewModel (private val context: Context) : ViewModel() {
+class YouTubeViewModel (private val context: Context, private val forKids: Boolean = false) : ViewModel() {
     private companion object {
         const val TAG = "YouTubeVM"
         const val MAX_CLIENT_SWITCHES = 8
@@ -158,6 +162,10 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
 
     val canGoBack: Boolean get() = backStack.isNotEmpty()
 
+    /** The tab and the pages opened on top of it, so each keeps its own place in its list. */
+    fun pagePath(shown: YtUiState): List<String> =
+        listOf(shown.tab.name) + backStack.mapNotNull { it.state.subTitle } + listOfNotNull(shown.subTitle)
+
     // Declared before init, which registers it: new links when YouTube refuses the playing ones.
     private val streamRefreshSource = object : OneTubeStreamRefresh.Source {
         // The engine keeps the last video's links too; drop both, or the next lookup gets them back.
@@ -180,8 +188,8 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
 
     init {
         OneTubeStreamRefresh.register(streamRefreshSource)
-        selectTab(YouTubeSettings.lastTab())
-        viewModelScope.launch {
+        if (!forKids) selectTab(YouTubeSettings.lastTab())
+        if (!forKids) viewModelScope.launch {
             // Wherever OneTube's account was switched (this page or its settings), the feeds are the new account's.
             OneTubeAccountData.changes.collect {
                 resolved.clear()
@@ -830,8 +838,31 @@ class YouTubeViewModel (private val context: Context) : ViewModel() {
         return false
     }
 
+    /** A video picked outside the OneTube page, such as a game's highlights. Throws when it can't be had. */
+    internal suspend fun video(videoId: String, title: String): YtPlayable {
+        if (KidsProfiles.on) error("Not in a kids profile")
+        return resolved[videoId]?.takeIf { it.isFresh }
+            ?: withContext(Dispatchers.IO) { resolveBlocking(videoId, title, null) }.also { resolved[videoId] = it }
+    }
+
+    /** A video of an approved channel, for the kids page. Throws when it can't be had. */
+    internal suspend fun kidsVideo(video: KidsVideo): YtPlayable {
+        if (!KidsProfiles.tubeChannel(video.channelId)) error("This channel isn't approved")
+        val found = resolved[video.id]?.takeIf { it.isFresh }
+            ?: withContext(Dispatchers.IO) { resolveBlocking(video.id, video.title, video.image) }.also { resolved[video.id] = it }
+        KidsTube.approve(video.id)
+        val start = YouTubeProgress.localState(video.id)?.let { (at, length) -> at.takeIf { (at * 100 / length).toInt() in 3..94 } }
+        return found.copy(startPositionMs = start ?: 0L)
+    }
+
+    /** A channel's uploads, for when its public feed doesn't answer. */
+    internal fun uploadsOf(c: KidsTubeChannel): List<KidsVideo> =
+        content.getPlaylist("UU" + c.id.removePrefix("UC"))?.mediaItems.orEmpty().filter { it.videoId != null && !it.isShorts }.take(15)
+            .map { KidsVideo(it.videoId, c.id, it.title.orEmpty(), c.name, 0L) }
+
     /** One lookup per video at a time: hovering a card and then pressing OK share the same request. */
     private fun lookup(video: YtItem): Deferred<Result<YtPlayable>> {
+        if (KidsProfiles.on) return CompletableDeferred(Result.failure(IllegalStateException("Not in a kids profile")))
         val id = video.videoId ?: return CompletableDeferred(Result.failure(IllegalStateException("Not a video")))
         resolved[id]?.takeIf { it.isFresh }?.let { return CompletableDeferred(Result.success(it)) }
         return inflight.getOrPut(id) {

@@ -2638,10 +2638,10 @@ Du bruker denne funksjonen helt på eget ansvar. P2P kan deaktiveres når som he
 <string name="settings_trakt_auth_method_browser">Nettleserviderekobling</string>
 <string name="settings_trakt_auth_method_browser_description">Åpne Trakt pålogging og gå tilbake til Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Enhetskode</string>
-<string name="settings_trakt_auth_method_device_description">Skriv inn en kode på trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Skriv inn en kode på auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Kopier koden</string>
 <string name="settings_trakt_device_code_copied">Trakt aktiveringskode kopiert til utklippstavlen.</string>
-<string name="settings_trakt_device_approval_redirect">Åpne trakt.tv/activate, skriv inn koden vist nedenfor, og hold Nuvio åpen til Trakt bekrefter autorisasjon.</string>
+<string name="settings_trakt_device_approval_redirect">Åpne auth.trakt.tv/activate, skriv inn koden vist nedenfor, og hold Nuvio åpen til Trakt bekrefter autorisasjon.</string>
 <string name="settings_trakt_device_finish_sign_in">Fullfør aktiveringen av Trakt med enhetskoden</string>
 <string name="settings_trakt_device_sign_in_description">Koble til med en Trakt enhetskode. Denne metoden fungerer med LiveContainer.</string>
 <string name="settings_trakt_open_activate">Åpne Trakt Aktiver</string>
@@ -3199,7 +3199,7 @@ Du bruker denne funksjonen helt på eget ansvar. P2P kan deaktiveres når som he
 <string name="live_tv_ui_shift_the_guide">Skift guiden</string>
 <string name="live_tv_ui_days_of_guide_to_keep">Dager med guide å holde</string>
 <string name="live_tv_ui_sort_by">Sorter etter</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Skjul denne kategorien, eller lås den slik at den trenger PIN-koden din. \"Vis skjulte\" bringer skjulte tilbake.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Skjul denne kategorien, eller lås den slik at den trenger PIN-koden din. "Vis skjulte" bringer skjulte tilbake.</string>
 <string name="live_tv_ui_genre">Sjanger</string>
 <string name="live_tv_ui_enter_your_pin">Skriv inn PIN-koden din</string>
 <string name="live_tv_ui_set_a_pin">Angi en PIN-kode</string>
@@ -3928,7 +3928,7 @@ Du bruker denne funksjonen helt på eget ansvar. P2P kan deaktiveres når som he
 <string name="live_tv_ui_stop_recording">Stopp opptaket</string>
 <string name="live_tv_ui_always">Alltid</string>
 <string name="live_tv_ui_match_the_picture_motion">Match bildet (jevnere bevegelser)</string>
-<string name="live_tv_ui_remove_tags_hint">Fjern tagger som \"US:\" eller \"HD\" fra navn.</string>
+<string name="live_tv_ui_remove_tags_hint">Fjern tagger som "US:" eller "HD" fra navn.</string>
 <string name="live_tv_ui_removing">Fjerner: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">Hold spillelister, guider, favoritter, sports- og kalendervalg og Live TV-innstillinger like på alle enhetene dine. Den samme lagrede kopien som TV-appen bruker. Bruk enten denne eller Google Disk-synkronisering, ikke begge deler.</string>
 <string name="live_tv_ui_last_synced">Sist synkronisert %1$s.</string>

@@ -244,7 +244,8 @@ internal class FeedPreviewPlayer(context: android.content.Context) {
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
-            setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+            // A silent preview leaves the phone's sound to whatever is playing; see [setSound].
+            setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, false)
         }
 
     /** True once the current preview has drawn its first picture. */
@@ -280,6 +281,7 @@ internal class FeedPreviewPlayer(context: android.content.Context) {
     }
 
     fun setSound(on: Boolean) {
+        player.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, on)
         player.volume = if (on) 1f else 0f
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !on)

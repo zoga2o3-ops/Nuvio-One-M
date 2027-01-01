@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="servers_collections">Collections sur l’accueil</string>
+    <string name="servers_collections_note">Donnez sa propre ligne à une collection de ce serveur. Déplacez-la ou masquez-la comme les autres.</string>
+    <string name="servers_collections_none">Ce serveur n’a pas de collections.</string>
+</resources>

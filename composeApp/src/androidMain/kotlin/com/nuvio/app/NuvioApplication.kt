@@ -50,7 +50,11 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.app.music.MusicPrefs.initialize(this)
         // 1Tube: apply the chosen YouTube content region before the first feed request.
         com.nuvio.app.youtube.YouTubeContentRegion.apply()
+        // Resume any YouTube sign-in that was waiting when the process last closed.
+        com.nuvio.app.youtube.YouTubeSignInHost.install(this)
         // 1Tube: the YouTube page lives in Android-only code and is plugged in here.
+        // Also without a screen: an alarm or the watch can start the app, and Setup Sync reads this.
+        com.nuvio.app.features.usenet.UsenetPlatform.initialize(applicationContext)
         com.nuvio.app.features.youtube.YouTubeHost.playerPanel = { videoId, onDismiss ->
             com.nuvio.app.youtube.YouTubePlayerPanel(videoId, onDismiss)
         }
@@ -88,6 +92,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.app.features.livetv.LiveTvHost.homeRow = { play -> com.nuvio.app.livetv.ui.LiveTvHomeRow(play) }
         com.nuvio.app.features.livetv.LiveTvHost.homeEpisodes = { open -> com.nuvio.app.livetv.ui.LiveTvHomeEpisodes(open) }
         com.nuvio.app.features.livetv.LiveTvHost.appOverlay = { com.nuvio.app.livetv.ui.LiveTvSportsHost() }
+        com.nuvio.app.features.player.FloatingVideoHook.content = { playerOpen, openTab -> com.nuvio.app.features.player.FloatingVideoHost(playerOpen, openTab) }
         com.nuvio.app.features.livetv.LiveTvHost.onDemandReady = { com.nuvio.app.livetv.LiveTv.get(this).onDemandReady.value }
         com.nuvio.app.features.livetv.LiveTvHost.calendarBell = { imdb, name -> com.nuvio.app.livetv.ui.rememberLiveTvBell(imdb, name) }
         com.nuvio.app.features.livetv.LiveTvHost.zap = { key, delta -> com.nuvio.app.livetv.ui.zapLiveTv(this, key, delta) }
@@ -105,12 +110,12 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 com.nuvio.app.livetv.data.SeriesChannels.toggleSeriesChannel(live.repository, item, imdbId, poster)
             }
         }
-        com.nuvio.app.features.livetv.LiveTvHost.addToChannelDialog = { item, imdbId, poster, onDone ->
-            com.nuvio.app.livetv.ui.AddToChannelHost(item, imdbId, poster, onDone)
-        }
+        com.nuvio.app.hub.HubPageHost.install(this)
+        com.nuvio.app.kids.KidsPages.install(this)
         com.nuvio.app.features.livetv.LiveTvHost.nowPlaying = { key -> com.nuvio.app.livetv.ui.liveTvNowPlaying(key) }
         com.nuvio.app.features.livetv.LiveTvHost.screen = { modifier, onPlay ->
-            com.nuvio.app.livetv.ui.LiveTvScreen(modifier, onPlay)
+            if (com.nuvio.app.kids.kidsHere()) com.nuvio.app.kids.KidsLivePage(modifier, onPlay)
+            else com.nuvio.app.livetv.ui.LiveTvScreen(modifier, onPlay)
         }
         com.nuvio.app.features.youtube.YouTubeHost.recordProgress = { contentId, position, duration ->
             if (contentId.startsWith("livetv:recording:")) {
@@ -129,7 +134,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             com.nuvio.app.youtube.rememberYouTubePlayerAction(videoId, openPanel)
         }
         com.nuvio.app.features.youtube.YouTubeHost.screen = { modifier, onPlay ->
-            com.nuvio.app.youtube.YouTubeScreen(modifier, onPlay)
+            if (com.nuvio.app.kids.kidsHere()) com.nuvio.app.kids.KidsTubePage(modifier, onPlay)
+            else com.nuvio.app.youtube.YouTubeScreen(modifier, onPlay)
         }
         // Full builds add OneTube's Continue Watching row; the extractor isn't in Play Store builds.
         runCatching {

@@ -94,6 +94,9 @@ object YouTubeHost {
     /** Replaces the player with another YouTube video. Set by the app shell, which owns navigation. */
     var openVideo: ((YouTubePlayRequest) -> Unit)? = null
 
+    /** Opens the player over the page you're on, so Back returns to it. Set by the app shell. */
+    var openOnTop: ((YouTubePlayRequest) -> Unit)? = null
+
     var screen: (@Composable (modifier: Modifier, onPlay: (YouTubePlayRequest) -> Unit) -> Unit)? = null
     val available: Boolean get() = screen != null
 

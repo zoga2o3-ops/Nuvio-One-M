@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="servers_collections">Kolekcje na ekranie głównym</string>
+    <string name="servers_collections_note">Daj kolekcji z tego serwera własny wiersz. Przenoś go lub ukrywaj jak każdy inny.</string>
+    <string name="servers_collections_none">Ten serwer nie ma kolekcji.</string>
+</resources>

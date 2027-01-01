@@ -1,5 +1,7 @@
 package com.nuvio.app.music
 
+import nuvio.composeapp.generated.resources.music_video_own_sound
+import nuvio.composeapp.generated.resources.music_video_own_sound_detail
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -47,6 +49,7 @@ import nuvio.composeapp.generated.resources.music_videomode_turn
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.SkipNext
@@ -114,6 +117,7 @@ import nuvio.composeapp.generated.resources.music_more_info
 import nuvio.composeapp.generated.resources.music_np_open_lyrics
 import nuvio.composeapp.generated.resources.music_np_queue
 import nuvio.composeapp.generated.resources.music_shell_more
+import nuvio.composeapp.generated.resources.music_video_minimize
 import nuvio.composeapp.generated.resources.music_videomode_back
 import nuvio.composeapp.generated.resources.music_videomode_fit
 import nuvio.composeapp.generated.resources.music_videomode_fit_detail
@@ -164,19 +168,15 @@ private tailrec fun Context.videoModeActivity(): Activity? = when (this) {
  * full screen. The frame is always sideways.
  */
 @Composable
-internal fun MusicVideoModeScreen(onClose: () -> Unit) {
+internal fun MusicVideoModeScreen(onMinimize: () -> Unit = {}, onClose: () -> Unit) {
     // The window stays as it is: upright, the whole frame is laid on its side inside it and swings round on the way in,
     // so nothing rotates and re-lays-out under it. A window that is already sideways needs no turn.
     val configuration = LocalConfiguration.current
     val sideways by MusicSettings.videoSideways.collectAsState()
     // portrait plays the picture upright; the turn is only used when it was asked for and the window is upright
     val turned = sideways && configuration.screenWidthDp <= configuration.screenHeightDp
-    DisposableEffect(turned) {
-        com.nuvio.app.features.music.MusicHost.videoTurned = turned
-        onDispose { com.nuvio.app.features.music.MusicHost.videoTurned = false }
-    }
     VideoTurnFrame(turned = turned, modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        MusicVideoModeContent(onClose)
+        MusicVideoModeContent(onMinimize, onClose)
     }
 }
 
@@ -245,7 +245,7 @@ private fun VideoTurnFrame(turned: Boolean, modifier: Modifier, content: @Compos
 }
 
 @Composable
-private fun MusicVideoModeContent(onClose: () -> Unit) {
+private fun MusicVideoModeContent(onMinimize: () -> Unit, leave: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -271,8 +271,12 @@ private fun MusicVideoModeContent(onClose: () -> Unit) {
         }
     }
 
-    // Now Playing is not open under this, so it is this screen that looks up the video of each song that comes next
-    LaunchedEffect(song?.videoId) { MusicPlayer.prepareVideoForCurrentTrack() }
+    // The window keeps the picture in step, gives it its sound and finds the next song's video, here and when it is small.
+    com.nuvio.app.features.player.ShowsFloatingVideo(MusicVideoWindow)
+    val onClose = {
+        MusicVideoWindow.close()
+        leave()
+    }
 
     // the picture: shared with the player's cover, asked for sharper while it is up close
     val videoId = video?.videoId
@@ -293,17 +297,9 @@ private fun MusicVideoModeContent(onClose: () -> Unit) {
             }
         }
     }
+    val ownSound by MusicSettings.videoOwnSound.collectAsState()
     LaunchedEffect(session) { session?.let { it.start(MusicPlayer.videoPositionNowMs(it.videoId)) } }
     LaunchedEffect(session, quality) { session?.setCap(if (quality == 0) 1080 else quality) }
-    LaunchedEffect(session) {
-        while (true) {
-            val current = MusicPlayer.state.value
-            val videoId = session?.videoId
-            val at = if (videoId != null) MusicPlayer.videoPositionNowMs(videoId) else current.positionMs
-            session?.sync(at, current.isPlaying, MusicSettings.playbackSpeed.value, true)
-            delay(VideoSyncTickMs)
-        }
-    }
 
     // lyrics, shared with the player
     val lyricsViewModel: MusicLyricsViewModel = viewModel { MusicLyricsViewModel() }
@@ -314,7 +310,7 @@ private fun MusicVideoModeContent(onClose: () -> Unit) {
     }
     LaunchedEffect(song?.videoId) { lyricsViewModel.load(song) }
     val lyricsOffsetMs = rememberLyricsOffsetMs(song?.videoId)
-    val lyricsPositionMs = state.positionMs + lyricsOffsetMs
+    val lyricsPositionMs = MusicPlayer.songPlaceMs(state.positionMs) + lyricsOffsetMs
 
     val songColor = rememberSongColor(song?.thumbnailUrl ?: song?.title) ?: Color.White
     val env = SkinEnv(
@@ -488,14 +484,14 @@ private fun MusicVideoModeContent(onClose: () -> Unit) {
                         isFocusable = false
                         // the crop works out the picture's real shape itself, so the view only stretches it
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        player = exo
                         still.source = this
                         playerView = this
                     }
                 },
                 update = { v ->
                     v.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-                    if (v.player !== exo) v.player = exo
+                    val shown = exo.takeUnless { com.nuvio.app.features.player.FloatingVideo.elsewhere(MusicVideoWindow) }
+                    if (v.player !== shown) v.player = shown
                     v.alpha = if (session.hasFrame) 1f else 0f
                 },
                 onRelease = { v ->
@@ -713,7 +709,7 @@ private fun MusicVideoModeContent(onClose: () -> Unit) {
                             VideoPane.LYRICS -> VideoModeLyricsList(
                                 lines = (lyricsState as? MusicLyricsViewModel.State.Ready)?.lyrics?.lines.orEmpty(),
                                 positionMs = lyricsPositionMs,
-                                onSeek = { MusicPlayer.seekTo(it) },
+                                onSeek = { MusicPlayer.seekToSongPlace(it) },
                                 modifier = Modifier.fillMaxSize()
                             )
                             VideoPane.QUEUE -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -757,6 +753,10 @@ private fun MusicVideoModeContent(onClose: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ModeButton(Icons.Default.KeyboardArrowDown, stringResource(Res.string.music_videomode_back), 44.dp) { onClose() }
+                    ModeButton(Icons.Default.PictureInPictureAlt, stringResource(Res.string.music_video_minimize), 44.dp) {
+                        com.nuvio.app.features.player.FloatingVideo.minimize(MusicVideoWindow)
+                        onMinimize()
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = song?.title.orEmpty(),
@@ -829,6 +829,13 @@ private fun MusicVideoModeContent(onClose: () -> Unit) {
             NpSheetHost(onDismiss = { menuOpen = false }) { close ->
                 NpSheetHeader(title = song?.title.orEmpty(), subtitle = song?.artist?.withoutChannelHandles())
                 Spacer(Modifier.height(10.dp))
+                NpSheetRow(
+                    icon = null,
+                    title = stringResource(Res.string.music_video_own_sound),
+                    detail = stringResource(Res.string.music_video_own_sound_detail),
+                    checked = ownSound,
+                    onClick = { MusicSettings.setVideoOwnSound(!ownSound) },
+                )
                 NpSheetRow(
                     icon = null,
                     title = stringResource(Res.string.music_videomode_fit),

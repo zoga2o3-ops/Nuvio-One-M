@@ -8,7 +8,7 @@ import com.nuvio.app.livetv.platform.jsonString
 import com.nuvio.app.livetv.platform.liveTvJson
 import com.nuvio.app.livetv.platform.toLiveTvJsonElement
 import com.nuvio.app.livetv.platform.xmltvUtcTimestamp
-import com.nuvio.app.music.engine.data.createMusicHttpClientEngine
+import com.nuvio.app.music.engine.data.createProviderHttpClientEngine
 import com.nuvio.app.music.engine.data.musicIoDispatcher
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -331,7 +331,7 @@ class StalkerClient internal constructor(
 }
 
 /** The Ktor client portal requests use: connects in 15 s, waits 25 s between bytes and 40 s for the whole call. */
-private fun newStalkerHttpClient(): HttpClient = HttpClient(createMusicHttpClientEngine()) {
+private fun newStalkerHttpClient(): HttpClient = HttpClient(createProviderHttpClientEngine()) {
     install(HttpTimeout) {
         requestTimeoutMillis = 40_000
         connectTimeoutMillis = 15_000

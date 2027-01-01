@@ -52,4 +52,8 @@ internal data class PlayerScreenArgs(
     val providerNextEpisode: com.nuvio.app.features.livetv.VodNextEpisode? = null,
     val providerFollowingEpisodes: List<com.nuvio.app.features.livetv.VodNextEpisode> = emptyList(),
     val onOpenProviderEpisode: ((com.nuvio.app.features.livetv.VodNextEpisode) -> Unit)? = null,
+    /** A 24/7 channel: what follows always plays, whatever the autoplay setting says. */
+    val isChannel: Boolean = false,
+    val channelCutMs: Long? = null,
+    val channelMovieId: String? = null,
 )

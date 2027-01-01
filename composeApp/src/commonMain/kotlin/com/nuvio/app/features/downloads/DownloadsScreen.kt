@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.features.kids.KidsRatings
+import com.nuvio.app.features.kids.kidsLimited
 import com.nuvio.app.core.ui.NuvioActionLabel
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
@@ -77,10 +79,13 @@ fun DownloadsScreen(
     onNavigateToShow: ((showId: String, title: String) -> Unit)? = null,
     onBackFromShow: (() -> Unit)? = null,
 ) {
-    val uiState by remember {
+    val everyUiState by remember {
         DownloadsRepository.ensureLoaded()
         DownloadsRepository.uiState
     }.collectAsStateWithLifecycle()
+    val uiState = kidsLimited(everyUiState, DownloadsUiState()) { s ->
+        s.copy(items = KidsRatings.keep(s.items) { KidsRatings.allows(it.parentMetaId, it.parentMetaType) })
+    }
     val watchProgressState by remember {
         WatchProgressRepository.ensureLoaded()
         WatchProgressRepository.uiState

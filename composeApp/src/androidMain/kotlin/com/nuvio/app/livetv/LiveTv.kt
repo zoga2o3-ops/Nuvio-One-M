@@ -115,7 +115,13 @@ class LiveTv private constructor(context: Context) {
         // A team you follow scored, or a game you asked about finished: tell you, wherever you are.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             com.nuvio.app.livetv.sports.SportsLive.alerts.collect { a ->
-                if (a != null) {
+                val watcher = com.nuvio.app.livetv.sports.SportsLive.watcher.value
+                if (a != null && watcher != null) {
+                    watcher(a)
+                    // Each card gets its time on screen before the next.
+                    kotlinx.coroutines.delay(6_000)
+                    com.nuvio.app.livetv.sports.SportsLive.done(a)
+                } else if (a != null) {
                     val sides = a.event.sides
                     val title = if (a.final) "Full time" else "${a.team.name} scored"
                     com.nuvio.app.livetv.reminders.LiveTvReminders.alert(

@@ -1,7 +1,9 @@
 package com.nuvio.app.livetv.data
 
 import com.nuvio.app.livetv.model.EpgProgram
+import kotlin.concurrent.Volatile
 import kotlin.random.Random
+import kotlinx.datetime.TimeZone
 
 /**
  * A 24/7 channel's playout loop: its items in order, repeating from [anchorMs]. The channel is
@@ -21,8 +23,41 @@ data class SeriesSchedule(
     /** Shuffle-bag playout instead of plain order (custom channels). */
     val shuffle: Boolean = false,
     /** Stable per-channel seed for the shuffle bags. */
-    val seed: Long = 0L
+    val seed: Long = 0L,
+    /** Set times laid over the loop (custom channels); [ChannelPlan.NONE] for a plain loop. */
+    val plan: ChannelPlan = ChannelPlan.NONE
 ) {
+    @Volatile private var timeline: ChannelTimeline? = null
+
+    /** The planned schedule in this device's time zone, or null for a plain loop. */
+    internal fun planned(): ChannelTimeline? {
+        if (!plan.active) return null
+        val zone = TimeZone.currentSystemDefault()
+        timeline?.takeIf { it.zone == zone }?.let { return it }
+        return newTimeline(zone).also { timeline = it }
+    }
+
+    private fun newTimeline(zone: TimeZone) = ChannelTimeline(anchorMs, episodes, shuffle, seed, plan, zone)
+
+    /** What is on between two moments, set times included. */
+    fun showsBetween(fromMs: Long, toMs: Long): List<PlannedShow> {
+        planned()?.let { return it.between(fromMs, toMs) }
+        val out = ArrayList<PlannedShow>()
+        var time = maxOf(fromMs, anchorMs)
+        while (time < toMs) {
+            val slot = at(time) ?: break
+            val show = PlannedShow(slot.index, slot.startsMs, slot.episode.durationMs, null, false)
+            if (show.endMs <= time) break
+            out += show
+            time = show.endMs
+        }
+        return out
+    }
+
+    /** The plan to save with an edit made at [nowMs]: every set time carries on where it was. */
+    fun planCarriedTo(nowMs: Long): ChannelPlan =
+        if (plan.active) newTimeline(TimeZone.currentSystemDefault()).carriedTo(nowMs) else plan
+
     val totalMs: Long get() = episodes.sumOf { it.durationMs }
 
     /** Entry order for one pass through the loop: plain order, or that pass's shuffle bag. */
@@ -36,6 +71,10 @@ data class SeriesSchedule(
     fun at(timeMs: Long): SeriesSlot? {
         val total = totalMs
         if (episodes.isEmpty() || total <= 0L) return null
+        planned()?.at(timeMs)?.let { show ->
+            val episode = episodes[show.index].let { if (show.cut) it.copy(durationMs = show.durationMs) else it }
+            return SeriesSlot(episode, show.index, timeMs - show.startMs, show.startMs, show.cut)
+        }
         val elapsed = timeMs - anchorMs
         val cycle = elapsed.floorDiv(total)
         val intoCycle = elapsed - cycle * total
@@ -55,6 +94,19 @@ data class SeriesSchedule(
     /** Guide listings for the loop between [fromMs] and [toMs], titled with the channel's show. */
     fun programsInWindow(fromMs: Long, toMs: Long, seriesName: String): List<EpgProgram> {
         if (episodes.isEmpty() || totalMs <= 0L || toMs <= fromMs) return emptyList()
+        planned()?.let { timeline ->
+            return timeline.between(fromMs, toMs).take(MAX_PROGRAMS).map { show ->
+                val ep = episodes[show.index]
+                val title = ep.parentTitle.ifBlank { seriesName }
+                EpgProgram(
+                    startMs = show.startMs,
+                    stopMs = show.endMs,
+                    title = title,
+                    description = ep.title.takeIf { it.isNotBlank() && it != title },
+                    episode = episodeLabel(ep.season, ep.episode)
+                )
+            }
+        }
         val total = totalMs
         val first = at(fromMs) ?: return emptyList()
         val out = ArrayList<EpgProgram>()

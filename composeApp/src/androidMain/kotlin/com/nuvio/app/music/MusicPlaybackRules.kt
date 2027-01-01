@@ -3,6 +3,11 @@ package com.nuvio.app.music
 /** How long after playback last ran a Bluetooth connection still starts it again. */
 internal const val BluetoothResumeWindowMs = 10L * 60L * 1000L
 
+/** How long a paused song stays on the other pages and in the notification. Not shorter than [BluetoothResumeWindowMs]. */
+internal const val ForgottenMusicMs = 10L * 60L * 1000L
+
+internal fun musicIsForgotten(usedAtMs: Long, nowMs: Long): Boolean = nowMs - usedAtMs > ForgottenMusicMs
+
 /** This many failures in a row stop the skipping and show the error. */
 internal const val MaxFailuresInARow = 3
 

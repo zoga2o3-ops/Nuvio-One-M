@@ -172,11 +172,14 @@ private fun MusicScreenContent() {
     val youtubeMusicAccountLabel = stringResource(Res.string.music_ui_youtube_music_account)
     val artistLabel = stringResource(Res.string.music_ui_artist)
     val albumLabel = stringResource(Res.string.music_ui_album)
+    val noAlbum = stringResource(Res.string.music_detail_no_album)
     val profileState by com.nuvio.app.features.profiles.ProfileRepository.state.collectAsState()
     val profileName = profileState.activeProfile?.name
     androidx.compose.runtime.SideEffect {
-        SongMenuNav.openAlbum = { title, artist, thumbnailUrl ->
-            viewModel.openAlbumByQuery(title, artist, thumbnailUrl)
+        SongMenuNav.openAlbum = { song ->
+            viewModel.openSongAlbum(song, albumLabel) {
+                android.widget.Toast.makeText(context, noAlbum, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
         SongMenuNav.openArtist = { browseId, name, thumbnailUrl ->
             if (!browseId.isNullOrBlank()) {
@@ -231,6 +234,13 @@ private fun MusicScreenContent() {
     }
     // full-screen music video: the song's own picture, with the song still playing
     var showVideoMode by remember { mutableStateOf(false) }
+    LaunchedEffect(MusicVideoWindow.openRequest) {
+        if (MusicVideoWindow.openRequest > MusicVideoWindow.handledOpenRequest && playback.song != null) {
+            MusicVideoWindow.handledOpenRequest = MusicVideoWindow.openRequest
+            showNowPlaying = false
+            showVideoMode = true
+        }
+    }
     var musicVideo by remember { mutableStateOf<MusicVideoRequest?>(null) }
     var musicVideoMinimized by remember { mutableStateOf(false) }
     var musicVideoMiniPositionMs by remember { mutableStateOf(0L) }
@@ -370,12 +380,17 @@ private fun MusicScreenContent() {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) MusicPlayer.onMusicShown(context)
             if (event == Lifecycle.Event.ON_STOP) {
                 MusicPlayer.persistNow()
+                MusicPlayer.onMusicHidden()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            MusicPlayer.onMusicHidden()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -507,15 +522,23 @@ private fun MusicScreenContent() {
     // A phone keeps Music upright whichever way it is held; a tablet turns with its wide layouts. The full-screen music
     // video is let go so it can turn, and the app's own setting is put back when Music is left.
     val phoneScreen = isPhoneScreen()
+    // Nothing of the app's navigation over a picture that fills the screen; it is back as soon as the video is left.
+    val navigationAway = showVideoMode || musicVideo != null && !musicVideoMinimized
+    DisposableEffect(navigationAway) {
+        MusicHost.videoFullScreen = navigationAway
+        onDispose { MusicHost.videoFullScreen = false }
+    }
     val videoFullScreen = musicVideo != null && !musicVideoMinimized
     val hostActivity = androidx.compose.ui.platform.LocalContext.current.let { context ->
         generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<android.app.Activity>()
             .firstOrNull()
     }
-    androidx.compose.runtime.DisposableEffect(hostActivity, phoneScreen, videoFullScreen) {
+    // Music stays alive behind the other tabs; only while it is the one showing may it hold the phone upright.
+    val musicShowing = com.nuvio.app.core.ui.LocalScreenActive.current
+    androidx.compose.runtime.DisposableEffect(hostActivity, phoneScreen, videoFullScreen, musicShowing) {
         val owner = Any()
-        val wanted = musicRequestedOrientation(phoneScreen, videoFullScreen)
+        val wanted = if (musicShowing) musicRequestedOrientation(phoneScreen, videoFullScreen) else null
         if (hostActivity != null && wanted != null) {
             com.nuvio.app.features.player.OrientationClaims.claim(hostActivity, owner, wanted)
         }
@@ -739,6 +762,14 @@ private fun MusicScreenContent() {
               androidx.compose.runtime.CompositionLocalProvider(
                   LocalMusicListBottomInset provides if (state.tab != MusicTab.HOME) pageBottomInset else 0.dp
               ) {
+                // Going back from a playlist, an album or a mood lands where you were in the list.
+                val pagePath = listOfNotNull(
+                    state.tab.name,
+                    "mood".takeIf { state.explore.selected != null },
+                    "playlist".takeIf { state.tab == MusicTab.LIBRARY && openPlaylist != null },
+                    "detail".takeIf { state.detail.open && !detailExiting },
+                )
+                com.nuvio.app.core.ui.KeptPages(pagePath) {
                 when {
                     // The page itself is drawn above this content, so it can slide out as well as in.
                     state.detail.open && !detailExiting -> Unit
@@ -989,8 +1020,7 @@ private fun MusicScreenContent() {
                         onSourceChange = viewModel::setSearchSource,
                         onRecentSongClick = { song -> play(listOf(song), 0) },
                         onTrackClick = { song ->
-                            // the results list one song once for every source that has it; it should play once
-                            val songs = state.search.songs.withoutRepeats(keep = song)
+                            val songs = MusicFilters.searchQueue(state.search.songs, song)
                             val index = songs.indexOfFirst { it.videoId == song.videoId }
                                 .coerceAtLeast(0)
                             play(songs, index)
@@ -1007,6 +1037,7 @@ private fun MusicScreenContent() {
                         onLoadMore = viewModel::loadMoreSearch,
                         onOpenExplore = { selectTab(MusicTab.EXPLORE) }
                     )
+                }
                 }
               }
                 val layerDetail = if (state.detail.open) state.detail else if (detailExiting) lastDetail else null
@@ -1097,6 +1128,7 @@ private fun MusicScreenContent() {
         }
         if (showVideoMode) {
             MusicVideoModeScreen(
+                onMinimize = { showVideoMode = false },
                 onClose = {
                     showVideoMode = false
                     showNowPlaying = true

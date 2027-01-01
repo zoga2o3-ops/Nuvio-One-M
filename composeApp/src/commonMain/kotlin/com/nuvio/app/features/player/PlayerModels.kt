@@ -61,6 +61,12 @@ data class PlayerLaunch(
     /** The next provider episode, when one exists, so a series keeps playing. */
     val providerNextEpisode: com.nuvio.app.features.livetv.VodNextEpisode? = null,
     val providerFollowingEpisodes: List<com.nuvio.app.features.livetv.VodNextEpisode> = emptyList(),
+    /** What a 24/7 channel plays after this; null for anything else. */
+    val channelRequest: com.nuvio.app.features.livetv.LiveTvPlayRequest? = null,
+    /** When the channel's next set time ends this one early, by the clock. */
+    val channelCutMs: Long? = null,
+    /** The movie the channel is playing, to know where its credits start. */
+    val channelMovieId: String? = null,
 )
 
 object PlayerLaunchStore {

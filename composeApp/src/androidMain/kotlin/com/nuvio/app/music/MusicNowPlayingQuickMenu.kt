@@ -24,11 +24,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
@@ -184,6 +187,7 @@ internal fun NpQuickMenuOverlay(
     val density = LocalDensity.current
     val endGap = with(density) { (rootWidthPx - anchor.right).coerceAtLeast(0f).toDp() }
     val bottomGap = with(density) { (rootHeightPx - anchor.top).coerceAtLeast(0f).toDp() } + 10.dp
+    val room = with(density) { anchor.top.toDp() } - 34.dp
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -196,7 +200,9 @@ internal fun NpQuickMenuOverlay(
         Column(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = endGap, bottom = bottomGap),
+                .padding(end = endGap, bottom = bottomGap)
+                // A phone held sideways has less room than the buttons need.
+                .then(if (items.size * 54 > room.value) Modifier.heightIn(max = room).verticalScroll(rememberScrollState(Int.MAX_VALUE)) else Modifier),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {

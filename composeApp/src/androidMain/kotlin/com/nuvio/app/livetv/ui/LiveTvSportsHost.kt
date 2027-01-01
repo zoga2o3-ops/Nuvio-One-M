@@ -1,8 +1,5 @@
 package com.nuvio.app.livetv.ui
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,7 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.Modifier
 import com.nuvio.app.features.livetv.LiveTvHost
+import com.nuvio.app.hub.*
 import com.nuvio.app.livetv.LiveTv
 import com.nuvio.app.livetv.model.LiveChannel
 import com.nuvio.app.livetv.sports.EventSource
@@ -101,13 +100,11 @@ fun LiveTvSportsHost() {
     }
 
     countdown?.let { (ev, ch) ->
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text(stringResource(Res.string.live_tv_ui_switching_to_the_game)) },
-            text = { Text(stringResource(Res.string.live_tv_ui_game_switch, ev.title, ch.name)) },
-            confirmButton = { TextButton(onClick = { switchNow(ev, ch) }) { Text(stringResource(Res.string.live_tv_ui_switch_now)) } },
-            dismissButton = { TextButton(onClick = { armed = null; countdown = null; repo.dropReminder(ev.id) }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
+        val stay = { armed = null; countdown = null; repo.dropReminder(ev.id) }
+        HubSheet(stringResource(Res.string.live_tv_ui_switching_to_the_game), stay, stringResource(Res.string.live_tv_ui_game_switch, ev.title, ch.name), canClose = false, footer = {
+            HubButton(stringResource(Res.string.action_cancel), Modifier.weight(1f)) { close(stay) }
+            HubButton(stringResource(Res.string.live_tv_ui_switch_now), Modifier.weight(1f), primary = true) { close { switchNow(ev, ch) } }
+        }) {}
         LaunchedEffect(ev.id) {
             delay(10_000)
             if (countdown?.first?.id == ev.id) switchNow(ev, ch)
@@ -116,22 +113,15 @@ fun LiveTvSportsHost() {
     due?.let { (ev, heading) ->
         val best = repo.bestChannel(ev.id)?.channel
         val switching = armed?.takeIf { it.first.id == ev.id }?.second
-        AlertDialog(
-            onDismissRequest = { due = null; if (armed?.first?.id != ev.id) repo.dropReminder(ev.id) },
-            title = { Text(heading) },
-            text = {
-                Text(
-                    ev.title + (best?.let { "\nOn ${it.name}" } ?: "\nNo channel found for it yet") +
-                        (switching?.let { "\nSwitching to ${it.name} a minute before it starts." } ?: ""),
-                )
-            },
-            confirmButton = {
-                if (best != null) TextButton(onClick = { switchNow(ev, best) }) { Text(stringResource(Res.string.live_tv_ui_watch)) }
-                else TextButton(onClick = { due = null; repo.dropReminder(ev.id) }) { Text(stringResource(Res.string.action_ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { due = null; armed = null; repo.dropReminder(ev.id) }) { Text(if (switching != null) stringResource(Res.string.live_tv_ui_don_t_switch) else stringResource(Res.string.live_tv_ui_dismiss)) }
-            },
-        )
+        val skip = { due = null; armed = null; repo.dropReminder(ev.id) }
+        HubSheet(
+            heading, { due = null; if (armed?.first?.id != ev.id) repo.dropReminder(ev.id) },
+            ev.title + "\n" + (best?.let { stringResource(Res.string.ltv_game_on, it.name) } ?: stringResource(Res.string.live_tv_ui_no_channel_found_for_this_game_yet)) +
+                (switching?.let { "\n" + stringResource(Res.string.ltv_game_switching, it.name) } ?: ""),
+            footer = {
+                HubButton(stringResource(if (switching != null) Res.string.live_tv_ui_don_t_switch else Res.string.live_tv_ui_dismiss), Modifier.weight(1f)) { close(skip) }
+                if (best != null) HubButton(stringResource(Res.string.live_tv_ui_watch), Modifier.weight(1f), primary = true) { close { switchNow(ev, best) } }
+            }
+        ) {}
     }
 }

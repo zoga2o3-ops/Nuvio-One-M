@@ -84,6 +84,7 @@ fun LiveTvPlayerChannelsPanel(currentKey: String, onDismiss: () -> Unit) {
         val q = query.trim()
         (if (q.isEmpty()) scoped else scoped.filter { it.name.contains(q, ignoreCase = true) }).take(400)
     }
+    val left = !LiveTvLook.classic(LocalContext.current)
     val listState = rememberLazyListState()
     LaunchedEffect(currentKey, channels.size) {
         val at = channels.indexOfFirst { it.key == currentKey }
@@ -98,11 +99,11 @@ fun LiveTvPlayerChannelsPanel(currentKey: String, onDismiss: () -> Unit) {
         )
         Surface(
             modifier = Modifier
-                .align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter)
+                .align(if (!wide) Alignment.BottomCenter else if (left) Alignment.CenterStart else Alignment.CenterEnd)
                 .then(if (wide) Modifier.fillMaxHeight().widthIn(max = 420.dp) else Modifier.fillMaxWidth().height(maxHeight * 0.75f))
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
             color = Color(0xF2141414),
-            shape = if (wide) RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            shape = if (wide && left) RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp) else if (wide) RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
                 Column(Modifier.fillMaxSize().then(if (wide) Modifier.statusBarsPadding() else Modifier).navigationBarsPadding()) {

@@ -2809,10 +2809,10 @@
     <string name="settings_trakt_auth_method_browser">Пренасочване на браузъра</string>
     <string name="settings_trakt_auth_method_browser_description">Отворете Trakt вход и се върнете на Nuvio.</string>
     <string name="settings_trakt_auth_method_device">Код на устройството</string>
-    <string name="settings_trakt_auth_method_device_description">Въведете код на trakt.tv/activate.</string>
+    <string name="settings_trakt_auth_method_device_description">Въведете код на auth.trakt.tv/activate.</string>
     <string name="settings_trakt_copy_device_code">Копирайте кода</string>
     <string name="settings_trakt_device_code_copied">Trakt кодът за активиране е копиран в клипборда.</string>
-    <string name="settings_trakt_device_approval_redirect">Отворете trakt.tv/activate, въведете кода, показан по-долу, и оставете Nuvio отворен, докато Trakt потвърди оторизацията.</string>
+    <string name="settings_trakt_device_approval_redirect">Отворете auth.trakt.tv/activate, въведете кода, показан по-долу, и оставете Nuvio отворен, докато Trakt потвърди оторизацията.</string>
     <string name="settings_trakt_device_finish_sign_in">Завършете активирането на Trakt с кода на вашето устройство</string>
     <string name="settings_trakt_device_sign_in_description">Свържете се с код на устройство Trakt. Този метод работи с LiveContainer.</string>
     <string name="settings_trakt_open_activate">Отворете Trakt Активирайте</string>
@@ -3274,7 +3274,7 @@
     <string name="live_tv_ui_recent_group">Скорошна група</string>
     <string name="live_tv_ui_channel_count_on_groups">Брой канали на групи</string>
     <string name="live_tv_ui_sort_by">Сортирай по</string>
-    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Скрийте тази категория или я заключете, за да се нуждае от вашия ПИН код. \"Покажи скритите\" връща скритите обратно.</string>
+    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Скрийте тази категория или я заключете, за да се нуждае от вашия ПИН код. "Покажи скритите" връща скритите обратно.</string>
     <string name="live_tv_ui_genre">Жанр</string>
     <string name="live_tv_ui_enter_your_pin">Въведете своя ПИН</string>
     <string name="live_tv_ui_set_a_pin">Задаване на ПИН</string>
@@ -4017,7 +4017,7 @@
     <string name="live_tv_ui_stop_recording">Спрете записа</string>
     <string name="live_tv_ui_always">Винаги</string>
     <string name="live_tv_ui_match_the_picture_motion">Сравнете картината (по-плавно движение)</string>
-    <string name="live_tv_ui_remove_tags_hint">Премахнете тагове като \"US:\" или \"HD\" от имена.</string>
+    <string name="live_tv_ui_remove_tags_hint">Премахнете тагове като "US:" или "HD" от имена.</string>
     <string name="live_tv_ui_removing">Премахване: %1$s</string>
     <string name="live_tv_ui_setup_sync_description">Поддържайте плейлистите, ръководствата, любимите, изборите за спорт и календар и настройките за телевизия на живо еднакви на всичките ви устройства. Същото запазено копие, което използва телевизионното приложение. Използвайте или това, или синхронизиране на Google Drive, не и двете.</string>
     <string name="live_tv_ui_last_synced">Последно синхронизирано %1$s.</string>

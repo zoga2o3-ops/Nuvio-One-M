@@ -1,5 +1,6 @@
 package com.nuvio.app.music
 
+import androidx.compose.material.icons.filled.MusicVideo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -460,6 +461,17 @@ private fun PlaybackSettingsPage(firstFocus: FocusRequester) {
             groupLabel = stringResource(Res.string.music_video_setting_head),
         )
         SettingsNote(stringResource(Res.string.music_video_setting_note))
+        val videoOwnSound by MusicSettings.videoOwnSound.collectAsState()
+        SettingsCard {
+            ToggleRow(
+                icon = Icons.Default.MusicVideo,
+                title = stringResource(Res.string.music_video_own_sound),
+                detail = stringResource(Res.string.music_video_own_sound_detail),
+                checked = videoOwnSound,
+                onChange = MusicSettings::setVideoOwnSound,
+                flat = true
+            )
+        }
 
         Head(stringResource(Res.string.music_setp_head_listening))
         SettingsCard {

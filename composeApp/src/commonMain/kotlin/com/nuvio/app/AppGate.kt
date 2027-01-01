@@ -93,6 +93,7 @@ internal fun AppGate(
     appGateController: AppGateController?,
 ) {
     PreloadAppBrandWordmark()
+    Box(Modifier.fillMaxSize().zIndex(NuvioTokens.Z.dialog)) { com.nuvio.app.features.kids.KidsGateHost() }
     if (bypassAppGate) {
         MainAppContent(
             initialTab = initialTab,
@@ -679,6 +680,8 @@ internal fun AppGate(
             Box(modifier = Modifier.fillMaxSize()) {
                 val onBack: (() -> Unit)? = if (!autoSkipProfileSelection) {
                     {
+                        // Back in the same profile: leaving it asks for the PIN again.
+                        com.nuvio.app.features.kids.KidsProfiles.stayed()
                         skipProfileSelectionEnterAnimation = false
                         gateScreen = AppGateScreen.Main.name
                     }

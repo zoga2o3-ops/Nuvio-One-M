@@ -29,14 +29,19 @@ class LiveTvChannelStore(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Channels with the user's renames and renumbering applied. */
-    val displayChannels: StateFlow<List<LiveChannel>> = combine(
+    /** Channels with the user's renames and renumbering applied, also those a kids profile may not watch. */
+    val everyChannel: StateFlow<List<LiveChannel>> = combine(
         repository.channels, prefs.userState, prefs.settings, repository.epgLogos,
         // Only the playlists that prefer the guide's logos (not every saved playlist change).
         prefs.playlists.map { list -> list.filter { it.logoSource == "epg" }.mapTo(HashSet()) { it.id } as Set<String> }
             .distinctUntilChanged()
     ) { channels, user, s, epgLogos, preferEpg ->
         withPickedLogos(withLogos(named(channels, user, s), epgLogos, preferEpg), user.channelLogos)
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** [everyChannel], or in a kids profile only the ones a parent picked. */
+    val displayChannels: StateFlow<List<LiveChannel>> = combine(everyChannel, com.nuvio.app.features.kids.KidsProfiles.active) { all, kids ->
+        if (kids.on) all.filter { it.key in kids.live } else all
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /**

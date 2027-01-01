@@ -35,11 +35,8 @@ object MusicHost {
     /** How far the app's open navigation bar rises into the Music screen, so its mini player can sit above the bar. */
     var miniRise by mutableStateOf(0.dp)
 
-    /**
-     * True while the full-screen music video is laid on its side inside the upright window. The app's navigation bar is
-     * turned with it, so it stays in the bottom-right corner of the picture the listener is looking at.
-     */
-    var videoTurned by mutableStateOf(false)
+    /** True while a music video fills the screen: the app's navigation is put away, whichever style it has. */
+    var videoFullScreen by mutableStateOf(false)
 
     val available: Boolean get() = screen != null
 }

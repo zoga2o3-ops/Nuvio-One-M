@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Following games for the watch, and sending it the sound of one. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -31,6 +34,33 @@
             android:name="com.nuvio.app.music.MusicPartyService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name="com.nuvio.app.youtube.YouTubeSignInKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- Passes the watch's messages on to the TV. -->
+        <service
+            android:name="com.nuvio.app.remote.WatchRelayService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/nuvio/tv" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/nuvio/sports" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/nuvio/music" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="com.nuvio.app.remote.WatchKeep"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <receiver
+            android:name="com.nuvio.app.remote.WatchGamesAlarm"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service
             android:name="com.nuvio.app.features.downloads.DownloadsTransferJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
@@ -62,5 +92,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/music_widget_info" />
         </receiver>
+        <activity
+            android:name="com.nuvio.app.remote.RemoteActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

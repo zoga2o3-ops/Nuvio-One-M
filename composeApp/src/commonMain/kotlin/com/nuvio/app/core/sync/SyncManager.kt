@@ -310,6 +310,7 @@ object SyncManager {
     )
 
     fun pullAllForProfile(profileId: Int) {
+        com.nuvio.app.features.kids.KidsSync.request(look = false)
         startFullProfilePull(profileId = profileId, reason = "requested")
     }
 
@@ -364,6 +365,7 @@ object SyncManager {
                     }
                     if (!force && hasRecentActivityPull(profileId)) return@launch
                     if (ProfileRepository.activeProfileId != profileId) return@launch
+                    com.nuvio.app.features.kids.KidsSync.request()
                     startActivityProfilePull(profileId = profileId, reason = "foreground")
                 } finally {
                     synchronized(pullStateLock) {

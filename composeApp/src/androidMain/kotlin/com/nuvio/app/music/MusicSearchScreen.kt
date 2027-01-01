@@ -1,5 +1,10 @@
 package com.nuvio.app.music
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +110,7 @@ internal fun MusicSearchScreen(
     val textFocus = remember { FocusRequester() }
     val firstFilterFocus = remember { FocusRequester() }
     var editing by remember { mutableStateOf(false) }
+    var menuSong by remember { mutableStateOf<Song?>(null) }
     var showRecognition by remember { mutableStateOf(false) }
     var boxFocused by remember { mutableStateOf(false) }
     val playback by MusicPlayer.state.collectAsState()
@@ -128,8 +134,17 @@ internal fun MusicSearchScreen(
         onSubmit(text)
     }
 
+    var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
+    // The words can also change from outside: a suggestion, a recent search, a recognized song.
+    LaunchedEffect(state.query) {
+        if (state.query != field.text) field = TextFieldValue(state.query, TextRange(state.query.length))
+    }
     LaunchedEffect(editing) {
-        if (editing) runCatching { textFocus.requestFocus() }
+        if (editing) {
+            runCatching { textFocus.requestFocus() }
+            // Coming back to an earlier search: its words are selected, so typing starts a new one. The results stay until then.
+            field = field.copy(selection = TextRange(0, field.text.length))
+        }
     }
 
     // results go back to the moods and genres before Back leaves Search
@@ -191,7 +206,7 @@ internal fun MusicSearchScreen(
             contentAlignment = Alignment.CenterStart
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(end = 36.dp),
+                modifier = Modifier.fillMaxWidth().padding(end = if (idle) 36.dp else 78.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -218,8 +233,12 @@ internal fun MusicSearchScreen(
                     )
                 }
                 BasicTextField(
-                    value = state.query,
-                    onValueChange = onQueryChange,
+                    value = field,
+                    onValueChange = {
+                        val typed = it.text != field.text
+                        field = it
+                        if (typed) onQueryChange(it.text)
+                    },
                     singleLine = true,
                     textStyle = TextStyle(
                         color = MusicPalette.text,
@@ -242,7 +261,7 @@ internal fun MusicSearchScreen(
                             if (!it.isFocused && editing) editing = false
                         },
                     decorationBox = { inner ->
-                        if (state.query.isEmpty()) {
+                        if (field.text.isEmpty()) {
                             Text(
                                 text = stringResource(Res.string.music_ui_search_songs_albums_artists_and_playlists),
                                 color = MusicPalette.textMuted,
@@ -263,6 +282,30 @@ internal fun MusicSearchScreen(
                             keyboard?.show()
                         }
                 )
+            }
+            if (!idle) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 38.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .semantics { role = Role.Button }
+                        .clickable {
+                            onQueryChange("")
+                            editing = true
+                            runCatching { textFocus.requestFocus() }
+                            keyboard?.show()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = stringResource(Res.string.action_clear),
+                        tint = MusicPalette.textSecondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
             Box(
                 Modifier
@@ -289,6 +332,8 @@ internal fun MusicSearchScreen(
                 )
             }
         }
+
+        menuSong?.let { SongActionsSheet(song = it, onDismiss = { menuSong = null }, startFull = true) }
 
         if (showRecognition) {
             MusicRecognitionSheet(
@@ -504,7 +549,7 @@ internal fun MusicSearchScreen(
                         groups.top?.let { top ->
                             item(key = "top:${top.videoId}") {
                                 Box(Modifier.padding(horizontal = 20.dp)) {
-                                    TopResultCard(song = top, onClick = { openSong(top) })
+                                    TopResultCard(song = top, onClick = { openSong(top) }, onMore = { menuSong = top })
                                 }
                             }
                         }
@@ -520,7 +565,8 @@ internal fun MusicSearchScreen(
                                         state = state,
                                         playingSongId = playback.song?.videoId,
                                         playing = playback.isPlaying,
-                                        onTrackClick = openSong
+                                        onTrackClick = openSong,
+                                        onMore = { menuSong = song }
                                     )
                                 }
                             }
@@ -638,16 +684,18 @@ private fun SearchSectionLabel(text: String) {
 @Composable
 private fun TopResultCard(
     song: Song,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onMore: () -> Unit
 ) {
     val playLabel = stringResource(Res.string.action_play)
+    val moreLabel = stringResource(Res.string.music_row_more, song.title)
     Row(
         Modifier
             .fillMaxWidth()
             .padding(top = 6.dp)
             .clip(RoundedCornerShape(musicCorner(28.dp)))
             .background(MusicPalette.surface)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onMore)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -707,6 +755,24 @@ private fun TopResultCard(
                 )
             }
         }
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = moreLabel
+                }
+                .clickable(onClick = onMore),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.MoreHoriz,
+                contentDescription = null,
+                tint = MusicPalette.textSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 
@@ -716,7 +782,8 @@ private fun TrackResult(
     state: MusicSearchState,
     playingSongId: String?,
     playing: Boolean,
-    onTrackClick: (Song) -> Unit
+    onTrackClick: (Song) -> Unit,
+    onMore: () -> Unit
 ) {
     val index = state.songs.indexOfFirst { it.videoId == song.videoId }.coerceAtLeast(0)
     MusicTrackRow(
@@ -724,7 +791,8 @@ private fun TrackResult(
         index = index,
         isCurrent = playingSongId == song.videoId,
         isPlaying = playing && playingSongId == song.videoId,
-        onClick = { onTrackClick(song) }
+        onClick = { onTrackClick(song) },
+        onMore = onMore
     )
 }
 

@@ -25,6 +25,9 @@
     <string name="music_detail_search_close">Close search</string>
     <string name="music_detail_no_matches">No songs match “%1$s”</string>
     <string name="music_detail_matches">%1$d of %2$d songs</string>
+    <string name="music_detail_go_album">Go to album</string>
+    <string name="music_detail_go_album_detail">Open the album this song is on</string>
+    <string name="music_detail_no_album">This song has no album to open.</string>
     <string name="music_detail_go_artist">Go to artist</string>
     <string name="music_detail_go_artist_detail">Open %1$s</string>
     <string name="music_detail_open_artist">Open artist %1$s</string>

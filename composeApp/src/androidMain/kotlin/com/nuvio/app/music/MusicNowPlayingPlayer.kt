@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -54,6 +55,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -124,13 +126,13 @@ internal fun NpTitleBlock(
 /**
  * The quality chips with the Stream info link at the right (`.pl-q`): the codec lit in the song's colour,
  * then the bit depth and sample rate ("24-BIT · 96 KHZ") or just the rate when the depth is not known. The
- * link is a 44 dp target.
+ * link is a 44 dp target; [onSignalPath] null leaves it out, where the quick menu has it.
  */
 @Composable
 internal fun NpQualityRow(
     state: MusicPlayer.State,
     tone: NowPlayingTone,
-    onSignalPath: () -> Unit,
+    onSignalPath: (() -> Unit)?,
     onPickSource: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -185,7 +187,7 @@ internal fun NpQualityRow(
                 )
             }
         }
-        Row(
+        if (onSignalPath != null) Row(
             Modifier
                 .heightIn(min = 44.dp)
                 .clip(RoundedCornerShape(musicCorner(12.dp)))
@@ -211,8 +213,8 @@ internal fun NpQualityRow(
 }
 
 /**
- * Radio, Add and Queue on the left, More on the right (`.tools`): 40 dp ghost pills. [onQueue] null drops
- * the Queue pill, for the wide layout where the queue is a tab.
+ * Radio, Add and Queue on the left, More on the right: round icon buttons, which leave the next song room for its
+ * name on a small phone. [onQueue] null drops Queue, for the wide layout where the queue is a tab.
  */
 @Composable
 internal fun NpToolsRow(
@@ -225,66 +227,29 @@ internal fun NpToolsRow(
     /** Something small at the end of the row, such as [NpNextSongChip]. */
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        // a 360 dp phone has 316 dp to spend: trim the padding a little so the four pills fit
-        val tight = maxWidth < 336.dp
-        val pad = if (tight) 8.dp else 12.dp
-        val gap = if (tight) 4.dp else 5.dp
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (showRadio) {
-                NpPill(
-                    label = stringResource(Res.string.music_ui_radio),
-                    icon = NpIcons.Radio,
-                    height = 40.dp,
-                    horizontalPadding = pad,
-                    gap = gap,
-                    fontSize = 13.sp,
-                    background = NpColors.PillGhost,
-                    onClick = onRadio
-                )
-            }
-            NpPill(
-                label = stringResource(Res.string.music_more_add),
-                icon = NpIcons.Plus,
-                height = 40.dp,
-                horizontalPadding = pad,
-                gap = gap,
-                fontSize = 13.sp,
-                background = NpColors.PillGhost,
-                onClick = onAdd
-            )
-            if (onQueue != null) {
-                NpPill(
-                    label = stringResource(Res.string.music_np_queue),
-                    icon = NpIcons.Queue,
-                    height = 40.dp,
-                    horizontalPadding = pad,
-                    gap = gap,
-                    fontSize = 13.sp,
-                    background = NpColors.PillGhost,
-                    onClick = onQueue
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            trailing?.invoke()
-            if (onMore != null) {
-                NpPill(
-                    label = stringResource(Res.string.music_shell_more),
-                    height = 40.dp,
-                    horizontalPadding = pad,
-                    gap = gap,
-                    fontSize = 13.sp,
-                    background = NpColors.PillGhost,
-                    onClick = onMore
-                )
-            }
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (showRadio) {
+            NpToolButton(NpIcons.Radio, stringResource(Res.string.music_ui_radio), onRadio)
+        }
+        NpToolButton(NpIcons.Plus, stringResource(Res.string.music_more_add), onAdd)
+        if (onQueue != null) {
+            NpToolButton(NpIcons.Queue, stringResource(Res.string.music_np_queue), onQueue)
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { trailing?.invoke() }
+        if (onMore != null) {
+            NpToolButton(Icons.Default.MoreHoriz, stringResource(Res.string.music_shell_more), onMore)
         }
     }
 }
+
+/** A round button with only its icon; [label] is what a screen reader says. */
+@Composable
+private fun NpToolButton(icon: ImageVector, label: String, onClick: () -> Unit) =
+    NpCircleButton(icon, label, background = NpColors.PillGhost, size = 46.dp, onClick = onClick)
 
 /**
  * The song that plays next, small: its cover, "Next song" and its name and artist. It sits at the end of the tools row,
@@ -294,7 +259,8 @@ internal fun NpToolsRow(
 internal fun NpNextSongChip(song: Song, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .widthIn(max = 220.dp)
+            .widthIn(max = 320.dp)
+            .fillMaxWidth()
             .clip(RoundedCornerShape(musicCorner(16.dp)))
             .background(NpColors.PillGhost)
             .semantics { role = Role.Button }
@@ -838,7 +804,7 @@ internal fun NowPlayingPlayerPage(
             NpQualityRow(
                 state = state,
                 tone = tone,
-                onSignalPath = onSignalPath,
+                onSignalPath = null,
                 onPickSource = onPickSource,
                 modifier = Modifier
                     .padding(top = npGap(10.dp))
@@ -984,12 +950,14 @@ internal fun NowPlayingPlayerPage(
         val canVideo = state.videoAvailable && state.videoSong != null && song?.localUri.isNullOrBlank()
         val videoOn = canVideo && (heroVideoShowingNow || (heroVideoRequested != null && heroVideoRequested == state.videoSong?.videoId))
         val moreLabel = stringResource(Res.string.music_shell_more)
+        val streamLabel = stringResource(Res.string.music_stream_info_title)
         val sleepLabel = stringResource(Res.string.music_settings_sleep_timer)
         val videoLabel = stringResource(Res.string.music_ui_music_video)
         val fullLabel = stringResource(Res.string.music_np_full_video)
         val repeatLabel = stringResource(Res.string.music_ui_repeat)
         val quickItems = buildList {
             add(NpQuickItem("more", moreLabel, Icons.Default.MoreHoriz) { onMore() })
+            add(NpQuickItem("stream", streamLabel, Icons.Default.GraphicEq) { onSignalPath() })
             add(NpQuickItem("sleep", sleepLabel, Icons.Default.Timer, on = state.sleepTimerMinutes != null) { sleepOpen = true })
             // press it to see the video in the picture, press it again to put the cover back
             add(

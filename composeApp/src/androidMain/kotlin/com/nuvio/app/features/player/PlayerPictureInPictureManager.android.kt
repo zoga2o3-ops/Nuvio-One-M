@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.os.Build
+import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 import android.os.Handler
 import android.os.Looper
@@ -19,12 +20,30 @@ internal object PlayerPictureInPictureManager {
         val videoSize: IntSize = IntSize.Zero,
     )
 
-    private var sessionState = SessionState()
+    private var playerState = SessionState()
+
+    /** A video outside the full player: Live TV's small player, OneTube, a music video. The full player goes first. */
+    private var floatingState = SessionState()
+    private val sessionState: SessionState get() = if (playerState.isActive) playerState else floatingState
     private var lastAppliedSessionState: SessionState? = null
+
+    /** What was applied belongs to one activity: a new one has not been told anything yet. */
+    private var appliedTo = WeakReference<Activity>(null)
+    private var front = WeakReference<Activity>(null)
+
+    fun attach(activity: Activity) {
+        front = WeakReference(activity)
+    }
+
+    fun leaveApp() {
+        val activity = front.get() ?: return
+        if (!enterIfEligible(activity)) activity.moveTaskToBack(true)
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var wasInPictureInPictureMode = false
     private var pendingPictureInPictureExitCheck: Runnable? = null
     private var pausePlaybackCallback: (() -> Unit)? = null
+    private var floatingPauseCallback: (() -> Unit)? = null
 
     fun updateSession(
         activity: Activity,
@@ -32,7 +51,7 @@ internal object PlayerPictureInPictureManager {
         isPlaying: Boolean,
         videoSize: IntSize,
     ) {
-        sessionState = SessionState(
+        playerState = SessionState(
             isActive = isActive,
             isPlaying = isPlaying,
             videoSize = videoSize,
@@ -40,8 +59,21 @@ internal object PlayerPictureInPictureManager {
         applyPictureInPictureParams(activity)
     }
 
+    /** The video outside the full player that may go on in Android's window; null when there is none. */
+    fun updateFloating(activity: Activity, isPlaying: Boolean, videoSize: IntSize, onDismissed: () -> Unit) {
+        floatingState = SessionState(isActive = true, isPlaying = isPlaying, videoSize = videoSize)
+        floatingPauseCallback = onDismissed
+        applyPictureInPictureParams(activity)
+    }
+
+    fun clearFloating(activity: Activity) {
+        floatingState = SessionState()
+        floatingPauseCallback = null
+        applyPictureInPictureParams(activity)
+    }
+
     fun clearSession(activity: Activity) {
-        sessionState = SessionState()
+        playerState = SessionState()
         wasInPictureInPictureMode = false
         clearPendingPictureInPictureExitCheck()
         applyPictureInPictureParams(activity)
@@ -59,7 +91,7 @@ internal object PlayerPictureInPictureManager {
         isPlaying: Boolean,
         videoSize: IntSize,
     ): Boolean {
-        sessionState = SessionState(
+        playerState = SessionState(
             isActive = true,
             isPlaying = isPlaying,
             videoSize = videoSize,
@@ -92,7 +124,7 @@ internal object PlayerPictureInPictureManager {
         val exitCheck = Runnable {
             val returnedToForeground = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             if (!returnedToForeground || activity.isFinishing || activity.isDestroyed) {
-                pausePlaybackCallback?.invoke()
+                if (playerState.isActive) pausePlaybackCallback?.invoke() else floatingPauseCallback?.invoke()
             }
         }
         pendingPictureInPictureExitCheck = exitCheck
@@ -101,9 +133,10 @@ internal object PlayerPictureInPictureManager {
 
     private fun applyPictureInPictureParams(activity: Activity) {
         if (!activity.canUsePictureInPicture()) return
-        if (sessionState == lastAppliedSessionState) return
+        if (sessionState == lastAppliedSessionState && appliedTo.get() === activity) return
         if (runCatching { activity.setPictureInPictureParams(buildParams()) }.isSuccess) {
             lastAppliedSessionState = sessionState
+            appliedTo = WeakReference(activity)
         }
     }
 

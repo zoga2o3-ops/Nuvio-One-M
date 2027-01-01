@@ -89,16 +89,26 @@ import com.nuvio.app.features.youtube.YouTubePlayRequest
 import nuvio.composeapp.generated.resources.*
 
 /**
- * Remembers the inline watch page across a trip to the app's full-screen player. The YouTube tab
- * is rebuilt when the player route is popped, so without this returning from fullscreen or
- * landscape would drop back on the feed instead of the video that was playing.
+ * Remembers the inline watch page across a trip to another page or the app's full-screen player. The
+ * YouTube tab is rebuilt when that one is closed, so without this returning would drop back on the
+ * feed instead of the video that was playing.
  */
 internal object YouTubeInlineWatchMemory {
-    var playable: YtPlayable? = null
-    var queue: List<YtItem> = emptyList()
+    /** The video of the open watch page. */
+    var playable by mutableStateOf<YtPlayable?>(null)
+    var queue by mutableStateOf<List<YtItem>>(emptyList())
+
+    /** The video made small: its watch page is closed. */
+    var minimized by mutableStateOf<YtPlayable?>(null)
+
+    fun forget() {
+        playable = null
+        minimized = null
+        queue = emptyList()
+    }
 }
 
-private fun youTubeFullPlayerRequest(
+internal fun youTubeFullPlayerRequest(
     playable: YtPlayable,
     startPositionMs: Long = playable.startPositionMs,
 ): YouTubePlayRequest = YouTubePlayRequest(
@@ -144,13 +154,12 @@ fun YouTubeScreen(modifier: Modifier = Modifier, onPlay: (YouTubePlayRequest) ->
     LaunchedEffect(account.checked, account.signedIn) { if (account.checked && account.signedIn != state.signedIn) vm.selectTab(state.tab) }
     BackHandler(enabled = vm.canGoBack) { vm.back() }
 
-    var watchPlayable by remember { mutableStateOf(YouTubeInlineWatchMemory.playable) }
-    var watchQueue by remember { mutableStateOf(YouTubeInlineWatchMemory.queue) }
-    // One player for the watch page and its miniplayer; closing the page minimizes into the
-    // miniplayer instead of stopping, like the official app.
-    var miniPlayable by remember { mutableStateOf<YtPlayable?>(null) }
-    val watchHolder = remember { WatchPlayerHolder(context) }
-    DisposableEffect(watchHolder) { onDispose { watchHolder.release() } }
+    val watchPlayable = YouTubeInlineWatchMemory.playable
+    val watchQueue = YouTubeInlineWatchMemory.queue
+    // One player for the watch page and the small window over the app; closing the page minimizes
+    // into that window instead of stopping, like the official app.
+    val oneTube = remember { OneTubeWindow.of(context) }
+    val watchHolder = oneTube.holder
     // Tell the player shell that the inline watch page now owns the orientation (portrait only).
     val screenActive = LocalScreenActive.current
     val inlineWatchVisible = watchPlayable != null && screenActive
@@ -163,13 +172,12 @@ fun YouTubeScreen(modifier: Modifier = Modifier, onPlay: (YouTubePlayRequest) ->
             if (item.isShorts || YouTubeSettings.legacyWatchPage()) {
                 // Shorts keep the fullscreen vertical player, like the official app's shorts viewer.
                 // The old watch page setting hands every video off to the full player instead.
-                YouTubeInlineWatchMemory.playable = null
-                YouTubeInlineWatchMemory.queue = emptyList()
+                YouTubeInlineWatchMemory.forget()
                 onPlay(youTubeFullPlayerRequest(p))
             } else {
-                miniPlayable = null
-                watchQueue = from
-                watchPlayable = p
+                // Picked by hand, so a movie in the small window makes room.
+                if (!OneTubePlayerHandoff.isAway(p.url)) com.nuvio.app.features.player.MiniPlayerController.close()
+                YouTubeInlineWatchMemory.minimized = null
                 YouTubeInlineWatchMemory.playable = p
                 YouTubeInlineWatchMemory.queue = from
             }
@@ -195,17 +203,19 @@ fun YouTubeScreen(modifier: Modifier = Modifier, onPlay: (YouTubePlayRequest) ->
                     // While the stream is away in the full-screen / floating mini player there is
                     // no inline player to shrink into a YouTube mini player; closing the watch
                     // page lets the floating player finish on its own.
-                    if (watchHolder.player != null) miniPlayable = watch
-                    watchPlayable = null
+                    val playsHere = watchHolder.player != null
                     YouTubeInlineWatchMemory.playable = null
-                    YouTubeInlineWatchMemory.queue = emptyList()
+                    if (playsHere) {
+                        YouTubeInlineWatchMemory.minimized = watch
+                        com.nuvio.app.features.player.FloatingVideo.minimize(oneTube)
+                    } else {
+                        YouTubeInlineWatchMemory.queue = emptyList()
+                    }
                     OneTubePlayerHandoff.discardReturned()
                 },
                 onSwitchVideo = { next ->
                     vm.activate(next, watchQueue) { p ->
-                        YouTubeProgress.remember(p.videoId, p.title, p.poster)
-                        watchPlayable = p
-                        YouTubeInlineWatchMemory.playable = p
+                        oneTube.switchTo(p)
                     }
                 },
                 modifier = Modifier.fillMaxSize().statusBarsPadding().padding(bottom = bottomBar),
@@ -320,6 +330,7 @@ fun YouTubeScreen(modifier: Modifier = Modifier, onPlay: (YouTubePlayRequest) ->
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            com.nuvio.app.core.ui.KeptPages(vm.pagePath(state)) {
             when {
                 (state.loading || !account.checked && !state.signedIn && (state.tab.needsSignIn || state.tab == YtTab.HOME)) && state.isEmpty ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -358,6 +369,7 @@ fun YouTubeScreen(modifier: Modifier = Modifier, onPlay: (YouTubePlayRequest) ->
                     onMoreRow = vm::loadMoreRow,
                 )
             }
+            }
             error?.let {
                 AlertDialog(
                     onDismissRequest = vm::clearError,
@@ -367,28 +379,6 @@ fun YouTubeScreen(modifier: Modifier = Modifier, onPlay: (YouTubePlayRequest) ->
             }
         }
     }
-    }
-    val mini = miniPlayable
-    if (mini != null && !YouTubeSettings.legacyWatchPage()) {
-        WatchMiniPlayer(
-            holder = watchHolder,
-            playable = mini,
-            maxWidth = maxWidth,
-            maxHeight = maxHeight,
-            onExpand = {
-                watchPlayable = mini
-                YouTubeInlineWatchMemory.playable = mini
-                YouTubeInlineWatchMemory.queue = watchQueue
-            },
-            onCloseMini = {
-                watchHolder.stop()
-                miniPlayable = null
-                YouTubeInlineWatchMemory.playable = null
-                YouTubeInlineWatchMemory.queue = emptyList()
-                OneTubePlayerHandoff.discardReturned()
-            },
-            modifier = Modifier.align(Alignment.TopStart),
-        )
     }
     }
 
@@ -435,7 +425,7 @@ private fun FeedRows(
     val gridState = rememberLazyGridState()
     val screenActive = LocalScreenActive.current
     val activeKey by rememberActivePreviewKey(
-        enabled = previewsOn && screenActive,
+        enabled = previewsOn && screenActive && !com.nuvio.app.features.player.FloatingVideo.small,
         isScrolling = { gridState.isScrollInProgress },
         candidates = { gridState.previewCandidates() },
     )
@@ -598,7 +588,7 @@ private fun FeedGrid(
     val gridState = rememberLazyGridState()
     val screenActive = LocalScreenActive.current
     val activeKey by rememberActivePreviewKey(
-        enabled = previewsOn && screenActive,
+        enabled = previewsOn && screenActive && !com.nuvio.app.features.player.FloatingVideo.small,
         isScrolling = { gridState.isScrollInProgress },
         candidates = { gridState.previewCandidates() },
     )

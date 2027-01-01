@@ -4,7 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.party.PartyMedia
@@ -17,6 +21,7 @@ import com.nuvio.app.features.watchprogress.ResumePromptRepository
 import com.nuvio.app.navigation.DetailRoute
 import com.nuvio.app.navigation.NuvioNavigator
 import com.nuvio.app.navigation.PlayerRoute
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun PlayerDestination(
@@ -44,6 +49,8 @@ internal fun PlayerDestination(
     LaunchedEffect(launch.videoId) {
         launch.videoId?.let { ResumePromptRepository.markPlayerEntered(it) }
     }
+    val channelScope = rememberCoroutineScope()
+    var channelMoving by remember(route.launchId) { mutableStateOf(false) }
     PlayerScreen(
         profileId = launch.profileId,
         title = launch.title,
@@ -86,7 +93,44 @@ internal fun PlayerDestination(
         isVod = launch.providerVod,
         providerNextEpisode = launch.providerNextEpisode,
         providerFollowingEpisodes = launch.providerFollowingEpisodes,
-        onOpenProviderEpisode = { next ->
+        isChannel = launch.channelRequest != null,
+        channelCutMs = launch.channelCutMs,
+        channelMovieId = launch.channelMovieId,
+        onOpenProviderEpisode = channel@{ next ->
+            val following = launch.channelRequest
+            if (following != null) {
+                if (channelMoving) return@channel
+                channelMoving = true
+                channelScope.launch {
+                    val show = try {
+                        com.nuvio.app.features.livetv.LiveTvHost.seriesResolve?.invoke(following)
+                    } finally {
+                        channelMoving = false
+                    } ?: return@launch
+                    val showLaunch = launch.copy(
+                        title = show.title,
+                        sourceUrl = show.url,
+                        sourceHeaders = show.headers,
+                        externalSubtitles = show.externalSubtitles,
+                        streamTitle = show.title,
+                        streamSubtitle = show.subtitle,
+                        seasonNumber = show.vodSeason,
+                        episodeNumber = show.vodEpisode,
+                        episodeTitle = show.vodEpisodeTitle,
+                        initialPositionMs = show.startPositionMs ?: 0L,
+                        initialProgressFraction = null,
+                        providerNextEpisode = show.vodNext,
+                        channelRequest = show.channelRequest,
+                        channelCutMs = show.channelCutMs,
+                        channelMovieId = show.channelMovieId,
+                    )
+                    // Takes this show's place: Back leaves the channel, however long it has been on.
+                    navController.navigate(PlayerRoute(launchId = PlayerLaunchStore.put(showLaunch), title = showLaunch.title)) {
+                        popUpTo<PlayerRoute> { inclusive = true }
+                    }
+                }
+                return@channel
+            }
             val nextLaunch = launch.copy(
                 title = next.title,
                 sourceUrl = next.url,

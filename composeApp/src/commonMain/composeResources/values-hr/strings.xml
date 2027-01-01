@@ -2725,10 +2725,10 @@
 <string name="settings_trakt_auth_method_browser">Preusmjeravanje preglednika</string>
 <string name="settings_trakt_auth_method_browser_description">Otvorite prijavu Trakt i vratite se na Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Šifra uređaja</string>
-<string name="settings_trakt_auth_method_device_description">Unesite kod na trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Unesite kod na auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Kopiraj kod</string>
 <string name="settings_trakt_device_code_copied">Trakt aktivacijski kod kopiran u međuspremnik.</string>
-<string name="settings_trakt_device_approval_redirect">Otvorite trakt.tv/activate, unesite kod prikazan ispod i držite Nuvio otvorenim dok Trakt ne potvrdi autorizaciju.</string>
+<string name="settings_trakt_device_approval_redirect">Otvorite auth.trakt.tv/activate, unesite kod prikazan ispod i držite Nuvio otvorenim dok Trakt ne potvrdi autorizaciju.</string>
 <string name="settings_trakt_device_finish_sign_in">Završite aktivaciju Trakt sa svojim kodom uređaja</string>
 <string name="settings_trakt_device_sign_in_description">Povežite se s kodom uređaja Trakt. Ova metoda radi s LiveContainerom.</string>
 <string name="settings_trakt_open_activate">Otvori Trakt Aktiviraj</string>
@@ -3147,7 +3147,7 @@
 <string name="live_tv_ui_m3u_link">M3U veza</string>
 <string name="live_tv_ui_portal_address">Adresa portala</string>
 <string name="live_tv_ui_sort_by">Poredaj po</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Sakrijte ovu kategoriju ili je zaključajte tako da treba vaš PIN. \"Prikaži skrivene\" vraća skrivene.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Sakrijte ovu kategoriju ili je zaključajte tako da treba vaš PIN. "Prikaži skrivene" vraća skrivene.</string>
 <string name="live_tv_ui_genre">Žanr</string>
 <string name="live_tv_ui_enter_your_pin">Unesite svoj PIN</string>
 <string name="live_tv_ui_set_a_pin">Postavite PIN</string>
@@ -3938,7 +3938,7 @@
 <string name="live_tv_ui_stop_recording">Zaustavi snimanje</string>
 <string name="live_tv_ui_always">Uvijek</string>
 <string name="live_tv_ui_match_the_picture_motion">Uskladite sliku (skladnije kretanje)</string>
-<string name="live_tv_ui_remove_tags_hint">Uklonite oznake poput \"US:\" ili \"HD\" iz imena.</string>
+<string name="live_tv_ui_remove_tags_hint">Uklonite oznake poput "US:" ili "HD" iz imena.</string>
 <string name="live_tv_ui_removing">Uklanjanje: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">Neka popisi za reprodukciju, vodiči, favoriti, izbori za sport i kalendar te TV postavke uživo budu isti na svim vašim uređajima. Ista spremljena kopija koju koristi TV aplikacija. Koristite ovo ili sinkronizaciju Google diska, ne oboje.</string>
 <string name="live_tv_ui_last_synced">Zadnja sinkronizacija %1$s.</string>

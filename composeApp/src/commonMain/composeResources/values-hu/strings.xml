@@ -61,7 +61,7 @@
 <string name="cd_selected">Kiválasztva</string>
 <string name="collections_copy_json">JSON másolása</string>
 <string name="collections_count_summary">%1$d gyűjtemény, %2$d mappa</string>
-<string name="collections_delete_message">Biztosan törlöd a(z) \"%1$s\" elemet? Ez a művelet nem vonható vissza.</string>
+<string name="collections_delete_message">Biztosan törlöd a(z) "%1$s" elemet? Ez a művelet nem vonható vissza.</string>
 <string name="collections_delete_title">Gyűjtemény törlése</string>
 <string name="collections_editor_add_catalog">Katalógus hozzáadása</string>
 <string name="collections_editor_add_folder">Mappa hozzáadása</string>
@@ -106,7 +106,7 @@
 <string name="collections_editor_shape_square">Négyzet</string>
 <string name="collections_editor_shape_wide">Széles</string>
 <string name="collections_editor_show_all_tab_desc">Az összes katalógus kombinálása egyetlen fülre</string>
-<string name="collections_editor_show_all_tab">\"Összes\" fül megjelenítése</string>
+<string name="collections_editor_show_all_tab">"Összes" fül megjelenítése</string>
 <string name="collections_editor_show_gif_when_configured_desc">A beállított GIF lejátszása a statikus borító helyett, ha elérhető.</string>
 <string name="collections_editor_show_gif_when_configured">GIF megjelenítése, ha be van állítva</string>
 <string name="collections_editor_source_count">%1$d forrás · %2$s</string>
@@ -2728,10 +2728,10 @@
 <string name="settings_trakt_auth_method_browser">Böngésző átirányítása</string>
 <string name="settings_trakt_auth_method_browser_description">Nyissa meg a Trakt bejelentkezést, és térjen vissza a Nuvio-hez.</string>
 <string name="settings_trakt_auth_method_device">Eszközkód</string>
-<string name="settings_trakt_auth_method_device_description">Írjon be egy kódot a trakt.tv/activate oldalon.</string>
+<string name="settings_trakt_auth_method_device_description">Írjon be egy kódot a auth.trakt.tv/activate oldalon.</string>
 <string name="settings_trakt_copy_device_code">Kód másolása</string>
 <string name="settings_trakt_device_code_copied">Trakt aktivációs kód a vágólapra másolva.</string>
-<string name="settings_trakt_device_approval_redirect">Nyissa meg a trakt.tv/activate megnyitását, írja be az alább látható kódot, és tartsa nyitva a Nuvio gombot, amíg a Trakt meg nem erősíti az engedélyezést.</string>
+<string name="settings_trakt_device_approval_redirect">Nyissa meg a auth.trakt.tv/activate megnyitását, írja be az alább látható kódot, és tartsa nyitva a Nuvio gombot, amíg a Trakt meg nem erősíti az engedélyezést.</string>
 <string name="settings_trakt_device_finish_sign_in">Fejezze be a Trakt aktiválást az eszköz kódjával</string>
 <string name="settings_trakt_device_sign_in_description">Csatlakozás Trakt eszközkóddal. Ez a módszer a LiveContainerrel működik.</string>
 <string name="settings_trakt_open_activate">Nyissa meg Trakt Aktiválás</string>
@@ -3184,7 +3184,7 @@
 <string name="live_tv_ui_use_the_guide_the_playlist_points_to">Használja azt az útmutatót, amelyre a lejátszási lista mutat</string>
 <string name="live_tv_ui_channel_logos_from">Csatorna logók innen</string>
 <string name="live_tv_ui_sort_by">Rendezés</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Rejtse el ezt a kategóriát, vagy zárolja, hogy szüksége legyen a PIN-kódra. A \"Rejtett megjelenítése\" visszahozza a rejtetteket.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Rejtse el ezt a kategóriát, vagy zárolja, hogy szüksége legyen a PIN-kódra. A "Rejtett megjelenítése" visszahozza a rejtetteket.</string>
 <string name="live_tv_ui_genre">Műfaj</string>
 <string name="live_tv_ui_enter_your_pin">Írja be a PIN-kódot</string>
 <string name="live_tv_ui_set_a_pin">Állítson be PIN-kódot</string>
@@ -3953,7 +3953,7 @@
 <string name="live_tv_ui_stop_recording">Állítsa le a felvételt</string>
 <string name="live_tv_ui_always">Mindig</string>
 <string name="live_tv_ui_match_the_picture_motion">Illessze a képet (simább mozgás)</string>
-<string name="live_tv_ui_remove_tags_hint">Távolítsa el a nevekből az olyan címkéket, mint az \"US:\" vagy \"HD\".</string>
+<string name="live_tv_ui_remove_tags_hint">Távolítsa el a nevekből az olyan címkéket, mint az "US:" vagy "HD".</string>
 <string name="live_tv_ui_removing">Eltávolítás: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">A lejátszási listákat, az útmutatókat, a kedvenceket, a sport- és naptárbeállításokat, valamint az élő TV-beállításokat minden eszközén azonos szinten tarthatja. Ugyanaz a mentett másolat, amelyet a TV-alkalmazás is használ. Használja ezt vagy a Google Drive szinkronizálást, ne mindkettőt.</string>
 <string name="live_tv_ui_last_synced">Utolsó szinkronizálás: %1$s.</string>

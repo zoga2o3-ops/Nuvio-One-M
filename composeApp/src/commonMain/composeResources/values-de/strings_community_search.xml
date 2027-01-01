@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_search">Suchen</string>
+    <string name="community_filters">Filter</string>
+    <string name="community_liked_most">Am beliebtesten</string>
+    <string name="community_a_to_z">A bis Z</string>
+    <string name="community_search_hint">Reihe, Film, Serie oder Ersteller</string>
+    <string name="community_search_clear">Suche löschen</string>
+    <string name="community_filter_genre">Genre</string>
+    <string name="community_filter_kind">Filme oder Serien</string>
+    <string name="community_filter_length">Länge</string>
+    <string name="community_filter_language">Sprache</string>
+    <string name="community_kind_movies">Filme</string>
+    <string name="community_kind_shows">Serien</string>
+    <string name="community_kind_both">Filme und Serien</string>
+    <string name="community_size_short">Kurz (bis %1$d)</string>
+    <string name="community_size_medium">Mittel (%1$d bis %2$d)</string>
+    <string name="community_size_long">Lang (ab %1$d)</string>
+    <string name="community_hide_added">Bereits hinzugefügte ausblenden</string>
+    <string name="community_not_added">Noch nicht hinzugefügt</string>
+    <string name="community_clear_all">Alle löschen</string>
+    <string name="community_clear_filters">Filter löschen</string>
+    <string name="community_found_none">Keine Road Maps gefunden</string>
+    <string name="community_found_none_search">Versuche es mit dem Namen eines Films oder einer Serie oder mit einem kürzeren Wort.</string>
+    <string name="community_found_none_filters">Keine Road Map passt zu allen diesen Filtern.</string>
+    <string name="community_found_still_on">Deine Filter sind noch aktiv.</string>
+    <string name="community_has">Enthält %1$s</string>
+    <string name="community_has_more">und %1$d weitere</string>
+    <string name="community_made_by">Erstellt von %1$s</string>
+    <string name="community_genre_action">Action</string>
+    <string name="community_genre_adventure">Abenteuer</string>
+    <string name="community_genre_animation">Animation</string>
+    <string name="community_genre_comedy">Komödie</string>
+    <string name="community_genre_crime">Krimi</string>
+    <string name="community_genre_documentary">Dokumentation</string>
+    <string name="community_genre_drama">Drama</string>
+    <string name="community_genre_family">Familie</string>
+    <string name="community_genre_fantasy">Fantasy</string>
+    <string name="community_genre_history">Geschichte</string>
+    <string name="community_genre_horror">Horror</string>
+    <string name="community_genre_music">Musik</string>
+    <string name="community_genre_mystery">Mystery</string>
+    <string name="community_genre_romance">Romantik</string>
+    <string name="community_genre_scifi">Science-Fiction</string>
+    <string name="community_genre_sports">Sport</string>
+    <string name="community_genre_superhero">Superhelden</string>
+    <string name="community_genre_thriller">Thriller</string>
+    <string name="community_genre_war">Krieg</string>
+    <string name="community_genre_western">Western</string>
+    <plurals name="community_n_maps">
+        <item quantity="one">%1$d Road Map</item>
+        <item quantity="other">%1$d Road Maps</item>
+    </plurals>
+    <plurals name="community_show_maps">
+        <item quantity="one">%1$d Road Map anzeigen</item>
+        <item quantity="other">%1$d Road Maps anzeigen</item>
+    </plurals>
+</resources>

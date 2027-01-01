@@ -58,6 +58,10 @@ class MusicPlaybackService : Service() {
             val intent = Intent(app, MusicPlaybackService::class.java)
             runCatching { ContextCompat.startForegroundService(app, intent) }
         }
+
+        /** Ends the service and its notification, which also lets go of the player. False when it isn't running. */
+        fun putAway(context: Context): Boolean =
+            running && context.applicationContext.let { it.stopService(Intent(it, MusicPlaybackService::class.java)) }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

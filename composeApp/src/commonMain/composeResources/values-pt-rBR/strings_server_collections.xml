@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="servers_collections">Coleções no Início</string>
+    <string name="servers_collections_note">Dê a uma coleção deste servidor a própria fileira. Mova ou oculte como qualquer outra.</string>
+    <string name="servers_collections_none">Este servidor não tem coleções.</string>
+</resources>

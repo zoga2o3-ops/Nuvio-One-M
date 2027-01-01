@@ -64,4 +64,18 @@ class PlayerLoadingSettingsTest {
         PlayerSettingsRepository.ensureLoaded()
         assertEquals(true, PlayerSettingsRepository.uiState.value.showPlayerLoadingStatus)
     }
+
+    @Test
+    fun theTitlePositionSurvivesReloadAndSync() {
+        PlayerSettingsRepository.ensureLoaded()
+        assertEquals(false, PlayerSettingsRepository.uiState.value.loadingTitleAtBottom)
+        PlayerSettingsRepository.setLoadingTitleAtBottom(true)
+        PlayerSettingsRepository.clearLocalState()
+        PlayerSettingsRepository.ensureLoaded()
+        assertEquals(true, PlayerSettingsRepository.uiState.value.loadingTitleAtBottom)
+        val payload = PlayerSettingsStorage.exportToSyncPayload()
+        PlayerSettingsStorage.saveLoadingTitleAtBottom(false)
+        PlayerSettingsStorage.replaceFromSyncPayload(payload)
+        assertEquals(true, PlayerSettingsStorage.loadLoadingTitleAtBottom())
+    }
 }

@@ -15,7 +15,21 @@ import kotlinx.serialization.json.JsonObject
 data class StatLine(val label: String, val away: String, val home: String, val awayValue: Double?, val homeValue: Double?)
 
 /** A game's leader: "PASSING · Patrick Mahomes · 22/31, 236 YDS, 1 TD". [teamId]: whose (for the dot's colour). */
-data class Performer(val category: String, val name: String, val line: String, val teamId: String?)
+data class Performer(
+    val category: String, val name: String, val line: String, val teamId: String?, val photo: String? = null,
+    val jersey: String? = null, val position: String? = null, val value: Double? = null
+)
+
+/** A player who did well beyond the leaders (from the box score): "24 PTS, 6 REB, 3 AST". */
+data class Standout(val name: String, val line: String, val teamId: String?, val photo: String?, val jersey: String?, val position: String?)
+
+enum class MomentKind { GOAL, YELLOW, RED, SUB, BREAK }
+
+/**
+ * One moment of a match: "67', goal, Erling Haaland". [home]: whose (null for half time and other
+ * breaks). [title]: who (or the break's name); [other]: who gave the pass, or who went off.
+ */
+data class GameMoment(val clock: String, val kind: MomentKind, val home: Boolean?, val title: String, val other: String? = null, val how: String? = null)
 
 /** A team's last results, newest last ("W", "L", "D"). */
 data class FormRow(val teamId: String?, val team: String, val results: List<String>)
@@ -49,7 +63,9 @@ data class GameExtras(
     val draw: Double? = null,
     /** The home team's chance through the game (0–1), oldest first. */
     val winHistory: List<Float> = emptyList(),
-    val lineups: List<Lineup> = emptyList()
+    val lineups: List<Lineup> = emptyList(),
+    val standouts: List<Standout> = emptyList(),
+    val moments: List<GameMoment> = emptyList()
 ) {
     val hasMatchInfo: Boolean get() = venue != null || tempF != null || referee != null || attendance != null
     val hasOdds: Boolean get() = homeWin != null && awayWin != null
@@ -84,7 +100,9 @@ internal object SportsExtras {
             performers = runCatching { performers(root) }.getOrDefault(emptyList()),
             form = runCatching { form(root, ::nameOf) }.getOrDefault(emptyList()),
             meetings = runCatching { meetings(root, ::nameOf) }.getOrDefault(emptyList()),
-            lineups = runCatching { lineups(root, ::nameOf) }.getOrDefault(emptyList())
+            lineups = runCatching { lineups(root, ::nameOf) }.getOrDefault(emptyList()),
+            standouts = runCatching { standouts(root) }.getOrDefault(emptyList()),
+            moments = runCatching { moments(root, homeId) }.getOrDefault(emptyList())
         ).let { e -> runCatching { table(root, e, setOfNotNull(homeId, awayId), names.values.toSet()) }.getOrDefault(e) }
             .let { e -> runCatching { info(root, e) }.getOrDefault(e) }
             .let { e -> runCatching { odds(root, e) }.getOrDefault(e) }
@@ -132,18 +150,20 @@ internal object SportsExtras {
             val teamId = t.obj("team")?.strOrNull("id")
             t.arr("leaders").objs().mapNotNull { cat ->
                 val top = cat.arr("leaders").objs().firstOrNull() ?: return@mapNotNull null
-                val name = top.obj("athlete")?.let { it.strOrNull("displayName") ?: it.strOrNull("shortName") } ?: return@mapNotNull null
+                val who = top.obj("athlete")
+                val name = who?.let { it.strOrNull("displayName") ?: it.strOrNull("shortName") } ?: return@mapNotNull null
                 Performer(
                     (cat.strOrNull("shortDisplayName") ?: cat.strOrNull("displayName") ?: cat.strOrNull("name") ?: "").uppercase()
                         .replace(" YARDS", "").replace("YARDS", "").trim(),
-                    name, top.strOrNull("displayValue") ?: "", teamId
+                    name, top.strOrNull("displayValue") ?: "", teamId, who.obj("headshot")?.strOrNull("href"), who.strOrNull("jersey"),
+                    who.obj("position")?.let { it.strOrNull("abbreviation") ?: it.strOrNull("displayName") }, top.numberOrNull("value") ?: num(top.strOrNull("displayValue"))
                 )
             }
         }
-        // Both teams' first two kinds (passing, then rushing…), each team's leader in turn.
+        // Every kind both teams have (passing, then rushing…), each team's leader in turn.
         val out = ArrayList<Performer>()
-        for (i in 0 until 3) for (list in byTeam) list.getOrNull(i)?.let { out += it }
-        return out.distinctBy { it.name + it.category }.take(4)
+        for (i in 0 until 5) for (list in byTeam) list.getOrNull(i)?.let { out += it }
+        return out.distinctBy { it.name + it.category }
     }
 
     // ---- last five
@@ -186,6 +206,76 @@ internal object SportsExtras {
             } else e.strOrNull("score")?.let { "$teamName $it $oppName" } ?: return@mapNotNull null
             Meeting(dateOf(e.strOrNull("gameDate")), text)
         }.take(3)
+    }
+
+    // ---- other players who did well (box scores with points)
+    private fun standouts(root: JsonObject): List<Standout> = root.obj("boxscore")?.arr("players").objs().flatMap { t ->
+        val teamId = t.obj("team")?.strOrNull("id")
+        val group = t.arr("statistics").objs().firstOrNull() ?: return@flatMap emptyList()
+        // By place in the list, so blanks have to stay.
+        fun cells(name: String, o: JsonObject = group) = o.arr(name)?.map { (it as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty() }
+        val labels = (cells("labels") ?: cells("names")).orEmpty().map { it.uppercase() }
+        val points = labels.indexOf("PTS").takeIf { it >= 0 } ?: return@flatMap emptyList()
+        group.arr("athletes").objs().mapNotNull { a ->
+            if (a.bool("didNotPlay")) return@mapNotNull null
+            val stats = cells("stats", a) ?: return@mapNotNull null
+            val who = a.obj("athlete") ?: return@mapNotNull null
+            val name = who.strOrNull("displayName") ?: who.strOrNull("shortName") ?: return@mapNotNull null
+            val line = listOf("PTS", "REB", "AST").mapNotNull { k ->
+                stats.getOrNull(labels.indexOf(k))?.takeIf { it.isNotBlank() && it != "--" }?.let { "$it $k" }
+            }.joinToString(", ")
+            val at = num(stats.getOrNull(points)) ?: return@mapNotNull null
+            at to Standout(name, line, teamId, who.obj("headshot")?.strOrNull("href"), who.strOrNull("jersey"),
+                who.obj("position")?.let { it.strOrNull("abbreviation") ?: it.strOrNull("displayName") })
+        }
+    }.sortedByDescending { it.first }.map { it.second }.take(8)
+
+    // ---- goals, cards, substitutions and breaks
+    private val MISSED = Regex("(?i)miss|saved|disallow|cancel")
+
+    private fun breakName(slug: String, words: String): String? = when {
+        slug == "halftime" || slug == "end-1st-half" || "half time" in words || "halftime" in words -> "Half time"
+        slug.startsWith("start-2nd") -> "Second half"
+        slug.startsWith("start-extra") || slug == "start-1st-extra-time" -> "Extra time"
+        slug.startsWith("start") && "shootout" in slug -> "Penalties"
+        slug in setOf("end-regular-time", "end-extra-time", "end-game", "end") || "full time" in words || "full-time" in words -> "Full time"
+        else -> null
+    }
+
+    internal fun moments(root: JsonObject, homeId: String?): List<GameMoment> = root.arr("keyEvents").objs().mapNotNull { k ->
+        val type = k.obj("type")
+        val slug = type?.str("type").orEmpty().lowercase()
+        val label = type?.str("text").orEmpty()
+        val words = "$slug $label".lowercase()
+        val pause = breakName(slug, words)
+        val kind = when {
+            "delay" in words -> return@mapNotNull null
+            pause != null -> MomentKind.BREAK
+            "substitution" in words -> MomentKind.SUB
+            "red card" in words || "red-card" in words -> MomentKind.RED
+            "yellow card" in words || "yellow-card" in words -> MomentKind.YELLOW
+            (k.bool("scoringPlay") || "goal" in words || "try" in words) && !MISSED.containsMatchIn(words) -> MomentKind.GOAL
+            else -> return@mapNotNull null
+        }
+        val clock = k.obj("clock")?.strOrNull("displayValue").orEmpty()
+        if (pause != null) return@mapNotNull GameMoment(clock, kind, null, pause)
+        val teamId = k.obj("team")?.strOrNull("id")
+        val home = teamId?.let { k.strOrNull("homeAway")?.let { side -> side == "home" } ?: (homeId != null && it == homeId) }
+        val people = k.arr("participants").objs().mapNotNull { p -> p.obj("athlete")?.let { it.strOrNull("displayName") ?: it.strOrNull("shortName") } }
+        val text = k.str("text")
+        when (kind) {
+            // "Substitution, Arsenal. Harry Maguire replaces Bryan Mbeumo."
+            MomentKind.SUB -> GameMoment(
+                clock, kind, home, people.getOrNull(0) ?: Regex("""\.\s*(.+?) replaces""").find(text)?.groupValues?.get(1) ?: label,
+                people.getOrNull(1) ?: Regex("""replaces (.+?)\.?$""").find(text)?.groupValues?.get(1)
+            )
+            MomentKind.GOAL -> {
+                val own = "own goal" in words || "own-goal" in words
+                GameMoment(clock, kind, home, people.firstOrNull() ?: label.ifBlank { "Goal" }, people.getOrNull(1)?.takeIf { !own },
+                    if (own) "Own goal" else label.substringAfter(" - ", "").ifBlank { k.strOrNull("detail") })
+            }
+            else -> GameMoment(clock, kind, home, people.firstOrNull() ?: k.strOrNull("shortText") ?: label)
+        }
     }
 
     // ---- line-ups (football)

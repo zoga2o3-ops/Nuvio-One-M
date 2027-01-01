@@ -89,10 +89,7 @@ fun SportsPage(
     onRecord: (SportsEvent, ChannelMatch) -> Unit,
 ) {
     // Keeps the scores fresh while this page is open.
-    DisposableEffect(repo) {
-        repo.setViewing(true)
-        onDispose { repo.setViewing(false) }
-    }
+    SportsOnScreen(repo)
     val events by repo.events.collectAsStateWithLifecycle()
     val matches by repo.matches.collectAsStateWithLifecycle()
     val loading by repo.loading.collectAsStateWithLifecycle()
@@ -104,7 +101,6 @@ fun SportsPage(
     var pickTeams by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<SportsEvent?>(null) }
     var fixFor by remember { mutableStateOf<SportsEvent?>(null) }
-    var windowChannel by remember { mutableStateOf<LiveChannel?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val reminderToast = stringResource(Res.string.live_tv_ui_you_ll_get_a_reminder)
     val sportsLabel = stringResource(Res.string.yt_tab_sports)
@@ -195,8 +191,12 @@ fun SportsPage(
         if (mode == "games") problem?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = Accent, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        windowChannel?.let { c ->
-            SportsVideoWindow(c, onFullScreen = { windowChannel = null; onWatch(c) }, onClose = { windowChannel = null })
+        SportsWindow.request?.let {
+            SportsVideoWindow(onFullScreen = {
+                val channel = SportsWindow.channel
+                SportsWindow.close()
+                channel?.let(onWatch)
+            })
         }
         if (mode == "games") Box(Modifier.weight(1f).fillMaxWidth()) {
             if (groups.isEmpty() && liveEvents.isEmpty()) {
@@ -291,7 +291,7 @@ fun SportsPage(
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             },
-            onWatch = { m -> if (settings.videoWindow) windowChannel = m.channel else onWatch(m.channel); opened = null },
+            onWatch = { m -> if (settings.videoWindow) SportsWindow.start(context, m.channel.key, liveTvRequest(m.channel, null, System.currentTimeMillis()), m.channel) else onWatch(m.channel); opened = null },
             onRecord = { m -> onRecord(ev, m); opened = null },
             onPlayVideo = { url, title ->
                 onWatch(

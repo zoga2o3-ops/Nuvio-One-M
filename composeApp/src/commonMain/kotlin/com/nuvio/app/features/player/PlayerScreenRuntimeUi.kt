@@ -326,7 +326,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
         val resolvedAutoEngine = resolvedAutoEngineState.value
 
-        if (playerSurfaceSourceUrl != null) {
+        val radioChannel = (activeVideoId ?: videoId).takeIf { (contentType ?: parentMetaType)?.startsWith("livetv", ignoreCase = true) == true }
+        if (playerSurfaceSourceUrl != null) androidx.compose.runtime.CompositionLocalProvider(com.nuvio.app.features.livetv.LocalLiveTvChannel provides radioChannel) {
             key(playbackKey) {
                 val active = remember { mutableStateOf(true) }
                 DisposableEffect(Unit) {
@@ -418,7 +419,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
 
         val isYouTube = (contentType ?: parentMetaType).equals("youtube", ignoreCase = true)
         var showYouTubePanel by remember { mutableStateOf(false) }
-        val youTubeAction = if (isYouTube && com.nuvio.app.features.youtube.YouTubeHost.playerPanel != null) {
+        val youTubeAction = if (isYouTube && !com.nuvio.app.features.kids.KidsProfiles.on && com.nuvio.app.features.youtube.YouTubeHost.playerPanel != null) {
             com.nuvio.app.features.youtube.YouTubeHost.playerControls
                 ?.invoke(activeVideoId ?: videoId.orEmpty()) { showYouTubePanel = true }
                 ?: com.nuvio.app.features.youtube.YouTubePlayerAction({ showYouTubePanel = true })
@@ -496,7 +497,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 panelVisible = showPartyPanel && !isInPip,
             )
             runtime.RenderPlayerModals()
-            if (isYouTube) {
+            // What YouTube would play next is nothing a parent chose.
+            if (isYouTube && !com.nuvio.app.features.kids.KidsProfiles.on) {
                 com.nuvio.app.features.youtube.YouTubeHost.playerOverlay?.invoke(
                     activeVideoId ?: videoId.orEmpty(),
                     playbackSnapshot.positionMs,
@@ -505,7 +507,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 ) { request -> com.nuvio.app.features.youtube.YouTubeHost.openVideo?.invoke(request) }
             }
             if ((contentType ?: parentMetaType)?.startsWith("livetv", ignoreCase = true) == true) {
-                com.nuvio.app.features.livetv.LiveTvHost.playerExtras?.invoke(activeVideoId ?: videoId.orEmpty())
+                // Nothing over the small picture-in-picture window.
+                if (!isInPip) androidx.compose.runtime.CompositionLocalProvider(
+                    com.nuvio.app.features.livetv.LocalLiveTvControlsShown provides (controlsVisible && !playerControlsLocked)
+                ) { com.nuvio.app.features.livetv.LiveTvHost.playerExtras?.invoke(activeVideoId ?: videoId.orEmpty()) }
             }
             // Casting: what's playing goes to the Cast device, this phone's picture pauses, and a panel shows where it is.
             val castUi by com.nuvio.app.features.cast.CastHost.ui.collectAsStateWithLifecycle()
@@ -942,6 +947,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         horizontalSafePadding = horizontalSafePadding,
         onUnlock = { unlockPlayerControls() },
         showOpeningOverlay = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null,
+        openingTitleAtBottom = playerSettingsUiState.loadingTitleAtBottom,
         backdropArtwork = if (isLiveTvPlayback) activeLogo?.takeIf(String::isNotBlank) ?: background ?: poster else background ?: poster,
         logo = if (isLiveTvPlayback) activeLogo else logo,
         title = if (isLiveTvPlayback) activeStreamTitle else title,

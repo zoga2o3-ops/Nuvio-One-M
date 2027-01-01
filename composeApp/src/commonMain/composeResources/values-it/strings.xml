@@ -2698,7 +2698,7 @@
 <string name="live_tv_settings_reload_description">I canali e la guida TV vengono salvati sul tuo dispositivo e riutilizzati quando apri l'app. Ricaricali qui per recuperare le ultime novità dai tuoi fornitori.</string>
 <string name="live_tv_settings_reload_channels">Ricarica i canali</string>
 <string name="live_tv_ui_show_or_hide_groups">Mostra o nascondi gruppi</string>
-<string name="live_tv_ui_show_or_hide_groups_description">Scegli quali gruppi mostrare nell\'elenco dei canali e nel menu dei gruppi.</string>
+<string name="live_tv_ui_show_or_hide_groups_description">Scegli quali gruppi mostrare nell'elenco dei canali e nel menu dei gruppi.</string>
 <string name="live_tv_ui_hide_all_groups">Nascondi tutti</string>
 <string name="live_tv_ui_show_all_groups">Mostra tutti</string>
 <string name="live_tv_ui_group_channel_count">%1$d canali</string>
@@ -2788,10 +2788,10 @@
 <string name="settings_trakt_auth_method_browser">Reindirizzamento del browser</string>
 <string name="settings_trakt_auth_method_browser_description">Apri Trakt login e torna a Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Codice dispositivo</string>
-<string name="settings_trakt_auth_method_device_description">Inserisci un codice su trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Inserisci un codice su auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Copia il codice</string>
 <string name="settings_trakt_device_code_copied">Trakt codice di attivazione copiato negli appunti.</string>
-<string name="settings_trakt_device_approval_redirect">Apri trakt.tv/activate, inserisci il codice mostrato di seguito e tieni aperto Nuvio finché Trakt non conferma l'autorizzazione.</string>
+<string name="settings_trakt_device_approval_redirect">Apri auth.trakt.tv/activate, inserisci il codice mostrato di seguito e tieni aperto Nuvio finché Trakt non conferma l'autorizzazione.</string>
 <string name="settings_trakt_device_finish_sign_in">Completa l'attivazione Trakt con il codice del tuo dispositivo</string>
 <string name="settings_trakt_device_sign_in_description">Connettiti con un codice dispositivo Trakt. Questo metodo funziona con LiveContainer.</string>
 <string name="settings_trakt_open_activate">Apri Trakt Attiva</string>
@@ -3194,7 +3194,7 @@
 <string name="live_tv_ui_m3u_link">Collegamento M3U</string>
 <string name="live_tv_ui_portal_address">Indirizzo del portale</string>
 <string name="live_tv_ui_sort_by">Ordina per</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Nascondi questa categoria o bloccala in modo che abbia bisogno del tuo PIN. \"Mostra nascosti\" riporta indietro quelli nascosti.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Nascondi questa categoria o bloccala in modo che abbia bisogno del tuo PIN. "Mostra nascosti" riporta indietro quelli nascosti.</string>
 <string name="live_tv_ui_genre">Genere</string>
 <string name="live_tv_ui_enter_your_pin">Inserisci il tuo PIN</string>
 <string name="live_tv_ui_set_a_pin">Imposta un PIN</string>
@@ -3959,7 +3959,7 @@
 <string name="live_tv_ui_stop_recording">Interrompi la registrazione</string>
 <string name="live_tv_ui_always">Sempre</string>
 <string name="live_tv_ui_match_the_picture_motion">Abbina l'immagine (movimento più fluido)</string>
-<string name="live_tv_ui_remove_tags_hint">Rimuovi tag come \"US:\" o \"HD\" dai nomi.</string>
+<string name="live_tv_ui_remove_tags_hint">Rimuovi tag come "US:" o "HD" dai nomi.</string>
 <string name="live_tv_ui_removing">Rimozione: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">Mantieni le stesse playlist, guide, preferiti, scelte di sport e calendario e impostazioni della TV in diretta su tutti i tuoi dispositivi. La stessa copia salvata utilizzata dall'app TV. Utilizza questa o la sincronizzazione di Google Drive, non entrambe.</string>
 <string name="live_tv_ui_last_synced">Ultima sincronizzazione %1$s.</string>

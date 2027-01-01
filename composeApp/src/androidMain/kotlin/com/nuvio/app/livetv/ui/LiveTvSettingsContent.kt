@@ -4,6 +4,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.nuvio.app.livetv.data.UpdateInterval
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -41,6 +43,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import com.nuvio.app.hub.*
+import org.jetbrains.compose.resources.StringResource
 import com.nuvio.app.livetv.LiveTv
 import com.nuvio.app.livetv.model.ChannelSort
 import com.nuvio.app.livetv.model.ZapMode
@@ -51,8 +68,6 @@ import com.nuvio.app.livetv.data.toCustomEntry
 import com.nuvio.app.livetv.record.SmbClient
 import com.nuvio.app.livetv.record.SmbConfig
 import com.nuvio.app.livetv.record.SmbSettings
-import com.nuvio.app.features.settings.SettingsGroup
-import com.nuvio.app.features.settings.SettingsSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,29 +75,116 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
-/** The Live TV settings page, shown inside Nuvio's settings. */
+/** The topics of the Live TV settings that have rows of their own, in the order they are listed. */
+private enum class Topic(val id: String, val icon: ImageVector, val title: StringResource, val line: StringResource) {
+    CHANNELS("chan", Icons.Rounded.Tv, Res.string.ltv_topic_channels, Res.string.ltv_topic_channels_line),
+    LOOPS("loops", Icons.Rounded.DashboardCustomize, Res.string.hub_your_24_7_channels, Res.string.ltv_topic_loops_line),
+    GUIDE("guide", Icons.Rounded.CalendarViewWeek, Res.string.live_tv_ui_guide, Res.string.ltv_topic_guide_line),
+    PLAYBACK("play", Icons.Rounded.PlayArrow, Res.string.compose_settings_page_playback, Res.string.ltv_topic_play_line),
+    PAUSE("pause", Icons.Rounded.Replay, Res.string.live_tv_ui_pause_and_rewind, Res.string.ltv_topic_pause_line),
+    RECORDINGS("recs", Icons.Rounded.FiberManualRecord, Res.string.live_tv_ui_recordings, Res.string.ltv_topic_recs_line),
+    SCREEN("screen", Icons.Rounded.Layers, Res.string.live_tv_ui_on_screen, Res.string.ltv_topic_screen_line),
+    LOOK("look", Icons.Rounded.Palette, Res.string.ltv_topic_look, Res.string.ltv_topic_look_line),
+    HOME("home", Icons.Rounded.Home, Res.string.live_tv_ui_home_screen, Res.string.ltv_topic_home_line),
+    SPORTS("sports", Icons.Rounded.SportsSoccer, Res.string.yt_tab_sports, Res.string.ltv_topic_sports_line),
+    LOCK("lock", Icons.Rounded.Lock, Res.string.live_tv_ui_parental_controls, Res.string.ltv_topic_lock_line),
+    SYNC("sync", Icons.Rounded.CloudSync, Res.string.ltv_topic_sync, Res.string.ltv_topic_sync_line),
+    RESET("reset", Icons.Rounded.RestartAlt, Res.string.ltv_topic_reset, Res.string.ltv_topic_reset_line),
+}
+
+/** Pages that are more than a list of rows. */
+internal object LiveSettingsPage {
+    const val SOURCES = "sources"
+    const val GROUPS = "groups"
+    const val ORDER = "order"
+    const val HIDDEN = "hidden"
+    const val RECORDINGS = "recs"
+}
+
+/** What is being looked for in the settings; the rows that don't match step aside. */
+private val LocalFind = compositionLocalOf { "" }
+
+@Composable
+private fun found(vararg texts: String?): Boolean = LocalFind.current.let { f -> f.isBlank() || texts.any { it != null && it.contains(f, true) } }
+
+/** The Live TV settings: the topics, and a search box that goes through every setting in them. */
 @Composable
 fun LiveTvSettingsContent() {
     val context = LocalContext.current.applicationContext
+    val vm: LiveTvViewModel = viewModel { LiveTvViewModel(context) }
+    var find by rememberSaveable { mutableStateOf("") }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val user by vm.user.collectAsStateWithLifecycle()
+    val words = find.trim()
+    @Composable fun Row(icon: ImageVector, title: String, line: String, to: String, value: Int = 0) {
+        if (found(title, line)) HubItem(title, sub = line, icon = icon, value = value.takeIf { it > 0 }?.toString(), opens = true) { page = to }
+    }
+    @Composable fun Row(t: Topic) = Row(t.icon, stringResource(t.title), stringResource(t.line), t.id)
+    CompositionLocalProvider(LocalFind provides words) {
+        Column(Modifier.fillMaxWidth()) {
+            HubSearch(find, stringResource(Res.string.ltv_search_settings), Modifier.padding(top = 4.dp, bottom = 6.dp)) { find = it }
+            LiveUnlessEmpty(none = { LiveNothing(stringResource(Res.string.ltv_no_setting)) }) {
+                SettingsBlock(stringResource(Res.string.live_tv_section_channels)) {
+                    val lists = playlists.count { !it.isSeries }
+                    Row(
+                        Icons.Rounded.PlaylistPlay, stringResource(Res.string.ltv_playlists_and_guides),
+                        if (lists > 0) stringResource(Res.string.ltv_playlists_count, lists) else stringResource(Res.string.live_tv_ui_add_a_playlist), LiveSettingsPage.SOURCES
+                    )
+                    Row(Icons.Rounded.Visibility, stringResource(Res.string.live_tv_ui_show_or_hide_groups), stringResource(Res.string.live_tv_ui_show_or_hide_groups_description), LiveSettingsPage.GROUPS)
+                    Row(Icons.Rounded.SwapVert, stringResource(Res.string.live_tv_ui_order_of_groups), stringResource(Res.string.ltv_order_line), LiveSettingsPage.ORDER)
+                    Row(Topic.CHANNELS)
+                    Row(Icons.Rounded.VisibilityOff, stringResource(Res.string.ltv_hidden_channels), stringResource(Res.string.ltv_hidden_line), LiveSettingsPage.HIDDEN, user.hiddenChannels.size + user.hiddenGroups.size)
+                    Row(Topic.LOOPS)
+                }
+                SettingsBlock(stringResource(Res.string.ltv_topics_watching)) { listOf(Topic.GUIDE, Topic.PLAYBACK, Topic.PAUSE, Topic.RECORDINGS, Topic.SCREEN).forEach { Row(it) } }
+                SettingsBlock(stringResource(Res.string.ltv_topics_app)) { listOf(Topic.LOOK, Topic.HOME, Topic.SPORTS, Topic.LOCK, Topic.SYNC, Topic.RESET).forEach { Row(it) } }
+                if (words.length > 1) LiveTvTopic(null, vm)
+            }
+        }
+    }
+    page?.let { LiveTvSettingsPages(it, vm) { page = null } }
+}
+
+/** One page of the settings over whatever is open, from the settings themselves or from Live TV's own menus. */
+@Composable
+internal fun LiveTvSettingsPages(page: String, vm: LiveTvViewModel, onDismiss: () -> Unit) {
+    when (page) {
+        LiveSettingsPage.SOURCES -> LiveTvSourcesPage(vm, onDismiss)
+        LiveSettingsPage.GROUPS -> GroupVisibilityPage(vm, onDismiss)
+        LiveSettingsPage.ORDER -> GroupOrderPage(vm, onDismiss)
+        LiveSettingsPage.HIDDEN -> {
+            val user by vm.user.collectAsStateWithLifecycle()
+            val channels by vm.allChannels.collectAsStateWithLifecycle()
+            HiddenDialog(
+                groups = user.hiddenGroups.map { id -> id to (user.groupNames[id] ?: channels.firstOrNull { it.groupId == id }?.group ?: id) },
+                channels = channels.filter { it.key in user.hiddenChannels },
+                onShowGroup = { vm.setGroupHidden(it, false) }, onShowChannel = { vm.setChannelHidden(it, false) }, onShowAll = { vm.showAllHidden() }, onDismiss = onDismiss,
+            )
+        }
+        else -> Topic.entries.firstOrNull { it.id == page }?.let { t ->
+            LiveFullPage(stringResource(t.title), onDismiss) {
+                CompositionLocalProvider(LocalFind provides "", LocalInset provides true) { LiveScroll { LiveTvTopic(page, vm) } }
+            }
+        }
+    }
+}
+
+/** The settings of one topic, or of all of them for the search. */
+@Composable
+private fun LiveTvTopic(only: String?, sources: LiveTvViewModel) {
+    val context = LocalContext.current.applicationContext
     val live = remember { LiveTv.get(context) }
+    LaunchedEffect(Unit) {
+        // Counts a shared channel out when its last copy here is removed.
+        com.nuvio.app.livetv.community.CommunityModel.get(context)
+    }
     val settings by live.prefs.settings.collectAsStateWithLifecycle(initialValue = LiveTvSettings())
     val profileId by live.profile.activeProfileId.collectAsStateWithLifecycle()
-    // The same sources the Live TV page uses, so playlists and guides can be managed here too.
-    val sources: LiveTvViewModel = viewModel { LiveTvViewModel(context) }
     val playlists by sources.playlists.collectAsStateWithLifecycle()
-    val installedAddons by sources.installedAddons.collectAsStateWithLifecycle()
-    val epgs by sources.epgSources.collectAsStateWithLifecycle()
-    val playlistAccounts by sources.accounts.collectAsStateWithLifecycle()
-    val sourceStatus by sources.status.collectAsStateWithLifecycle()
     val user by sources.user.collectAsStateWithLifecycle()
     val allChannels by sources.allChannels.collectAsStateWithLifecycle()
-    var showPlaylists by remember { mutableStateOf(false) }
-    var showAddonChannels by remember { mutableStateOf(false) }
-    var showPlaylistVisibility by remember { mutableStateOf(false) }
-    var showAddPlaylist by remember { mutableStateOf(false) }
-    var showAddEpg by remember { mutableStateOf(false) }
     var showGroupTags by remember { mutableStateOf(false) }
-    var showGroupVisibility by remember { mutableStateOf(false) }
     var groupTags by remember { mutableStateOf<List<LiveTvGroupTags.Tag>>(emptyList()) }
     var scanningTags by remember { mutableStateOf(false) }
     val notifications = rememberLiveTvNotificationPermission()
@@ -90,42 +192,22 @@ fun LiveTvSettingsContent() {
     fun change(transform: (LiveTvSettings) -> LiveTvSettings) {
         scope.launch { live.prefs.updateSettings(transform) }
     }
+    var unlock by remember { mutableStateOf<String?>(null) }
     var pinStep by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var editHomeRowTitle by remember { mutableStateOf(false) }
     var showSmbConfig by remember { mutableStateOf(false) }
     var smbConfig by remember { mutableStateOf(SmbSettings.load(context)) }
 
-    val isTablet = LocalConfiguration.current.screenWidthDp >= 600
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         Column(Modifier.fillMaxWidth()) {
-            SettingsBlock(stringResource(Res.string.live_tv_ui_playlists_and_guide), isTablet) {
-            ActionLine(
-                title = stringResource(Res.string.live_tv_ui_playlists_and_guide),
-                detail = if (sourceStatus.loading) {
-                    sourceStatus.message?.takeIf { it.isNotBlank() }
-                        ?: stringResource(Res.string.live_tv_ui_working)
-                } else {
-                    stringResource(Res.string.live_tv_settings_source_counts, playlists.size, epgs.size)
-                },
-            ) { showPlaylists = true }
-            if (playlists.isNotEmpty()) {
-                ActionLine(
-                    title = stringResource(Res.string.live_tv_ui_playlists_on_this_profile),
-                    detail = stringResource(Res.string.live_tv_ui_playlists_on_this_profile_hint),
-                ) { showPlaylistVisibility = true }
+            if (only == null || only == "look") SettingsBlock(stringResource(Res.string.ltv_look)) {
+                val newLook = stringResource(Res.string.ltv_look_new)
+                val classicLook = stringResource(Res.string.ltv_look_classic)
+                val classic = LiveTvLook.classic(context)
+                ChoiceRow(stringResource(Res.string.ltv_look), if (classic) classicLook else newLook, listOf(newLook to false, classicLook to true)) { LiveTvLook.setClassic(context, it) }
             }
-            ActionLine(
-                title = stringResource(Res.string.live_tv_ui_update_all),
-                detail = stringResource(Res.string.live_tv_settings_update_all_description),
-            ) { sources.refresh() }
-            ActionLine(
-                title = stringResource(Res.string.live_tv_addon_channels),
-                detail = stringResource(Res.string.live_tv_addon_channels_hint),
-            ) { showAddonChannels = true }
-
-            }
-            SettingsBlock(stringResource(Res.string.live_tv_section_channels), isTablet) {
+            if (only == null || only == "chan") SettingsBlock(if (only == null) stringResource(Res.string.live_tv_section_channels) else null) {
             ChoiceRow(
                 stringResource(Res.string.live_tv_ui_sort_channels),
                 when (settings.channelSort) { ChannelSort.PLAYLIST -> stringResource(Res.string.live_tv_ui_as_in_the_playlist); ChannelSort.NUMBER -> stringResource(Res.string.live_tv_ui_by_number); ChannelSort.NAME -> stringResource(Res.string.live_tv_ui_by_name) },
@@ -137,11 +219,6 @@ fun LiveTvSettingsContent() {
                 listOf(stringResource(Res.string.live_tv_ui_current_group) to ZapMode.GROUP, stringResource(Res.string.live_tv_ui_all_channels_choice) to ZapMode.ALL),
             ) { v -> change { it.copy(zapMode = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_reverse_channel_up_down), "Up goes to the previous channel instead of the next one.", settings.reverseZap) { v -> change { it.copy(reverseZap = v) } }
-            ChoiceRow(
-                stringResource(Res.string.live_tv_ui_order_of_groups),
-                when (settings.groupSort) { "playlist" -> stringResource(Res.string.live_tv_ui_as_in_the_playlist); "name" -> "A to Z"; else -> "Mine" },
-                listOf("Mine (long-press a group to move it)" to "custom", stringResource(Res.string.live_tv_ui_as_in_the_playlist) to "playlist", "A to Z" to "name"),
-            ) { v -> change { it.copy(groupSort = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_remember_the_last_group), "Open Live TV on the group you were in.", settings.rememberLastGroup) { v -> change { it.copy(rememberLastGroup = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_all_channels_group), null, settings.showAllChannelsGroup) { v -> change { it.copy(showAllChannelsGroup = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_favorites_group), null, settings.showFavoritesGroup) { v -> change { it.copy(showFavoritesGroup = v) } }
@@ -159,10 +236,6 @@ fun LiveTvSettingsContent() {
                     stringResource(Res.string.live_tv_ui_group_tags_selected, user.groupTagFilters.size)
                 },
             ) { showGroupTags = true }
-            ActionLine(
-                title = stringResource(Res.string.live_tv_ui_show_or_hide_groups),
-                detail = stringResource(Res.string.live_tv_ui_show_or_hide_groups_description),
-            ) { showGroupVisibility = true }
             var editNames by remember { mutableStateOf(false) }
             ActionLine(stringResource(Res.string.live_tv_ui_clean_up_channel_names), if (settings.nameRemovals.isBlank()) stringResource(Res.string.live_tv_ui_remove_tags_hint) else stringResource(Res.string.live_tv_ui_removing, settings.nameRemovals)) { editNames = true }
             SwitchRow(stringResource(Res.string.live_tv_ui_also_clean_group_names), "Take the same words off group names too.", settings.cleanGroupNames) { v -> change { it.copy(cleanGroupNames = v) } }
@@ -178,143 +251,36 @@ fun LiveTvSettingsContent() {
             ActionLine(stringResource(Res.string.live_tv_ui_put_channels_back_in_playlist_order), "Forget the order you set with Move earlier / later.") { scope.launch { live.prefs.resetChannelOrder() } }
 
             }
-            // Custom 24/7 series channels (managed here, like on TV; the aggregate playlist
-            // itself is kept out of the playlist lists below).
-            val seriesAggregate = playlists.firstOrNull { it.id == com.nuvio.app.livetv.data.SeriesChannels.AGGREGATE_ID }
-            val seriesEntries = seriesAggregate?.let {
-                com.nuvio.app.livetv.data.SeriesChannels.parseEntries(it.seriesEntries)
-            }.orEmpty()
-            var removeSeriesEntry by remember { mutableStateOf<com.nuvio.app.livetv.data.SeriesChannels.Entry?>(null) }
-            if (seriesEntries.isNotEmpty()) {
-                SettingsBlock(stringResource(Res.string.live_tv_series_channels_title), isTablet) {
-                    seriesEntries.forEach { entry ->
-                        ActionLine(
-                            title = entry.name.ifBlank { entry.seriesId },
-                            detail = stringResource(Res.string.live_tv_series_channel_remove),
-                        ) { removeSeriesEntry = entry }
+            // Your 24/7 channels. The list that holds them has no link, so it isn't among the playlists; its switch is here.
+            val aggregate = playlists.firstOrNull { it.id == com.nuvio.app.livetv.data.SeriesChannels.AGGREGATE_ID }
+            val entries = aggregate?.let { com.nuvio.app.livetv.data.SeriesChannels.parseEntries(it.seriesEntries) }.orEmpty()
+            var removeEntry by remember { mutableStateOf<com.nuvio.app.livetv.data.SeriesChannels.Entry?>(null) }
+            if (only == null || only == "loops") SettingsBlock(if (only == null) stringResource(Res.string.hub_your_24_7_channels) else null) {
+                if (aggregate != null) {
+                    val on = aggregate.enabled && aggregate.id !in user.hiddenPlaylists
+                    SwitchRow(stringResource(Res.string.ltv_show_loops), stringResource(Res.string.ltv_show_loops_line), on) { v ->
+                        if (v && !aggregate.enabled) sources.setPlaylistEnabled(aggregate.id, true)
+                        sources.setPlaylistVisible(aggregate.id, v)
+                    }
+                }
+                ActionLine(stringResource(Res.string.hub_your_24_7_channels), stringResource(Res.string.hub_channel_builder_line), Icons.Rounded.DashboardCustomize) {
+                    com.nuvio.app.features.hub.HubHost.open?.invoke(com.nuvio.app.features.hub.HubPages.CHANNELS, "")
+                }
+                ActionLine(stringResource(Res.string.hub_browse_community), stringResource(Res.string.hub_channels_other_people_made), Icons.Rounded.People) {
+                    com.nuvio.app.features.hub.HubHost.open?.invoke(com.nuvio.app.features.hub.HubPages.COMMUNITY, "")
+                }
+                entries.forEach { e -> ActionLine(e.name.ifBlank { e.seriesId }, stringResource(Res.string.live_tv_series_channel_remove), Icons.Rounded.Tv) { removeEntry = e } }
+            }
+            removeEntry?.let { entry ->
+                LiveAsk(entry.name, stringResource(Res.string.live_tv_series_channel_remove_confirm, entry.name), stringResource(Res.string.live_tv_series_channel_remove), { removeEntry = null }) {
+                    removeEntry = null
+                    scope.launch {
+                        live.repository.removeSeriesChannel(setOf(entry.seriesId))
+                        tell(context, getString(Res.string.live_tv_series_channel_removed_notice, entry.name))
                     }
                 }
             }
-            removeSeriesEntry?.let { entry ->
-                AlertDialog(
-                    onDismissRequest = { removeSeriesEntry = null },
-                    title = { Text(entry.name) },
-                    text = { Text(stringResource(Res.string.live_tv_series_channel_remove_confirm, entry.name)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            removeSeriesEntry = null
-                            scope.launch {
-                                live.repository.removeSeriesChannel(setOf(entry.seriesId))
-                                com.nuvio.app.core.ui.NuvioToastController.show(
-                                    getString(Res.string.live_tv_series_channel_removed_notice, entry.name)
-                                )
-                            }
-                        }) { Text(stringResource(Res.string.live_tv_series_channel_remove)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { removeSeriesEntry = null }) {
-                            Text(stringResource(Res.string.action_cancel))
-                        }
-                    },
-                )
-            }
-            // Build-your-own 24/7 channels (separate synced JSON store, see CustomChannels).
-            val homeState by com.nuvio.app.features.home.HomeRepository.uiState.collectAsStateWithLifecycle()
-            val catalogTitles = remember(homeState.sections) {
-                homeState.sections.flatMap { it.items }.distinctBy { "${it.type}:${it.id}" }
-            }
-            var customChannels by remember { mutableStateOf<List<com.nuvio.app.livetv.data.CustomChannelDef>>(emptyList()) }
-            var customRefreshTick by remember { mutableStateOf(0) }
-            LaunchedEffect(customRefreshTick) {
-                customChannels = live.repository.customChannels()
-            }
-            var editChannel by remember { mutableStateOf<com.nuvio.app.livetv.data.CustomChannelDef?>(null) }
-            var showCatalog by remember { mutableStateOf(false) }
-            var catalogTargetId by remember { mutableStateOf<String?>(null) }
-            var pendingItem by remember { mutableStateOf<com.nuvio.app.features.home.MetaPreview?>(null) }
-            var pendingMeta by remember { mutableStateOf<com.nuvio.app.features.details.MetaDetails?>(null) }
-            var removeCustomDef by remember { mutableStateOf<com.nuvio.app.livetv.data.CustomChannelDef?>(null) }
-            LaunchedEffect(pendingItem) {
-                val item = pendingItem ?: return@LaunchedEffect
-                val type = if (item.type.equals("tv", true) || item.type.equals("anime", true)) "series" else item.type
-                pendingMeta = runCatching {
-                    com.nuvio.app.features.details.MetaDetailsRepository.fetch(type = type, id = item.id)
-                }.getOrNull()
-                pendingItem = null
-            }
-            SettingsBlock(stringResource(Res.string.live_tv_custom_channels_title), isTablet) {
-                customChannels.forEach { def ->
-                    ActionLine(
-                        title = def.name,
-                        detail = "Custom 24/7 channel · ${def.entries.size} items · ${if (def.shuffle) "Shuffle" else "In order"}",
-                    ) { editChannel = def }
-                }
-                ActionLine(
-                    title = "+ New custom channel",
-                    detail = "Build a channel from shows and films",
-                ) { catalogTargetId = null; showCatalog = true }
-            }
-            if (showCatalog) {
-                CatalogTitlePickerDialog(
-                    items = catalogTitles,
-                    onDismiss = { showCatalog = false },
-                    onPick = { pendingItem = it; showCatalog = false },
-                )
-            }
-            pendingMeta?.let { meta ->
-                AddToChannelDialog(
-                    title = meta.name,
-                    seasons = metaSeasonOptions(meta),
-                    movie = metaMovieEntry(meta),
-                    existingChannels = customChannels,
-                    initialChannelId = catalogTargetId,
-                    onDismiss = { pendingMeta = null; catalogTargetId = null },
-                    onConfirm = { targetId, newName, shuffle, entries ->
-                        scope.launch {
-                            val customEntries = entries.map { it.toCustomEntry() }
-                            if (targetId == null) {
-                                live.repository.createCustomChannel(newName, meta.poster, shuffle, customEntries)
-                            } else {
-                                live.repository.addEntriesToCustomChannel(targetId, customEntries)
-                            }
-                            customRefreshTick++
-                        }
-                        pendingMeta = null
-                        catalogTargetId = null
-                    },
-                )
-            }
-            editChannel?.let { def ->
-                EditCustomChannelDialog(
-                    def = def,
-                    onDismiss = { editChannel = null },
-                    onAddTitle = { catalogTargetId = def.id; showCatalog = true; editChannel = null },
-                    onSave = { updated ->
-                        scope.launch { live.repository.updateCustomChannel(updated); customRefreshTick++ }
-                        editChannel = null
-                    },
-                    onRemoveChannel = { removeCustomDef = def },
-                )
-            }
-            removeCustomDef?.let { def ->
-                AlertDialog(
-                    onDismissRequest = { removeCustomDef = null },
-                    title = { Text("Remove this 24/7 channel?") },
-                    text = { Text("\"${def.name}\" will be taken out of Live TV. Its recordings stay.") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            removeCustomDef = null
-                            scope.launch { live.repository.removeCustomChannel(def.id); customRefreshTick++ }
-                        }) { Text("Remove") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { removeCustomDef = null }) {
-                            Text(stringResource(Res.string.action_cancel))
-                        }
-                    },
-                )
-            }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_guide), isTablet) {
+            if (only == null || only == "guide") SettingsBlock(if (only == null) stringResource(Res.string.live_tv_ui_guide) else null) {
             SwitchRow(stringResource(Res.string.live_tv_ui_24_hour_clock), null, settings.use24HourClock) { v -> change { it.copy(use24HourClock = v) } }
             StepperRow(stringResource(Res.string.live_tv_ui_shift_the_guide), "${settings.epgOffsetMinutes / 60.0} hours".replace(".0 ", " "),
                 onMinus = { change { it.copy(epgOffsetMinutes = (it.epgOffsetMinutes - 30).coerceAtLeast(-12 * 60)) } },
@@ -325,10 +291,14 @@ fun LiveTvSettingsContent() {
             StepperRow(stringResource(Res.string.live_tv_ui_past_programmes), "${settings.epgPastHours} hours back",
                 onMinus = { change { it.copy(epgPastHours = (it.epgPastHours - 12).coerceAtLeast(0)) } },
                 onPlus = { change { it.copy(epgPastHours = (it.epgPastHours + 12).coerceAtMost(7 * 24)) } })
+            val compact = stringResource(Res.string.ltv_size_compact)
+            val standard = stringResource(Res.string.ltv_size_standard)
+            val large = stringResource(Res.string.live_tv_ui_large)
+            val largest = stringResource(Res.string.live_tv_ui_extra_large)
             ChoiceRow(
                 stringResource(Res.string.live_tv_ui_guide_size),
-                when (settings.guideSize) { stringResource(Res.string.live_tv_ui_compact) -> "Compact"; stringResource(Res.string.live_tv_ui_large) -> "Large"; stringResource(Res.string.live_tv_ui_xlarge) -> "Extra large"; else -> "Standard" },
-                listOf("Compact" to stringResource(Res.string.live_tv_ui_compact), "Standard" to "STANDARD", "Large" to stringResource(Res.string.live_tv_ui_large), "Extra large" to stringResource(Res.string.live_tv_ui_xlarge)),
+                when (settings.guideSize) { "COMPACT" -> compact; "LARGE" -> large; "XLARGE" -> largest; else -> standard },
+                listOf(compact to "COMPACT", standard to "STANDARD", large to "LARGE", largest to "XLARGE"),
             ) { v -> change { it.copy(guideSize = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_show_start_and_end_times), "Both times under each show, in taller rows.", settings.showProgramTimes) { v -> change { it.copy(showProgramTimes = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_show_episode_numbers), "\"S2 E5\" under a show's name.", settings.showEpisodeNumbers) { v -> change { it.copy(showEpisodeNumbers = v) } }
@@ -353,7 +323,7 @@ fun LiveTvSettingsContent() {
             ) { v -> change { it.copy(playlistRefreshHours = v) } }
 
             }
-            SettingsBlock(stringResource(Res.string.compose_settings_page_playback), isTablet) {
+            if (only == null || only == "play") SettingsBlock(if (only == null) stringResource(Res.string.compose_settings_page_playback) else null) {
             SwitchRow(stringResource(Res.string.live_tv_ui_reconnect_when_a_channel_drops), "Try again a few times before giving up.", settings.autoReconnect) { v -> change { it.copy(autoReconnect = v) } }
             SwitchRow(stringResource(Res.string.live_tv_ui_prefer_hls_for_catch_up), "Gives replays a length, so you can skip around.", settings.catchupPreferHls) { v -> change { it.copy(catchupPreferHls = v) } }
             StepperRow(stringResource(Res.string.live_tv_ui_catch_up_time_shift), "${settings.catchupShiftMinutes} minutes",
@@ -375,7 +345,7 @@ fun LiveTvSettingsContent() {
             ) { v -> change { it.copy(frameRateMode = v) } }
 
             }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_pause_and_rewind), isTablet) {
+            if (only == null || only == "pause") SettingsBlock(if (only == null) stringResource(Res.string.live_tv_ui_pause_and_rewind) else null) {
             SwitchRow(stringResource(Res.string.live_tv_ui_pause_and_rewind), "Pausing a channel keeps recording it, so you carry on where you stopped.", settings.timeshiftEnabled) { v -> change { it.copy(timeshiftEnabled = v) } }
             StepperRow(stringResource(Res.string.live_tv_ui_keep_the_last), "${settings.timeshiftMinutes} minutes",
                 onMinus = { change { it.copy(timeshiftMinutes = (it.timeshiftMinutes - 5).coerceAtLeast(5)) } },
@@ -383,14 +353,14 @@ fun LiveTvSettingsContent() {
             SwitchRow(stringResource(Res.string.live_tv_ui_rewind_anytime), "Keep the last minutes while you watch, so you can rewind without pausing. Uses a second connection to your provider.", settings.rewindAlways) { v -> change { it.copy(rewindAlways = v) } }
 
             }
-            SettingsBlock(stringResource(Res.string.yt_tab_sports), isTablet) {
+            if (only == null || only == "sports") SettingsBlock(if (only == null) stringResource(Res.string.yt_tab_sports) else null) {
             val sports = remember { live.sports }
             val sportsSettings by sports.settings.collectAsStateWithLifecycle()
             if (!notifications.canNotify) {
                 ActionLine(
                     stringResource(Res.string.live_tv_ui_turn_on_notifications),
                     stringResource(Res.string.live_tv_ui_scoring_alerts_and_team_reminders_need_notification_permissi),
-                    notifications.ask,
+                    onClick = notifications.ask,
                 )
             }
             ChoiceRow(
@@ -423,7 +393,7 @@ fun LiveTvSettingsContent() {
             ActionLine(stringResource(Res.string.live_tv_ui_forget_the_channels_i_picked), "Undo every \"Wrong channel?\" fix.") { sports.clearFixes() }
 
             }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_recordings), isTablet) {
+            if (only == null || only == "recs") SettingsBlock(if (only == null) stringResource(Res.string.live_tv_ui_recordings) else null) {
             StepperRow(stringResource(Res.string.live_tv_ui_start_recording_early), "${settings.recordPreMinutes} minutes",
                 onMinus = { change { it.copy(recordPreMinutes = (it.recordPreMinutes - 1).coerceAtLeast(0)) } },
                 onPlus = { change { it.copy(recordPreMinutes = (it.recordPreMinutes + 1).coerceAtMost(30)) } })
@@ -459,7 +429,7 @@ fun LiveTvSettingsContent() {
             ) { v -> change { it.copy(recordingSpaceRule = v) } }
 
             }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_on_screen), isTablet) {
+            if (only == null || only == "screen") SettingsBlock(if (only == null) stringResource(Res.string.live_tv_ui_on_screen) else null) {
             SwitchRow(stringResource(Res.string.live_tv_ui_4k_fhd_hd_badges), "Next to channels you've watched.", settings.showQualityBadges) { v -> change { it.copy(showQualityBadges = v) } }
             ChoiceRow(
                 stringResource(Res.string.live_tv_ui_clock_over_the_picture),
@@ -482,7 +452,7 @@ fun LiveTvSettingsContent() {
             SwitchRow(stringResource(Res.string.live_tv_ui_clock_background), "A soft dark pill behind the clock.", settings.clockBackground) { v -> change { it.copy(clockBackground = v) } }
 
             }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_starting), isTablet) {
+            if (only == null || only == "look") SettingsBlock(stringResource(Res.string.live_tv_ui_starting)) {
             var startPage by remember { mutableStateOf(LiveTvStart.startPage(context)) }
             ChoiceRow(
                 stringResource(Res.string.live_tv_ui_open_the_app_on),
@@ -492,7 +462,7 @@ fun LiveTvSettingsContent() {
             SwitchRow(stringResource(Res.string.live_tv_ui_play_the_last_channel), "When Live TV opens, start the channel you watched last.", settings.autoPlayLastChannel) { v -> change { it.copy(autoPlayLastChannel = v) } }
 
             }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_home_screen), isTablet) {
+            if (only == null || only == "home") SettingsBlock(if (only == null) stringResource(Res.string.live_tv_ui_home_screen) else null) {
             val homeRowOn = settings.homeRowEnabled && profileId !in settings.homeRowHiddenProfiles
             SwitchRow(
                 stringResource(Res.string.live_tv_ui_home_row),
@@ -565,14 +535,14 @@ fun LiveTvSettingsContent() {
             ) { v -> change { it.copy(onDemandHomeRowEnabled = v) } }
 
             }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_sync_with_your_nuvio_account), isTablet) {
+            if (only == null || only == "sync") SettingsBlock(stringResource(Res.string.live_tv_ui_sync_with_your_nuvio_account)) {
                 AccountSyncSection(live)
             }
-            SettingsBlock(stringResource(Res.string.live_tv_ui_sync_with_google_drive), isTablet) {
+            if (only == null || only == "sync") SettingsBlock(stringResource(Res.string.live_tv_ui_sync_with_google_drive)) {
                 DriveSyncSection(live)
             }
 
-            SettingsBlock(stringResource(Res.string.live_tv_ui_parental_controls), isTablet) {
+            if (only == null || only == "lock") SettingsBlock(if (only == null) stringResource(Res.string.live_tv_ui_parental_controls) else null) {
             if (settings.parentalPin.isBlank()) {
                 ActionLine(stringResource(Res.string.live_tv_ui_set_a_pin), "Then long-press a group to lock it.") { pinStep = "set" }
             } else {
@@ -593,15 +563,22 @@ fun LiveTvSettingsContent() {
                     listOf(stringResource(Res.string.live_tv_ui_when_i_leave_live_tv) to "-1", stringResource(Res.string.live_tv_ui_after_1_minute) to "1", stringResource(Res.string.live_tv_ui_after_5_minutes) to "5", stringResource(Res.string.live_tv_ui_after_15_minutes) to "15", stringResource(Res.string.live_tv_ui_after_1_hour) to "60", stringResource(Res.string.live_tv_ui_when_app_closes) to "0"),
                 ) { v -> change { it.copy(relockMinutes = v.toIntOrNull() ?: -1) } }
                 SwitchRow(stringResource(Res.string.live_tv_ui_lock_adult_groups_automatically), "Groups with an adult name need the PIN too.", settings.lockAdultContent) { v -> change { it.copy(lockAdultContent = v) } }
+                user.lockedGroups.filterNot { it.startsWith("vod:") }.forEach { id ->
+                    val name = user.groupNames[id] ?: user.customGroups.firstOrNull { it.id == id }?.name ?: allChannels.firstOrNull { it.groupId == id }?.group ?: return@forEach
+                    ActionLine(name, stringResource(Res.string.ltv_locked_tap), Icons.Rounded.Lock) { unlock = id }
+                }
             }
 
             }
-            SettingsBlock(stringResource(Res.string.compose_player_reset), isTablet) {
+            if (only == null || only == "reset") SettingsBlock(if (only == null) stringResource(Res.string.compose_player_reset) else null) {
             ActionLine(stringResource(Res.string.live_tv_ui_clear_names_numbers_and_group_order), "Hidden channels and favorites stay as they are.") { confirmReset = true }
             }
         }
     }
 
+    unlock?.let { id ->
+        PinDialog(title = stringResource(Res.string.live_tv_ui_enter_your_pin), expected = settings.parentalPin, onPin = { sources.setGroupLocked(id, false); unlock = null }, onDismiss = { unlock = null })
+    }
     when (pinStep) {
         "set", "change" -> PinDialog(
             title = stringResource(Res.string.live_tv_ui_choose_a_new_pin),
@@ -627,65 +604,13 @@ fun LiveTvSettingsContent() {
         )
     }
     if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text(stringResource(Res.string.live_tv_ui_clear_your_edits)) },
-            text = { Text(stringResource(Res.string.live_tv_ui_channel_names_channel_numbers_group_names_and_group_order_go)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch { live.prefs.resetChannelEdits(); live.prefs.resetGroupEdits() }
-                    confirmReset = false
-                }) { Text(stringResource(Res.string.settings_custom_poster_clear)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
-    }
-    if (showPlaylists) {
-        PlaylistsDialog(
-            playlists = playlists.filterNot { it.isSeries },
-            epgs = epgs,
-            onDismiss = { showPlaylists = false },
-            onAdd = { showAddPlaylist = true },
-            onAddEpg = { showAddEpg = true },
-            onRefresh = sources::refresh,
-            onRemove = sources::removePlaylist,
-            onEnabled = sources::setPlaylistEnabled,
-            onRemoveEpg = sources::removeEpg,
-            onEpgEnabled = sources::setEpgEnabled,
-            accounts = playlistAccounts,
-            onEdit = sources::updatePlaylist,
-        )
-    }
-    if (showAddonChannels) {
-        AddonChannelsDialog(
-            addons = installedAddons.addons.filter { it.enabled && it.manifest != null },
-            playlists = playlists,
-            onToggle = sources::setAddonCatalogEnabled,
-            onRefresh = sources::refreshAddonChannels,
-            onDismiss = { showAddonChannels = false },
-        )
-    }
-    if (showPlaylistVisibility) {
-        PlaylistVisibilityDialog(
-            playlists = playlists.filterNot { it.isSeries },
-            hidden = user.hiddenPlaylists,
-            onToggle = sources::setPlaylistVisible,
-            onDismiss = { showPlaylistVisibility = false },
-        )
-    }
-    if (showAddPlaylist) {
-        AddPlaylistDialog(
-            onDismiss = { showAddPlaylist = false },
-            onM3u = { name, url -> sources.addM3u(name, url); showAddPlaylist = false; showPlaylists = false },
-            onXtream = { name, server, user, pass -> sources.addXtream(name, server, user, pass); showAddPlaylist = false; showPlaylists = false },
-            onStalker = { name, portal, mac -> sources.addStalker(name, portal, mac); showAddPlaylist = false; showPlaylists = false },
-        )
-    }
-    if (showAddEpg) {
-        AddEpgDialog(
-            onDismiss = { showAddEpg = false },
-            onAdd = { name, url -> sources.addEpg(name, url); showAddEpg = false },
-        )
+        LiveAsk(
+            stringResource(Res.string.live_tv_ui_clear_your_edits), stringResource(Res.string.live_tv_ui_channel_names_channel_numbers_group_names_and_group_order_go),
+            stringResource(Res.string.settings_custom_poster_clear), { confirmReset = false }
+        ) {
+            confirmReset = false
+            scope.launch { live.prefs.resetChannelEdits(); live.prefs.resetGroupEdits() }
+        }
     }
     if (showGroupTags) {
         GroupTagsDialog(
@@ -707,30 +632,10 @@ fun LiveTvSettingsContent() {
             onDismiss = { showGroupTags = false },
         )
     }
-    if (showGroupVisibility) {
-        val groupIds = remember(allChannels) { allChannels.map { it.groupId }.distinct() }
-        val groupTitles = remember(allChannels, user.groupNames) {
-            allChannels.distinctBy { it.groupId }.map { it.groupId to (user.groupNames[it.groupId] ?: it.group) }
-        }
-        val groupCounts = remember(allChannels) { allChannels.groupingBy { it.groupId }.eachCount() }
-        GroupVisibilityDialog(
-            groups = groupTitles,
-            counts = groupCounts,
-            hidden = user.hiddenGroups,
-            onToggle = { id, shown -> sources.setGroupHidden(id, !shown) },
-            onHideAll = { sources.updateGroupVisibility(show = emptySet(), hide = groupIds.toSet()) },
-            onShowAll = { sources.updateGroupVisibility(show = groupIds.toSet(), hide = emptySet()) },
-            onDismiss = { showGroupVisibility = false },
-        )
-    }
     if (editHomeRowTitle) {
-        HomeRowTitleDialog(
-            initial = settings.homeRowTitle,
-            onSave = { title ->
-                change { it.copy(homeRowTitle = title) }
-                editHomeRowTitle = false
-            },
-            onDismiss = { editHomeRowTitle = false },
+        TextPromptDialog(
+            title = stringResource(Res.string.live_tv_ui_row_title), initial = settings.homeRowTitle,
+            onOk = { title -> change { it.copy(homeRowTitle = title) }; editHomeRowTitle = false }, onDismiss = { editHomeRowTitle = false },
         )
     }
     if (showSmbConfig) {
@@ -776,6 +681,7 @@ private fun SmbConfigDialog(
     var finding by remember { mutableStateOf(false) }
     var findResult by remember { mutableStateOf<String?>(null) }
     var foundComputers by remember { mutableStateOf<List<String>>(emptyList()) }
+    var asking by remember { mutableStateOf(false) }
 
     fun current(): SmbConfig? {
         val hostValue = host.trim()
@@ -792,243 +698,113 @@ private fun SmbConfigDialog(
         )
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_smb_share)) },
-        text = {
-            Column(
-                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(host, { host = it }, label = { Text(stringResource(Res.string.live_tv_ui_smb_host)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(port, { port = it }, label = { Text(stringResource(Res.string.live_tv_ui_smb_port)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(share, { share = it }, label = { Text(stringResource(Res.string.live_tv_ui_smb_share_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(folder, { folder = it }, label = { Text(stringResource(Res.string.live_tv_ui_smb_folder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(domain, { domain = it }, label = { Text(stringResource(Res.string.live_tv_ui_smb_domain)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(username, { username = it }, label = { Text(stringResource(Res.string.live_tv_ui_smb_username)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    password,
-                    { password = it },
-                    label = { Text(stringResource(Res.string.live_tv_ui_smb_password)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val result = testResult
-                if (result != null) {
-                    Text(
-                        text = result,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // Find on network: fills the address in, so it never has to be typed.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = {
-                            finding = true
-                            findResult = null
-                            foundComputers = emptyList()
-                            scope.launch {
-                                com.nuvio.app.livetv.record.NetworkFolderFinder.search(appContext)
-                                    .collect { state ->
-                                        foundComputers = state.found.map { it.host }
-                                        findResult = when {
-                                            state.noNetwork -> "This phone isn't on Wi-Fi or Ethernet"
-                                            state.found.isNotEmpty() ->
-                                                "${state.found.size} found so far"
-                                            state.searching -> "Looking for computers on your network…"
-                                            state.vpnInTheWay ->
-                                                "A VPN is carrying the app's connections; only devices that announce themselves were found"
-                                            else -> "No computers found. Type the address instead."
-                                        }
-                                        if (!state.searching) finding = false
-                                    }
-                            }
-                        },
-                        enabled = !finding && !testing,
-                    ) {
-                        Text(
-                            if (finding) "Looking…"
-                            else stringResource(Res.string.live_tv_ui_find_on_network)
-                        )
-                    }
-                    findResult?.let { text ->
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                }
-                foundComputers.forEach { address ->
-                    Text(
-                        text = address,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { host = address }
-                            .padding(vertical = 4.dp),
-                    )
-                }
+    LiveFullPage(stringResource(Res.string.live_tv_ui_smb_share), onDismiss, actions = {
+        if (initial != null) LiveTopButton(stringResource(Res.string.live_tv_ui_smb_clear), !testing) { asking = true }
+    }, footer = {
+        HubButton(stringResource(if (testing) Res.string.live_tv_ui_smb_testing else Res.string.live_tv_ui_smb_test), Modifier.weight(1f), enabled = !testing && current() != null) {
+            val config = current() ?: return@HubButton
+            testing = true
+            testResult = null
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { SmbClient.test(config) }
+                testing = false
+                testResult = if (result.isSuccess) {
+                    val free = result.getOrDefault(0L)
+                    if (free > 0) getString(Res.string.live_tv_ui_smb_connected_free, com.nuvio.app.livetv.record.RecordingStorage.sizeLabel(free))
+                    else getString(Res.string.live_tv_ui_smb_connected)
+                } else result.exceptionOrNull()?.message ?: getString(Res.string.live_tv_ui_smb_connection_failed)
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { current()?.let(onSave) },
-                enabled = !testing && current() != null,
-            ) { Text(stringResource(Res.string.live_tv_ui_smb_save)) }
-        },
-        dismissButton = {
-            Row {
-                TextButton(
-                    onClick = {
-                        val config = current() ?: return@TextButton
-                        testing = true
-                        testResult = null
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) { SmbClient.test(config) }
-                            testing = false
-                            testResult = if (result.isSuccess) {
-                                val free = result.getOrDefault(0L)
-                                if (free > 0) {
-                                    getString(
-                                        Res.string.live_tv_ui_smb_connected_free,
-                                        com.nuvio.app.livetv.record.RecordingStorage.sizeLabel(free),
-                                    )
-                                } else {
-                                    getString(Res.string.live_tv_ui_smb_connected)
-                                }
-                            } else {
-                                result.exceptionOrNull()?.message
-                                    ?: getString(Res.string.live_tv_ui_smb_connection_failed)
+        }
+        HubButton(stringResource(Res.string.live_tv_ui_smb_save), Modifier.weight(1f), primary = true, enabled = !testing && current() != null) { current()?.let(onSave) }
+    }) {
+        LiveScroll {
+            // Find on network: fills the address in, so it never has to be typed.
+            LiveRows(Modifier.padding(top = 6.dp)) {
+                HubItem(
+                    if (finding) stringResource(Res.string.ltv_looking) else stringResource(Res.string.live_tv_ui_find_on_network), sub = findResult, icon = Icons.Rounded.Search, enabled = !finding && !testing,
+                    end = if (finding) ({ Spinner() }) else null
+                ) {
+                    finding = true
+                    findResult = null
+                    foundComputers = emptyList()
+                    scope.launch {
+                        com.nuvio.app.livetv.record.NetworkFolderFinder.search(appContext).collect { state ->
+                            foundComputers = state.found.map { it.host }
+                            findResult = when {
+                                state.noNetwork -> "This phone isn't on Wi-Fi or Ethernet"
+                                state.found.isNotEmpty() -> "${state.found.size} found so far"
+                                state.searching -> "Looking for computers on your network"
+                                state.vpnInTheWay -> "A VPN is carrying the app's connections; only devices that announce themselves were found"
+                                else -> "No computers found. Type the address instead."
                             }
+                            if (!state.searching) finding = false
                         }
-                    },
-                    enabled = !testing && current() != null,
-                ) { Text(if (testing) stringResource(Res.string.live_tv_ui_smb_testing) else stringResource(Res.string.live_tv_ui_smb_test)) }
-                if (initial != null) {
-                    TextButton(onClick = onClear, enabled = !testing) { Text(stringResource(Res.string.live_tv_ui_smb_clear)) }
+                    }
                 }
-                TextButton(onClick = onDismiss, enabled = !testing) { Text(stringResource(Res.string.action_cancel)) }
+                foundComputers.forEach { address -> HubItem(address, icon = Icons.Rounded.Computer, on = host == address, role = Role.RadioButton, end = { HubTick(host == address, round = true) }) { host = address } }
             }
-        },
-    )
-}
-
-@Composable
-private fun HomeRowTitleDialog(
-    initial: String,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var value by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_row_title)) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                label = { Text(stringResource(Res.string.live_tv_title)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = { TextButton(onClick = { onSave(value.trim()) }) { Text(stringResource(Res.string.action_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
-    )
-}
-
-@Composable
-private fun SettingsBlock(title: String, isTablet: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    SettingsSection(title = title, isTablet = isTablet) {
-        SettingsGroup(isTablet = isTablet) { content() }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                testResult?.let { HubInfo(it) }
+                HubField(stringResource(Res.string.live_tv_ui_smb_host), host, 200, keyboard = KeyboardType.Ascii) { host = it }
+                HubField(stringResource(Res.string.live_tv_ui_smb_share_name), share, 200, keyboard = KeyboardType.Ascii) { share = it }
+                HubField(stringResource(Res.string.live_tv_ui_smb_folder), folder, 400, keyboard = KeyboardType.Ascii) { folder = it }
+                HubField(stringResource(Res.string.live_tv_ui_smb_username), username, 200, keyboard = KeyboardType.Ascii) { username = it }
+                HubField(stringResource(Res.string.live_tv_ui_smb_password), password, 400, keyboard = KeyboardType.Password) { password = it }
+                HubField(stringResource(Res.string.live_tv_ui_smb_domain), domain, 200, keyboard = KeyboardType.Ascii) { domain = it }
+                HubField(stringResource(Res.string.live_tv_ui_smb_port), port, 5, keyboard = KeyboardType.Number) { port = it.filter(Char::isDigit) }
+            }
+        }
     }
-    Spacer(Modifier.height(18.dp))
+    if (asking) LiveAsk(stringResource(Res.string.ltv_remove_share), stringResource(Res.string.ltv_remove_share_line), stringResource(Res.string.action_remove), { asking = false }) { asking = false; onClear() }
 }
 
 @Composable
-private fun Section(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
-    )
-    HorizontalDivider(Modifier.padding(bottom = 4.dp))
-}
+private fun SettingsBlock(title: String?, content: @Composable () -> Unit) =
+    LiveUnlessEmpty({ if (title != null) HubHeading(title) else Spacer(Modifier.height(6.dp)) }) { LiveRows(inset = if (LocalInset.current) 16.dp else 0.dp, content = content) }
+
+/** Pages of their own keep room at the sides; the list of topics stands on a page that already has it. */
+private val LocalInset = compositionLocalOf { false }
 
 @Composable
 private fun SwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = checked, onCheckedChange = onChange)
-        }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-    }
+    if (found(title, detail)) HubSwitchItem(title, checked, detail) { onChange(!checked) }
 }
 
 @Composable
-private fun ActionLine(title: String, detail: String?, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-    }
+private fun ActionLine(title: String, detail: String?, icon: ImageVector? = null, onClick: () -> Unit) {
+    if (found(title, detail)) HubItem(title, sub = detail, icon = icon, opens = true, onClick = onClick)
+}
+
+/** A line that only tells you something. */
+@Composable
+private fun TextLine(text: String) {
+    if (LocalFind.current.isBlank()) HubText(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 14, color = Hub.muted)
 }
 
 @Composable
 private fun StepperRow(title: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            TextButton(onClick = onMinus) { Text("−") }
-            TextButton(onClick = onPlus) { Text("+") }
+    if (!found(title, value)) return
+    @Composable fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Hub.text.copy(alpha = .1f)).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center
+    ) { HubText(sign, size = 22, weight = FontWeight.SemiBold) }
+    HubItem(title, sub = value, end = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Step("\u2212", stringResource(Res.string.ltv_less), onMinus)
+            Step("+", stringResource(Res.string.ltv_more), onPlus)
         }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-    }
+    }, onClick = null)
 }
 
 @Composable
 private fun <T> ChoiceRow(title: String, current: String, options: List<Pair<String, T>>, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    ActionLine(title, current) { open = true }
-    if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    options.forEach { (label, value) ->
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.fillMaxWidth().clickable { onPick(value); open = false }.padding(vertical = 12.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
-    }
+    if (found(title, current)) HubItem(title, sub = current, opens = true) { open = true }
+    if (!open) return
+    // Some choices say a little more in the list than on the row.
+    val at = options.firstOrNull { it.first == current } ?: options.firstOrNull { it.first.startsWith(current) }
+    if (options.size > 12) LivePick(
+        title, options.mapIndexed { i, o -> "$i" to o.first }, picked = options.indexOf(at).toString(), onDismiss = { open = false }, onPick = { i -> open = false; onPick(options[i.toInt()].second) }
+    ) else LiveChoices(title, options, { it == at?.second }, { open = false }, onPick = onPick)
 }
 
 /** Syncs your Live TV setup through your own Google Drive, shared with the TV app. */
@@ -1039,57 +815,39 @@ private fun AccountSyncSection(live: LiveTv) {
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (!state.available) {
-        Text(
-            stringResource(Res.string.live_tv_ui_setup_sync_works_with_the_official_nuvio_server_it_isn_t_ava),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        TextLine(stringResource(Res.string.live_tv_ui_setup_sync_works_with_the_official_nuvio_server_it_isn_t_ava))
         return
     }
     if (!state.signedIn) {
-        Text(
-            stringResource(Res.string.live_tv_ui_sign_in_to_your_nuvio_account_profile_account_to_keep_your_l),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        TextLine(stringResource(Res.string.live_tv_ui_sign_in_to_your_nuvio_account_profile_account_to_keep_your_l))
         return
     }
-    Text(
-        "Signed in as ${state.email ?: "your Nuvio account"}.",
-        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-    )
+    TextLine("Signed in as ${state.email ?: "your Nuvio account"}.")
     SwitchRow(
         stringResource(Res.string.live_tv_ui_setup_sync),
         stringResource(Res.string.live_tv_ui_setup_sync_description),
         state.enabled,
     ) { v -> if (v) sync.turnOn() else sync.turnOff() }
     if (state.enabled) {
-        Text(
-            if (state.lastSyncMs > 0) {
+        TextLine(if (state.lastSyncMs > 0) {
                 stringResource(Res.string.live_tv_ui_last_synced, java.text.DateFormat.getDateTimeInstance(
                     java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
                 ).format(java.util.Date(state.lastSyncMs)))
-            } else stringResource(Res.string.live_tv_ui_not_synced_yet),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+            } else stringResource(Res.string.live_tv_ui_not_synced_yet))
         ActionLine(stringResource(Res.string.settings_simkl_sync_now), stringResource(Res.string.live_tv_ui_check_changes)) { sync.syncNow() }
         ActionLine(stringResource(Res.string.live_tv_ui_restore_the_previous_copy), stringResource(Res.string.live_tv_ui_bring_back_saved)) { sync.restorePrevious() }
         ActionLine(stringResource(Res.string.live_tv_ui_delete_the_saved_copy), stringResource(Res.string.live_tv_ui_delete_keeps_device)) { confirmDelete = true }
     }
-    if (state.busy) Text(stringResource(Res.string.live_tv_ui_working), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (state.busy) TextLine(stringResource(Res.string.live_tv_ui_working))
     state.message?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        TextLine(it)
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(Res.string.live_tv_ui_delete_the_saved_live_tv_setup)) },
-            text = { Text(stringResource(Res.string.live_tv_ui_your_nuvio_account_s_saved_copy_is_removed_this_device_keeps)) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; sync.deleteCloudCopy() }) { Text(stringResource(Res.string.action_delete)) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
+        LiveAsk(
+            stringResource(Res.string.live_tv_ui_delete_the_saved_live_tv_setup), stringResource(Res.string.live_tv_ui_your_nuvio_account_s_saved_copy_is_removed_this_device_keeps),
+            stringResource(Res.string.action_delete), { confirmDelete = false }
+        ) { confirmDelete = false; sync.deleteCloudCopy() }
     }
 }
 
@@ -1105,11 +863,7 @@ private fun DriveSyncSection(live: LiveTv) {
     var checking by remember { mutableStateOf(false) }
 
     if (!state.available) {
-        Text(
-            stringResource(Res.string.live_tv_ui_google_drive_sync_isn_t_set_up_in_this_build_no_google_clien),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        TextLine(stringResource(Res.string.live_tv_ui_google_drive_sync_isn_t_set_up_in_this_build_no_google_clien))
         return
     }
     if (!state.connected) {
@@ -1121,14 +875,11 @@ private fun DriveSyncSection(live: LiveTv) {
         val connectedBase = state.email?.let {
             stringResource(Res.string.live_tv_ui_connected_as, stringResource(Res.string.settings_debrid_connected), it)
         } ?: stringResource(Res.string.settings_debrid_connected)
-        Text(
-            if (state.lastSyncMs > 0) stringResource(
+        TextLine(if (state.lastSyncMs > 0) stringResource(
                 Res.string.live_tv_ui_connected_last_synced_short,
                 connectedBase,
                 java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(state.lastSyncMs)),
-            ) else stringResource(Res.string.live_tv_ui_connected, connectedBase),
-            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+            ) else stringResource(Res.string.live_tv_ui_connected, connectedBase))
         SwitchRow(stringResource(Res.string.live_tv_ui_sync_automatically), stringResource(Res.string.live_tv_ui_backup_soon), state.autoSync) { sync.setAutoSync(it) }
         if (com.nuvio.app.features.usenet.UsenetRepository.isSupported) {
             val usenet by sync.usenetSync.collectAsStateWithLifecycle()
@@ -1146,8 +897,8 @@ private fun DriveSyncSection(live: LiveTv) {
         }
         ActionLine(stringResource(Res.string.live_tv_disconnect), stringResource(Res.string.live_tv_ui_stops_syncing)) { sync.disconnect() }
     }
-    if (state.busy || checking) Text(stringResource(Res.string.live_tv_ui_working), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+    if (state.busy || checking) TextLine(stringResource(Res.string.live_tv_ui_working))
+    state.message?.let { TextLine(it) }
 
     state.signIn?.let { p ->
         // The browser opens at Google's page with the code already in it: choose your account and approve.
@@ -1161,109 +912,104 @@ private fun DriveSyncSection(live: LiveTv) {
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(p.qrUrl)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
-        AlertDialog(
-            onDismissRequest = { sync.cancelSignIn() },
-            title = { Text(stringResource(Res.string.live_tv_ui_connect_google_drive)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(Res.string.live_tv_ui_your_browser_opens_google_s_page_if_it_asks_for_a_code_paste))
-                    Text(p.userCode, style = MaterialTheme.typography.headlineMedium)
-                    Text(p.url, style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(Res.string.live_tv_ui_this_window_closes_by_itself_once_you_ve_approved_it), style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.7f))
+        HubSheet(stringResource(Res.string.live_tv_ui_connect_google_drive), { sync.cancelSignIn() }, stringResource(Res.string.live_tv_ui_your_browser_opens_google_s_page_if_it_asks_for_a_code_paste), footer = {
+            HubButton(stringResource(Res.string.settings_tracking_device_code_copy), Modifier.weight(1f)) {
+                runCatching {
+                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText(googleCodeLabel, p.userCode))
+                    tell(context, codeCopied)
                 }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = {
-                        runCatching {
-                            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                                .setPrimaryClip(android.content.ClipData.newPlainText(googleCodeLabel, p.userCode))
-                            android.widget.Toast.makeText(context, codeCopied, android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }) { Text(stringResource(Res.string.settings_tracking_device_code_copy)) }
-                    TextButton(onClick = {
-                        runCatching {
-                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(p.qrUrl)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    }) { Text(stringResource(Res.string.live_tv_ui_open_again)) }
+            }
+            HubButton(stringResource(Res.string.ltv_open_google), Modifier.weight(1f), primary = true) {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(p.qrUrl)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
-            },
-            dismissButton = { TextButton(onClick = { sync.cancelSignIn() }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
+            }
+        }) {
+            HubText(p.userCode, Modifier.fillMaxWidth(), 34, FontWeight.Bold, align = TextAlign.Center)
+            HubText(p.url, Modifier.fillMaxWidth(), 14, align = TextAlign.Center)
+            HubText(stringResource(Res.string.live_tv_ui_this_window_closes_by_itself_once_you_ve_approved_it), Modifier.fillMaxWidth(), 13, color = Hub.muted, align = TextAlign.Center)
+        }
     }
     askRestore?.let { info ->
-        AlertDialog(
-            onDismissRequest = { askRestore = null },
-            title = { Text(stringResource(Res.string.live_tv_ui_restore_from_google_drive_2)) },
-            text = {
-                Text(
-                    stringResource(
-                    Res.string.live_tv_ui_saved_on_device,
-                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(info.savedAtMs)),
-                    if (info.fromThisTv) stringResource(Res.string.live_tv_ui_this_device) else info.device,
-                ),
-                )
-            },
-            confirmButton = { TextButton(onClick = { askRestore = null; sync.restoreNow() }) { Text(stringResource(Res.string.live_tv_ui_restore)) } },
-            dismissButton = { TextButton(onClick = { askRestore = null }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
+        LiveAsk(
+            stringResource(Res.string.live_tv_ui_restore_from_google_drive_2),
+            stringResource(
+                Res.string.live_tv_ui_saved_on_device,
+                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(info.savedAtMs)),
+                if (info.fromThisTv) stringResource(Res.string.live_tv_ui_this_device) else info.device,
+            ), stringResource(Res.string.live_tv_ui_restore), { askRestore = null }
+        ) { askRestore = null; sync.restoreNow() }
     }
 }
 
+/** Which groups of your playlists are listed. Your own groups always are; those you delete instead. */
 @Composable
-private fun GroupVisibilityDialog(
-    groups: List<Pair<String, String>>,
-    counts: Map<String, Int>,
-    hidden: Set<String>,
-    onToggle: (String, Boolean) -> Unit,
-    onHideAll: () -> Unit,
-    onShowAll: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_show_or_hide_groups)) },
-        text = {
-            Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onHideAll, enabled = groups.any { it.first !in hidden }) {
-                        Text(stringResource(Res.string.live_tv_ui_hide_all_groups))
-                    }
-                    TextButton(onClick = onShowAll, enabled = hidden.isNotEmpty()) {
-                        Text(stringResource(Res.string.live_tv_ui_show_all_groups))
-                    }
-                }
-                if (groups.isEmpty()) {
-                    Text(
-                        stringResource(Res.string.live_tv_ui_group_tags_no_channels),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LocalContentColor.current.copy(alpha = 0.7f),
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                        items(groups, key = { it.first }) { (id, title) ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(title, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        stringResource(Res.string.live_tv_ui_group_channel_count, counts[id] ?: 0),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LocalContentColor.current.copy(alpha = 0.7f),
-                                    )
-                                }
-                                val shown = id !in hidden
-                                Switch(checked = shown, onCheckedChange = { onToggle(id, it) })
-                            }
-                        }
-                    }
-                }
+private fun GroupVisibilityPage(vm: LiveTvViewModel, onDismiss: () -> Unit) {
+    val channels by vm.allChannels.collectAsStateWithLifecycle()
+    val user by vm.user.collectAsStateWithLifecycle()
+    var find by rememberSaveable { mutableStateOf("") }
+    val groups by produceState<List<LiveGroup>?>(null, channels, user.groupNames) {
+        value = withContext(Dispatchers.Default) { channels.groupBy { it.groupId }.map { (id, list) -> LiveGroup(id, user.groupNames[id] ?: list.first().group, list.size) } }
+    }
+    val all = groups
+    val ids = all.orEmpty().mapTo(HashSet()) { it.id }
+    val off = ids.count { it in user.hiddenGroups }
+    LiveFullPage(stringResource(Res.string.live_tv_ui_show_or_hide_groups), onDismiss, stringResource(Res.string.ltv_shown_hidden, ids.size - off, off), actions = {
+        if (off > 0) LiveTopButton(stringResource(Res.string.live_tv_ui_show_all)) { vm.updateGroupVisibility(show = ids, hide = emptySet()) }
+        else if (ids.isNotEmpty()) LiveTopButton(stringResource(Res.string.ltv_hide_all)) { vm.updateGroupVisibility(show = emptySet(), hide = ids) }
+    }) {
+        HubSearch(find, stringResource(Res.string.ltv_search_groups), Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { find = it }
+        LazyColumn(Modifier.weight(1f), contentPadding = hubEnd()) {
+            if (all == null) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Spinner() } }
+            else if (all.isEmpty()) item { LiveNothing(stringResource(Res.string.live_tv_ui_group_tags_no_channels)) }
+            items(all.orEmpty().filter { find.isBlank() || it.title.contains(find.trim(), true) }, key = { it.id }) { g ->
+                val on = g.id !in user.hiddenGroups
+                HubSwitchItem(g.title, on, channelsText( g.count), modifier = Modifier.alpha(if (on) 1f else .6f)) { vm.setGroupHidden(g.id, on) }
+                HubLine()
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_done)) } },
-    )
+        }
+    }
+}
+
+/** The order the groups are listed in: yours, the playlist's or by name. */
+@Composable
+private fun GroupOrderPage(vm: LiveTvViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val live = remember { LiveTv.get(context) }
+    val settings by live.prefs.settings.collectAsStateWithLifecycle(initialValue = LiveTvSettings())
+    val channels by vm.allChannels.collectAsStateWithLifecycle()
+    val user by vm.user.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val list by produceState<List<LiveGroup>?>(null, channels, user.groupNames, user.customGroups, user.groupOrder, settings.groupSort) {
+        value = withContext(Dispatchers.Default) {
+            val ranks = com.nuvio.app.livetv.model.PlaylistGroupOrder.ranks
+            val all = user.customGroups.map { LiveGroup(it.id, it.name, it.channelKeys.size) } +
+                channels.groupBy { it.groupId }.map { (id, c) -> LiveGroup(id, user.groupNames[id] ?: c.first().group, c.size) }.sortedBy { ranks[it.id] ?: Int.MAX_VALUE }
+            when (settings.groupSort) {
+                "playlist" -> all
+                "name" -> all.sortedBy { it.title.lowercase() }
+                else -> { val at = user.groupOrder.withIndex().associate { it.value to it.index }; all.sortedBy { at[it.id] ?: Int.MAX_VALUE } }
+            }
+        }
+    }
+    LiveFullPage(stringResource(Res.string.live_tv_ui_order_of_groups), onDismiss) {
+        val sorts = listOf("custom", "playlist", "name")
+        LiveSegments(
+            listOf(stringResource(Res.string.live_tv_ui_your_order), stringResource(Res.string.ltv_playlist_order), stringResource(Res.string.ltv_a_to_z)), sorts.indexOf(settings.groupSort).coerceAtLeast(0),
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+        ) { i -> scope.launch { live.prefs.updateSettings { it.copy(groupSort = sorts[i]) } } }
+        val now = list
+        if (now == null) Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Spinner() }
+        else if (now.isEmpty()) LiveNothing(stringResource(Res.string.live_tv_ui_group_tags_no_channels))
+        else LiveDragList(now, { it.id }, { vm.saveGroupOrder(it.map { g -> g.id }) }, Modifier.weight(1f), header = { item { HubNote(stringResource(Res.string.ltv_drag_group_note)) } }) { g ->
+            val off = g.id in user.hiddenGroups
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                HubText(g.title, weight = FontWeight.SemiBold, color = if (off) Hub.muted else Hub.text, maxLines = 1)
+                HubText(if (off) stringResource(Res.string.settings_homescreen_hidden) else channelsText( g.count), size = 13, color = Hub.muted)
+            }
+        }
+    }
 }
 
 @Composable
@@ -1278,158 +1024,37 @@ private fun GroupTagsDialog(
     onDismiss: () -> Unit,
 ) {
     var countriesOnly by remember { mutableStateOf(true) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_filter_by_group_tag)) },
-        text = {
-            Column {
-                Text(
-                    stringResource(Res.string.live_tv_ui_group_tags_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LocalContentColor.current.copy(alpha = 0.7f),
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(Res.string.live_tv_ui_group_tags_countries_only),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(
-                            stringResource(Res.string.live_tv_ui_group_tags_countries_only_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LocalContentColor.current.copy(alpha = 0.7f),
-                        )
-                    }
-                    Switch(
-                        checked = countriesOnly,
-                        onCheckedChange = {
-                            countriesOnly = it
-                            onScan(it)
-                        },
-                    )
+    LiveFullPage(stringResource(Res.string.live_tv_ui_filter_by_group_tag), onDismiss, actions = {
+        if (selected.isNotEmpty()) LiveTopButton(stringResource(Res.string.live_tv_ui_group_tags_clear), onClick = onClear)
+    }) {
+        LiveScroll {
+            HubNote(stringResource(Res.string.live_tv_ui_group_tags_hint))
+            LiveRows {
+                HubSwitchItem(stringResource(Res.string.live_tv_ui_group_tags_countries_only), countriesOnly, stringResource(Res.string.live_tv_ui_group_tags_countries_only_desc)) {
+                    countriesOnly = !countriesOnly
+                    onScan(countriesOnly)
                 }
-                TextButton(onClick = { onScan(countriesOnly) }, enabled = !scanning && channelCount > 0) {
-                    Text(
-                        when {
-                            scanning -> stringResource(Res.string.live_tv_ui_group_tags_scanning)
-                            tags.isEmpty() && countriesOnly -> stringResource(Res.string.live_tv_ui_group_tags_scan_countries)
-                            tags.isEmpty() -> stringResource(Res.string.live_tv_ui_group_tags_scan)
-                            countriesOnly -> stringResource(Res.string.live_tv_ui_group_tags_scan_countries_again)
-                            else -> stringResource(Res.string.live_tv_ui_group_tags_scan_again)
-                        },
-                    )
-                }
-                if (channelCount == 0 && tags.isEmpty()) {
-                    Text(
-                        stringResource(Res.string.live_tv_ui_group_tags_no_channels),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LocalContentColor.current.copy(alpha = 0.7f),
-                    )
-                } else if (tags.isNotEmpty() && !scanning) {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                        items(tags, key = { it.label }) { tag ->
-                            val isSelected = selected.any { it.equals(tag.label, ignoreCase = true) }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(tag.label, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        "${tag.channelCount} channels · ${tag.groupCount} groups",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LocalContentColor.current.copy(alpha = 0.7f),
-                                    )
-                                }
-                                Switch(checked = isSelected, onCheckedChange = { onToggle(tag.label, it) })
-                            }
-                        }
-                    }
-                } else if (!scanning) {
-                    Text(
-                        stringResource(
-                            if (countriesOnly) Res.string.live_tv_ui_group_tags_empty_countries
-                            else Res.string.live_tv_ui_group_tags_empty,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LocalContentColor.current.copy(alpha = 0.7f),
-                    )
-                }
+                HubItem(
+                    when {
+                        scanning -> stringResource(Res.string.live_tv_ui_group_tags_scanning)
+                        tags.isEmpty() && countriesOnly -> stringResource(Res.string.live_tv_ui_group_tags_scan_countries)
+                        tags.isEmpty() -> stringResource(Res.string.live_tv_ui_group_tags_scan)
+                        countriesOnly -> stringResource(Res.string.live_tv_ui_group_tags_scan_countries_again)
+                        else -> stringResource(Res.string.live_tv_ui_group_tags_scan_again)
+                    }, icon = Icons.Rounded.Refresh, enabled = !scanning && channelCount > 0
+                ) { onScan(countriesOnly) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.live_tv_ui_group_tags_done)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onClear, enabled = selected.isNotEmpty()) {
-                Text(stringResource(Res.string.live_tv_ui_group_tags_clear))
+            when {
+                scanning -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Spinner() }
+                tags.isNotEmpty() -> LiveChips(Modifier.padding(16.dp)) {
+                    tags.forEach { tag ->
+                        val on = selected.any { it.equals(tag.label, ignoreCase = true) }
+                        HubChip("${tag.label} (${tag.channelCount})", on) { onToggle(tag.label, !on) }
+                    }
+                }
+                channelCount == 0 -> LiveNothing(stringResource(Res.string.live_tv_ui_group_tags_no_channels))
+                else -> LiveNothing(stringResource(if (countriesOnly) Res.string.live_tv_ui_group_tags_empty_countries else Res.string.live_tv_ui_group_tags_empty))
             }
-        },
-    )
-}
-
-@Composable
-private fun AddonChannelsDialog(
-    addons: List<com.nuvio.app.features.addons.ManagedAddon>,
-    playlists: List<com.nuvio.app.livetv.model.PlaylistSource>,
-    onToggle: (com.nuvio.app.features.addons.ManagedAddon, com.nuvio.app.features.addons.AddonCatalog, Boolean) -> Unit,
-    onRefresh: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val options = addons.flatMap { addon ->
-        addon.manifest?.catalogs.orEmpty()
-            .filter { com.nuvio.app.livetv.data.isLiveCatalogType(it.type) }
-            .map { addon to it }
+        }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_addon_channels)) },
-        text = {
-            if (options.isEmpty()) {
-                Text(stringResource(Res.string.live_tv_addon_channels_none))
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    items(options, key = { (addon, catalog) -> "${addon.manifestUrl}#${catalog.type}#${catalog.id}" }) { (addon, catalog) ->
-                        // The list's playlist is the switch: on when it exists and is enabled.
-                        val source = addonCatalogPlaylist(playlists, addon, catalog)
-                        val checked = source?.enabled == true
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onToggle(addon, catalog, !checked) }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(catalog.name, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    addon.displayTitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = LocalContentColor.current.copy(alpha = 0.7f),
-                                )
-                                if (source?.lastError != null) {
-                                    Text(
-                                        stringResource(Res.string.live_tv_addon_catalog_error),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                } else if (source != null) {
-                                    Text(
-                                        stringResource(Res.string.live_tv_ui_group_channel_count, source.channelCount),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LocalContentColor.current.copy(alpha = 0.7f),
-                                    )
-                                }
-                            }
-                            Checkbox(checked = checked, onCheckedChange = { onToggle(addon, catalog, it) })
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onRefresh) { Text(stringResource(Res.string.live_tv_addon_channels_refresh)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_done)) } },
-    )
 }

@@ -6,10 +6,10 @@ import kotlin.test.assertEquals
 class TraktAuthRepositoryTest {
 
     @Test
-    fun `HTTP 400 permanently invalidates a rejected refresh token`() {
+    fun `an ended sign-in permanently invalidates a rejected refresh token`() {
         assertEquals(
             TraktTokenRefreshResponseAction.INVALIDATE,
-            traktTokenRefreshResponseAction(400),
+            traktTokenRefreshResponseAction(400, """{"error":"invalid_grant"}"""),
         )
     }
 
@@ -17,20 +17,20 @@ class TraktAuthRepositoryTest {
     fun `successful token responses are accepted`() {
         assertEquals(
             TraktTokenRefreshResponseAction.ACCEPT,
-            traktTokenRefreshResponseAction(200),
+            traktTokenRefreshResponseAction(200, "{}"),
         )
         assertEquals(
             TraktTokenRefreshResponseAction.ACCEPT,
-            traktTokenRefreshResponseAction(201),
+            traktTokenRefreshResponseAction(201, "{}"),
         )
     }
 
     @Test
-    fun `non-400 failures preserve credentials for a later attempt`() {
-        listOf(401, 429, 500, 503).forEach { status ->
+    fun `other failures preserve credentials for a later attempt`() {
+        listOf(400, 401, 403, 429, 500, 503).forEach { status ->
             assertEquals(
                 TraktTokenRefreshResponseAction.TRANSIENT_FAILURE,
-                traktTokenRefreshResponseAction(status),
+                traktTokenRefreshResponseAction(status, """{"error":"invalid_client"}"""),
             )
         }
     }

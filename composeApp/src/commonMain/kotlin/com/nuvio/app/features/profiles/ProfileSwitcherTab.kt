@@ -254,7 +254,9 @@ fun ProfileSwitcherTab(
             .pointerInput(profiles, activeProfile?.profileIndex) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { startOffset ->
-                        if (profiles.isNotEmpty()) {
+                        // A kids profile is left from its own sheet, which asks for the PIN.
+                        if (com.nuvio.app.features.kids.KidsProfiles.on) onClick()
+                        else if (profiles.isNotEmpty()) {
                             performProfileHoldHaptic()
                             ProfileHoverHapticFeedback.prepare()
                             profileBubbleBounds.clear()
@@ -380,7 +382,7 @@ fun NativeProfileSwitcherPopup(
     }
 
     LaunchedEffect(visible, isSwitchingProfile, profiles.isNotEmpty()) {
-        if (visible && !isSwitchingProfile) {
+        if (visible && !isSwitchingProfile && !com.nuvio.app.features.kids.KidsProfiles.on) {
             if (profiles.isNotEmpty()) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 showPopup = true

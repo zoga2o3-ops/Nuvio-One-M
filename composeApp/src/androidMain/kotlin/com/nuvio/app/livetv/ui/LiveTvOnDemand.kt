@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import androidx.compose.material.icons.rounded.*
+import com.nuvio.app.hub.*
 import com.nuvio.app.features.livetv.LiveTvPlayRequest
 import com.nuvio.app.features.livetv.VodNextEpisode
 import com.nuvio.app.livetv.ondemand.OnDemandRepository
@@ -124,6 +126,7 @@ fun OnDemandPage(
     LaunchedEffect(relockMinutes) { while (true) { kotlinx.coroutines.delay(15_000); openedTick++ } }
     var askPinFor by remember { mutableStateOf<VodCategory?>(null) }
     var setPinFor by remember { mutableStateOf<VodCategory?>(null) }
+    var unlockFor by remember { mutableStateOf<VodCategory?>(null) }
     // What's hidden from every list: categories you hid, and locked ones not opened yet.
     val hiddenNow = remember(hiddenCategories, lockedCategories, opened) { hiddenCategories + (lockedCategories - opened) }
     var openedItem by remember { mutableStateOf<VodItem?>(null) }
@@ -281,61 +284,6 @@ fun OnDemandPage(
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-                DropdownMenu(
-                    expanded = pickCategory,
-                    onDismissRequest = { pickCategory = false; categoryQuery = "" },
-                    modifier = Modifier.widthIn(min = 280.dp, max = 340.dp),
-                ) {
-                    OutlinedTextField(
-                        value = categoryQuery,
-                        onValueChange = { categoryQuery = it },
-                        singleLine = true,
-                        placeholder = { Text(stringResource(Res.string.live_tv_ui_search_categories)) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(9.dp),
-                        colors = fieldColors(),
-                    )
-                    CategoryPickerRow(
-                        label = stringResource(Res.string.live_tv_ui_all_categories),
-                        count = totalCount,
-                        selected = category == null,
-                        onClick = {
-                            category = null
-                            query = ""
-                            pickCategory = false
-                            categoryQuery = ""
-                        },
-                    )
-                    categories.filter { categoryQuery.isBlank() || nameOf(it).contains(categoryQuery, true) }.forEach { c ->
-                        val locked = c.uid in lockedCategories && c.uid !in opened
-                        CategoryPickerRow(
-                            label = (if (locked) "\uD83D\uDD12 " else "") + nameOf(c),
-                            count = c.count,
-                            selected = category?.uid == c.uid,
-                            onClick = {
-                                categoryQuery = ""
-                                pickCategory = false
-                                if (locked) askPinFor = c else category = c
-                            },
-                            onLongClick = {
-                                categoryQuery = ""
-                                pickCategory = false
-                                categoryActions = c
-                            },
-                        )
-                    }
-                    if (hiddenCategories.isNotEmpty()) {
-                        TextButton(
-                            onClick = { pickCategory = false; onShowAllCategories() },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(Res.string.live_tv_ui_show_hidden)) }
-                    }
-                    TextButton(
-                        onClick = { pickCategory = false; manageGroups = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(Res.string.live_tv_ui_manage)) }
-                }
             }
         }
         if (!searchOpen && genre != null) {
@@ -395,55 +343,102 @@ fun OnDemandPage(
         }
     }
 
-    if (pickSort) {
-        AlertDialog(
-            onDismissRequest = { pickSort = false },
-            title = { Text(stringResource(Res.string.live_tv_ui_sort_by)) },
-            text = {
-                Column {
-                    VodSort.entries.forEach { s ->
-                        Text(
-                            s.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (s == sort) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                sort = s
-                                if (s == VodSort.SHUFFLE) sortSeed = System.nanoTime() % 1_999_999_999L + 1
-                                onSortPicked(category?.uid ?: "all:" + kind.key, VodSort.encode(s).let { e -> if (s == VodSort.SHUFFLE) "SHUFFLE:$sortSeed" else e })
-                                pickSort = false
-                            }.padding(vertical = 12.dp),
-                        )
-                    }
+    if (pickCategory) {
+        val done = { pickCategory = false; categoryQuery = "" }
+        val total = categories.filter { it.uid !in hiddenNow }.sumOf { it.count }
+        LiveFullPage(stringResource(Res.string.ltv_categories), done, stringResource(Res.string.ltv_hold_for_more), actions = {
+            LiveTopButton(stringResource(Res.string.ltv_arrange)) { done(); manageGroups = true }
+        }) {
+            HubSearch(categoryQuery, stringResource(Res.string.live_tv_ui_search_categories), Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { categoryQuery = it }
+            LazyColumn(Modifier.weight(1f), contentPadding = hubEnd()) {
+                if (categoryQuery.isBlank()) item {
+                    HubItem(
+                        stringResource(Res.string.live_tv_ui_all_categories), sub = stringResource(Res.string.ltv_titles_count, total), on = category == null, role = androidx.compose.ui.semantics.Role.RadioButton,
+                        end = { HubTick(category == null, round = true) }
+                    ) { category = null; query = ""; done() }
+                    HubLine()
                 }
-            },
-            confirmButton = { TextButton(onClick = { pickSort = false }) { Text(stringResource(Res.string.action_cancel)) } },
-        )
+                items(categories.filter { categoryQuery.isBlank() || nameOf(it).contains(categoryQuery.trim(), true) }, key = { it.uid }) { c ->
+                    val locked = c.uid in lockedCategories && c.uid !in opened
+                    CategoryRow(nameOf(c), stringResource(Res.string.ltv_titles_count, c.count), locked, category?.uid == c.uid, { categoryActions = c }) {
+                        done()
+                        if (locked) askPinFor = c else category = c
+                    }
+                    HubLine()
+                }
+                if (hiddenCategories.isNotEmpty() && categoryQuery.isBlank()) item {
+                    HubItem(stringResource(Res.string.ltv_show_hidden_categories), icon = Icons.Rounded.Visibility) { done(); onShowAllCategories() }
+                }
+            }
+        }
+    }
+    if (pickSort) {
+        LiveChoices(stringResource(Res.string.live_tv_ui_sort_by), VodSort.entries.map { it.label to it }, { it == sort }, { pickSort = false }) { s ->
+            sort = s
+            if (s == VodSort.SHUFFLE) sortSeed = System.nanoTime() % 1_999_999_999L + 1
+            onSortPicked(category?.uid ?: "all:" + kind.key, VodSort.encode(s).let { e -> if (s == VodSort.SHUFFLE) "SHUFFLE:$sortSeed" else e })
+        }
+    }
+    // Only the categories on this page change; the other kind keeps its own.
+    val here = allCategories.mapTo(HashSet()) { it.uid }
+    if (manageGroups) {
+        val rank = groupOrder.withIndex().associate { it.value to it.index }
+        val list = remember(allCategories, groupOrder) { allCategories.sortedBy { rank[it.uid] ?: Int.MAX_VALUE } }
+        LiveFullPage(stringResource(Res.string.ltv_arrange_categories), { manageGroups = false }, actions = {
+            LiveTopButton(stringResource(Res.string.compose_player_reset)) {
+                onSaveGroups(hiddenCategories.filterNot { it in here }.toSet(), groupOrder.filterNot { it in here }, groupNames.filterKeys { it !in here })
+            }
+        }) {
+            LiveDragList(list, { it.uid }, { now -> onSaveGroups(hiddenCategories, now.map { it.uid } + groupOrder.filterNot { it in here }, groupNames) }, Modifier.weight(1f), header = { item { HubNote(stringResource(Res.string.ltv_drag_note)) } }) { c ->
+                val off = c.uid in hiddenCategories
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    HubText(nameOf(c), weight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (off) Hub.muted else Hub.text, maxLines = 1)
+                    HubText(if (off) stringResource(Res.string.settings_homescreen_hidden) else stringResource(Res.string.ltv_titles_count, c.count), size = 13, color = Hub.muted)
+                }
+                HubIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.ltv_more) + ", " + nameOf(c), tint = Hub.muted) { categoryActions = c }
+            }
+        }
     }
     categoryActions?.let { c ->
         val isLocked = c.uid in lockedCategories
-        AlertDialog(
-            onDismissRequest = { categoryActions = null },
-            title = { Text(c.name) },
-            text = { Text(stringResource(Res.string.live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd)) },
-            confirmButton = { TextButton(onClick = { onHideCategory(c); categoryActions = null }) { Text(stringResource(Res.string.layout_ratings_hide)) } },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        if (isLocked) onLockCategory(c.uid, false)
-                        else if (pin.length < 4) setPinFor = c else onLockCategory(c.uid, true)
-                        categoryActions = null
-                    }) { Text(if (isLocked) "Remove lock" else "Lock") }
-                    TextButton(onClick = { categoryActions = null }) { Text(stringResource(Res.string.action_cancel)) }
+        val off = c.uid in hiddenCategories
+        var naming by remember(c.uid) { mutableStateOf(false) }
+        var name by remember(c.uid) { mutableStateOf(nameOf(c)) }
+        val done = { categoryActions = null }
+        HubSheet(
+            if (naming) stringResource(Res.string.live_tv_ui_rename) else nameOf(c), done,
+            if (naming) stringResource(Res.string.live_tv_ui_leave_it_empty_to_go_back_to_the_provider_s_name) else stringResource(Res.string.ltv_titles_count, c.count),
+            onBack = if (naming) ({ naming = false }) else null,
+            footer = if (!naming) null else ({
+                HubButton(stringResource(Res.string.action_cancel), Modifier.weight(1f)) { naming = false }
+                HubButton(stringResource(Res.string.action_save), Modifier.weight(1f), primary = true) {
+                    close { onSaveGroups(hiddenCategories, groupOrder, name.trim().let { if (it.isBlank()) groupNames - c.uid else groupNames + (c.uid to it) }); done() }
                 }
-            },
-        )
+            })
+        ) {
+            if (naming) HubField("", name, 200) { name = it }
+            else {
+                HubGroup(inSheet = true) {
+                    HubItem(stringResource(Res.string.live_tv_ui_rename), icon = Icons.Rounded.Edit, opens = true) { naming = true }
+                    HubItem(stringResource(if (isLocked) Res.string.live_tv_ui_remove_pin_lock else Res.string.live_tv_ui_lock_with_pin), icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock) {
+                        close { done(); if (isLocked) unlockFor = c else if (pin.length < 4) setPinFor = c else onLockCategory(c.uid, true) }
+                    }
+                }
+                HubGroup(inSheet = true) {
+                    if (off) HubItem(stringResource(Res.string.ltv_show_category), icon = Icons.Rounded.Visibility) { close { done(); onSaveGroups(hiddenCategories - c.uid, groupOrder, groupNames) } }
+                    else HubItem(stringResource(Res.string.ltv_hide_category), sub = stringResource(Res.string.ltv_hide_category_line), icon = Icons.Rounded.VisibilityOff, bad = true) { close { done(); onHideCategory(c) } }
+                }
+            }
+        }
+    }
+    unlockFor?.let { c ->
+        PinDialog(title = stringResource(Res.string.live_tv_ui_enter_your_pin), expected = pin.takeIf { it.isNotBlank() }, onPin = { onLockCategory(c.uid, false); unlockFor = null }, onDismiss = { unlockFor = null })
     }
     if (pickGenre) {
-        PickDialog(
+        LivePick(
             title = stringResource(Res.string.live_tv_ui_genre),
-            options = genres.map { it.first to "${it.first}  ${it.second}" },
-            extra = stringResource(Res.string.collections_editor_all_genres) to { genre = null; pickGenre = false },
-            onPick = { g -> genre = g; pickGenre = false },
+            options = listOf("" to stringResource(Res.string.collections_editor_all_genres)) + genres.map { it.first to "${it.first} (${it.second})" }, picked = genre.orEmpty(),
+            onPick = { g -> genre = g.ifEmpty { null }; pickGenre = false },
             onDismiss = { pickGenre = false },
         )
     }
@@ -464,69 +459,19 @@ fun OnDemandPage(
         )
     }
     openedItem?.let { item -> OnDemandDetails(repo, item, onPlay) { openedItem = null } }
-    if (manageGroups) {
-        ManageGroupsDialog(
-            categories = allCategories, order = groupOrder, names = groupNames, hidden = hiddenCategories,
-            onSave = { h, o, n -> onSaveGroups(h, o, n); manageGroups = false },
-            onDismiss = { manageGroups = false },
-        )
-    }
 }
 
-/** Manage groups: show or hide, rename and reorder the provider's groups on the On Demand page. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ManageGroupsDialog(
-    categories: List<VodCategory>,
-    order: List<String>,
-    names: Map<String, String>,
-    hidden: Set<String>,
-    onSave: (Set<String>, List<String>, Map<String, String>) -> Unit,
-    onDismiss: () -> Unit,
+private fun CategoryRow(name: String, sub: String, locked: Boolean, on: Boolean, onHold: () -> Unit, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onLongClick = onHold, onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically
 ) {
-    val rank = order.withIndex().associate { it.value to it.index }
-    var list by remember { mutableStateOf(categories.sortedBy { rank[it.uid] ?: Int.MAX_VALUE }.map { it.uid }) }
-    var shownIds by remember { mutableStateOf(categories.map { it.uid }.toSet() - hidden) }
-    var newNames by remember { mutableStateOf(names) }
-    var renaming by remember { mutableStateOf<VodCategory?>(null) }
-    val byId = remember(categories) { categories.associateBy { it.uid } }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_manage_groups)) },
-        text = {
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.height(380.dp)) {
-                items(list.size, key = { list[it] }) { i ->
-                    val c = byId[list[i]] ?: return@items
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Switch(
-                            checked = c.uid in shownIds,
-                            onCheckedChange = { on -> shownIds = if (on) shownIds + c.uid else shownIds - c.uid },
-                        )
-                        Text(
-                            (newNames[c.uid] ?: c.name), Modifier.weight(1f).padding(horizontal = 8.dp).clickable { renaming = c },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        TextButton(enabled = i > 0, onClick = { list = list.toMutableList().also { java.util.Collections.swap(it, i, i - 1) } }) { Text("\u25B2") }
-                        TextButton(enabled = i < list.size - 1, onClick = { list = list.toMutableList().also { java.util.Collections.swap(it, i, i + 1) } }) { Text(stringResource(Res.string.live_tv_ui_u25bc)) }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(list.toSet() - shownIds, list, newNames) }) { Text(stringResource(Res.string.action_done)) } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { onSave(emptySet(), emptyList(), emptyMap()) }) { Text(stringResource(Res.string.compose_player_reset)) }
-                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
-            }
-        },
-    )
-    renaming?.let { c ->
-        TextPromptDialog(
-            title = stringResource(Res.string.live_tv_ui_rename_group), initial = newNames[c.uid] ?: c.name,
-            hint = stringResource(Res.string.live_tv_ui_leave_it_empty_to_go_back_to_the_provider_s_name),
-            onOk = { n -> newNames = if (n.isBlank()) newNames - c.uid else newNames + (c.uid to n); renaming = null },
-            onDismiss = { renaming = null },
-        )
+    Column(Modifier.weight(1f)) {
+        HubText(name, weight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+        HubText(sub, size = 13, color = Hub.muted)
     }
+    if (locked) HubIcon(Icons.Rounded.Lock, Hub.muted, 18.dp) else HubTick(on, round = true)
 }
 
 private fun textAlignmentCentre() = androidx.compose.ui.text.TextStyle(textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -543,36 +488,6 @@ private fun Chip(label: String, selected: Boolean, onLongClick: (() -> Unit)? = 
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun CategoryPickerRow(
-    label: String,
-    count: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            count.toString(),
-            style = MaterialTheme.typography.labelSmall,
-            color = LocalContentColor.current.copy(alpha = 0.55f),
-        )
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        }
-    }
 }
 
 @Composable
@@ -705,9 +620,9 @@ internal fun OnDemandDetails(repo: OnDemandRepository, item: VodItem, onPlay: (L
         onDismiss()
     }
     versions?.let { list ->
-        PickDialog(
+        LivePick(
             title = stringResource(Res.string.live_tv_ui_choose_a_version),
-            options = list.mapIndexed { i, v -> i.toString() to (v.label + if (v.detail.isNotBlank()) "  \u00B7  ${v.detail}" else "") },
+            options = list.mapIndexed { i, v -> i.toString() to (v.label + if (v.detail.isNotBlank()) ", ${v.detail}" else "") }, icon = Icons.Rounded.PlayArrow,
             onPick = { idx ->
                 val chosen = list[idx.toInt()].item
                 versions = null
@@ -716,61 +631,44 @@ internal fun OnDemandDetails(repo: OnDemandRepository, item: VodItem, onPlay: (L
             onDismiss = { versions = null },
         )
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                val meta = listOfNotNull(
-                    item.year?.toString(), info?.genre, info?.durationText,
-                    info?.tech?.quality, item.rating?.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" },
-                ).joinToString("  ·  ")
-                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.7f))
-                if (info == null && !failed) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                if (failed) Text(stringResource(Res.string.live_tv_ui_the_provider_didn_t_send_details_for_this_one), modifier = Modifier.padding(top = 8.dp))
-                info?.plot?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
-                val episodes = info?.episodes.orEmpty()
-                if (item.kind == VodKind.SERIES && episodes.isNotEmpty()) {
-                    val seasons = episodes.map { it.season }.distinct()
-                    LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(seasons) { s -> Chip("Season $s", season == s) { season = s } }
-                    }
-                    LazyColumn(Modifier.height(240.dp).padding(top = 6.dp)) {
-                        items(episodes.filter { it.season == season }, key = { it.id }) { ep ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { playEpisode(ep, episodes) }.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("${ep.episode}", Modifier.width(32.dp), style = MaterialTheme.typography.labelLarge)
-                                Text(ep.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
+    val poster = info?.cover ?: item.icon
+    val meta = listOfNotNull(
+        item.year?.toString(), info?.genre?.takeIf { it.isNotBlank() }, info?.durationText, info?.tech?.quality,
+        item.rating?.takeIf { it.isNotBlank() && it != "0" }?.let { "\u2605 $it" },
+    ).joinToString(", ")
+    // A version or a new name is asked for in the place of this sheet, not on top of it.
+    if (versions != null || fixing) return
+    HubSheet(title, onDismiss, meta.takeIf { it.isNotBlank() }, lead = if (poster.isNullOrBlank()) null else ({ HubPoster(poster, title, Modifier.width(72.dp)) })) {
+        if (info == null && !failed) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Spinner() }
+        if (failed) HubText(stringResource(Res.string.live_tv_ui_the_provider_didn_t_send_details_for_this_one), color = Hub.muted)
+        info?.plot?.takeIf { it.isNotBlank() }?.let { HubText(it, size = 14, maxLines = 6) }
+        if (item.kind == VodKind.MOVIE) HubButton(stringResource(Res.string.action_play), Modifier.fillMaxWidth(), Icons.Rounded.PlayArrow, primary = true) {
+            scope.launch {
+                val copies = if (item.copies > 1) repo.versions(item) else emptyList()
+                if (copies.size > 1) versions = copies
+                else repo.movieUrl(item)?.let { play(it, title, info?.cover) }
+            }
+        }
+        val episodes = info?.episodes.orEmpty()
+        if (item.kind == VodKind.SERIES && episodes.isNotEmpty()) {
+            val seasons = episodes.map { it.season }.distinct()
+            if (seasons.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(seasons) { s -> HubChip(stringResource(Res.string.ltv_season, s), season == s) { season = s } }
+            }
+            HubGroup(inSheet = true) {
+                episodes.filter { it.season == season }.forEach { ep ->
+                    HubItem(ep.title, lead = { HubText("${ep.episode}", Modifier.width(28.dp), weight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Hub.muted) }) { close { playEpisode(ep, episodes) } }
                 }
             }
-        },
-        confirmButton = {
-            if (item.kind == VodKind.MOVIE) {
-                TextButton(onClick = {
-                    scope.launch {
-                        val copies = if (item.copies > 1) repo.versions(item) else emptyList()
-                        if (copies.size > 1) versions = copies
-                        else repo.movieUrl(item)?.let { play(it, title, info?.cover) }
-                    }
-                }) { Text(if (item.copies > 1) "Play (${item.copies} versions)" else stringResource(Res.string.action_play)) }
-            } else {
-                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_close)) }
+        }
+        HubGroup(inSheet = true) {
+            if (item.copies > 1 && item.kind == VodKind.MOVIE) HubItem(stringResource(Res.string.live_tv_ui_choose_a_version), icon = Icons.Rounded.Layers, value = item.copies.toString(), opens = true) {
+                scope.launch { versions = repo.versions(item) }
             }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { fixing = true }) { Text(stringResource(Res.string.live_tv_ui_fix_poster)) }
-                if (item.kind == VodKind.MOVIE) TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_close)) }
-            }
-        },
-    )
+            HubItem(stringResource(Res.string.live_tv_ui_fix_poster), icon = Icons.Rounded.Image, opens = true) { fixing = true }
+        }
+    }
 }
-
 
 /** On Demand as rows: Recently added, then each category with its first titles. */
 @Composable

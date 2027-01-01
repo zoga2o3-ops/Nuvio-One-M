@@ -31,6 +31,14 @@ data class ServerLibrary(
 ) {
     fun holds(kind: ServerMediaKind): Boolean =
         this.kind == kind || (this.kind == ServerMediaKind.MIXED && kind != ServerMediaKind.COLLECTION)
+
+    /** One collection the viewer gave its own row. It is kept with the libraries, so it syncs like them. */
+    val isCollectionRow: Boolean
+        get() = id.startsWith(COLLECTION_ROW_PREFIX)
+
+    companion object {
+        const val COLLECTION_ROW_PREFIX = "collection:"
+    }
 }
 
 @Serializable

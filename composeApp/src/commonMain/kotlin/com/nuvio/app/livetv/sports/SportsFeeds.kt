@@ -46,10 +46,14 @@ internal class SportsFeeds {
         }
     }
 
+    /** For networks ESPN refuses (see [SportsRelay]). */
+    private val relay = SportsRelay { address -> http.get(address).let { it.status.value to it.bodyAsText() } }
+
     private suspend fun get(url: String): String {
         // No made-up browser name: ESPN's network turns away requests that claim to be Chrome
         // but don't connect like it (as on TV).
         val r = http.get(url) { header("Accept", "application/json") }
+        if (r.status.value in SportsRelay.REFUSED) relay.page(url, kotlin.time.Clock.System.now().toEpochMilliseconds())?.let { return it }
         if (!r.status.isSuccess()) throw IOException("HTTP ${r.status.value}")
         if (r.status.value == 204 || r.status.value == 205) throw IOException("empty answer")
         return r.bodyAsText()
@@ -136,6 +140,15 @@ internal class SportsFeeds {
         if (!TSDB_FILES_ENABLED) error("Shared sports data is being rebuilt")
         return get(SportsDataConfig.ESPN_DATA_URL + "sportsdb/games/$tsdbEventId.json")
     }
+
+    /** Every team there is a list of players for. */
+    suspend fun playersIndexRaw(): String = get(SportsDataConfig.ESPN_DATA_URL + "sportsdb/players/index.json")
+
+    /** One team's players. */
+    suspend fun playersRaw(teamId: String): String = get(SportsDataConfig.ESPN_DATA_URL + "sportsdb/players/$teamId.json")
+
+    /** The college polls. */
+    suspend fun rankingsRaw(league: League): String = get("$ESPN${league.espnPath}/rankings")
 
     // ------------------------------------------------------------------ the shared ESPN schedule cache
 

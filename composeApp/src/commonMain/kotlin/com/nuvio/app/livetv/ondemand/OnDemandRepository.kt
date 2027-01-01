@@ -13,7 +13,7 @@ import com.nuvio.app.livetv.platform.jsonInt
 import com.nuvio.app.livetv.platform.jsonObject
 import com.nuvio.app.livetv.platform.jsonString
 import com.nuvio.app.livetv.platform.liveTvJson
-import com.nuvio.app.music.engine.data.createMusicHttpClientEngine
+import com.nuvio.app.music.engine.data.createProviderHttpClientEngine
 import com.nuvio.app.music.engine.data.musicIoDispatcher
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -130,7 +130,7 @@ class OnDemandRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + musicIoDispatcher)
     private val mutex = Mutex()
-    private val http = HttpClient(createMusicHttpClientEngine()) {
+    private val http = HttpClient(createProviderHttpClientEngine()) {
         install(HttpTimeout) {
             connectTimeoutMillis = 20_000
             // Big catalogs (100,000+ titles) on slow panels can take a long time to send.

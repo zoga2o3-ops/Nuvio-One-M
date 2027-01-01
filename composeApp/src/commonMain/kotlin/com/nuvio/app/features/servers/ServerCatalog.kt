@@ -131,7 +131,8 @@ internal object ServerCatalog {
 
     suspend fun page(target: CatalogTarget.Server, skip: Int, limit: Int = SERVER_CATALOG_PAGE_SIZE): CatalogPage {
         val connection = ServerRepository.connection(target.connectionId) ?: throw ServerException(ServerFailure.NOT_FOUND)
-        target.collectionId?.let { collectionId ->
+        val rowCollection = target.libraryId?.takeIf { it.startsWith(ServerLibrary.COLLECTION_ROW_PREFIX) }?.removePrefix(ServerLibrary.COLLECTION_ROW_PREFIX)
+        (target.collectionId ?: rowCollection)?.let { collectionId ->
             return pageOf(connection, skip, limit) {
                 ServerRepository.call(target.connectionId) { provider, session ->
                     provider.collectionPage(session, collectionId, skip, limit)

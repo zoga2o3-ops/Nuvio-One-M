@@ -253,6 +253,8 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |object CommunityConfig {
                 |    const val CONTRIBUTIONS_URL = "${props.getProperty("CONTRIBUTIONS_URL", "")}" 
                 |    const val SUPPORTERS_WALL_URL = "${props.getProperty("SUPPORTERS_WALL_URL", "https://nuvio.tv/api/supporters/wall")}"
+                |    /** Channels and road maps people share with each other (road-maps-server). */
+                |    const val ROAD_MAPS_URL = "${props.getProperty("ROAD_MAPS_URL", "https://nuvioone-roads.zoga2o3.workers.dev")}"
                 |    const val DONATIONS_BASE_URL = "${props.getProperty("DONATIONS_BASE_URL", "")}" 
                 |    const val DONATIONS_DONATE_URL = "${props.getProperty("DONATIONS_DONATE_URL", "")}" 
                 |}
@@ -548,6 +550,9 @@ kotlin {
                 // Google Cast: send what's playing to a Chromecast, Google TV or Android TV.
                 implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
                 implementation("androidx.mediarouter:mediarouter:1.7.0")
+                // The watch app's messages, passed on to the TV.
+                implementation("com.google.android.gms:play-services-wearable:20.0.1")
+                implementation("androidx.wear:wear-remote-interactions:1.2.0")
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.core.splashscreen)
                 implementation(libs.androidx.work.runtime)

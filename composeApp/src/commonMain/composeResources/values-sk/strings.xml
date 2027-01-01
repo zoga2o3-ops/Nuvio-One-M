@@ -1716,7 +1716,7 @@
 <string name="collections_editor_media_series_suffix">Seriály</string>
 <string name="cloud_library_playback_disabled">Cloudová knižnica je vypnutá.</string>
 <string name="settings_playback_introdb_invalid_api_key">Neplatný API kľúč alebo zlyhalo pripojenie</string>
-<string name="addons_manifest_missing_field">V manifeste chýba \"%1$s\"</string>
+<string name="addons_manifest_missing_field">V manifeste chýba "%1$s"</string>
 <string name="collections_editor_tmdb_collection_title_format">TMDB Kolekcia %1$s</string>
 <string name="collections_editor_tmdb_director_title_format">TMDB Režisér %1$s</string>
 <string name="collections_editor_tmdb_discover_title">TMDB Objavovanie</string>
@@ -2781,10 +2781,10 @@
 <string name="settings_trakt_auth_method_browser">Presmerovanie prehliadača</string>
 <string name="settings_trakt_auth_method_browser_description">Otvorte Trakt login a vráťte sa na Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Kód zariadenia</string>
-<string name="settings_trakt_auth_method_device_description">Zadajte kód na trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Zadajte kód na auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Kopírovať kód</string>
 <string name="settings_trakt_device_code_copied">Trakt aktivačný kód skopírovaný do schránky.</string>
-<string name="settings_trakt_device_approval_redirect">Otvorte trakt.tv/activate, zadajte kód zobrazený nižšie a nechajte Nuvio otvorený, kým Trakt nepotvrdí autorizáciu.</string>
+<string name="settings_trakt_device_approval_redirect">Otvorte auth.trakt.tv/activate, zadajte kód zobrazený nižšie a nechajte Nuvio otvorený, kým Trakt nepotvrdí autorizáciu.</string>
 <string name="settings_trakt_device_finish_sign_in">Dokončite aktiváciu Trakt pomocou kódu vášho zariadenia</string>
 <string name="settings_trakt_device_sign_in_description">Pripojte sa pomocou kódu zariadenia Trakt. Táto metóda funguje s LiveContainer.</string>
 <string name="settings_trakt_open_activate">Otvoriť Trakt Aktivovať</string>
@@ -3211,7 +3211,7 @@
 <string name="live_tv_ui_shift_the_guide">Posuňte vodidlo</string>
 <string name="live_tv_ui_days_of_guide_to_keep">Dni sprievodcu, ktoré si treba ponechať</string>
 <string name="live_tv_ui_sort_by">Zoradiť podľa</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Skryte túto kategóriu alebo ju uzamknite, aby potrebovala váš PIN. \"Zobraziť skryté\" vráti skryté späť.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Skryte túto kategóriu alebo ju uzamknite, aby potrebovala váš PIN. "Zobraziť skryté" vráti skryté späť.</string>
 <string name="live_tv_ui_genre">Žáner</string>
 <string name="live_tv_ui_enter_your_pin">Zadajte svoj PIN</string>
 <string name="live_tv_ui_set_a_pin">Nastavte si PIN</string>
@@ -3940,7 +3940,7 @@
 <string name="live_tv_ui_stop_recording">Zastavte nahrávanie</string>
 <string name="live_tv_ui_always">Vždy</string>
 <string name="live_tv_ui_match_the_picture_motion">Prispôsobte obrázok (plynulejší pohyb)</string>
-<string name="live_tv_ui_remove_tags_hint">Odstráňte z názvov štítky ako \"US:\" alebo \"HD\".</string>
+<string name="live_tv_ui_remove_tags_hint">Odstráňte z názvov štítky ako "US:" alebo "HD".</string>
 <string name="live_tv_ui_removing">Odstraňuje sa: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">Udržujte zoznamy skladieb, sprievodcov, obľúbené položky, možnosti športu a kalendára a nastavenia živého televízneho vysielania rovnaké na všetkých svojich zariadeniach. Rovnaká uložená kópia, ktorú používa TV aplikácia. Použite buď túto synchronizáciu alebo synchronizáciu Disku Google, nie obe.</string>
 <string name="live_tv_ui_last_synced">Posledná synchronizácia %1$s.</string>

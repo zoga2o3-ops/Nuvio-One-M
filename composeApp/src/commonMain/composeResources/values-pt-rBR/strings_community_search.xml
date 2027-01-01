@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_search">Buscar</string>
+    <string name="community_filters">Filtros</string>
+    <string name="community_liked_most">Mais curtidos</string>
+    <string name="community_a_to_z">De A a Z</string>
+    <string name="community_search_hint">Franquia, filme, série ou autor</string>
+    <string name="community_search_clear">Limpar busca</string>
+    <string name="community_filter_genre">Gênero</string>
+    <string name="community_filter_kind">Filmes ou séries</string>
+    <string name="community_filter_length">Tamanho</string>
+    <string name="community_filter_language">Idioma</string>
+    <string name="community_kind_movies">Filmes</string>
+    <string name="community_kind_shows">Séries</string>
+    <string name="community_kind_both">Filmes e séries</string>
+    <string name="community_size_short">Curto (até %1$d)</string>
+    <string name="community_size_medium">Médio (%1$d a %2$d)</string>
+    <string name="community_size_long">Longo (%1$d ou mais)</string>
+    <string name="community_hide_added">Ocultar os que já adicionei</string>
+    <string name="community_not_added">Ainda não adicionados</string>
+    <string name="community_clear_all">Limpar tudo</string>
+    <string name="community_clear_filters">Limpar filtros</string>
+    <string name="community_found_none">Nenhum mapa de rotas encontrado</string>
+    <string name="community_found_none_search">Tente o nome de um filme ou série, ou uma palavra mais curta.</string>
+    <string name="community_found_none_filters">Nenhum mapa de rotas atende a todos esses filtros.</string>
+    <string name="community_found_still_on">Seus filtros continuam ativos.</string>
+    <string name="community_has">Tem %1$s</string>
+    <string name="community_has_more">e mais %1$d</string>
+    <string name="community_made_by">Criado por %1$s</string>
+    <string name="community_genre_action">Ação</string>
+    <string name="community_genre_adventure">Aventura</string>
+    <string name="community_genre_animation">Animação</string>
+    <string name="community_genre_comedy">Comédia</string>
+    <string name="community_genre_crime">Crime</string>
+    <string name="community_genre_documentary">Documentário</string>
+    <string name="community_genre_drama">Drama</string>
+    <string name="community_genre_family">Família</string>
+    <string name="community_genre_fantasy">Fantasia</string>
+    <string name="community_genre_history">História</string>
+    <string name="community_genre_horror">Terror</string>
+    <string name="community_genre_music">Música</string>
+    <string name="community_genre_mystery">Mistério</string>
+    <string name="community_genre_romance">Romance</string>
+    <string name="community_genre_scifi">Ficção científica</string>
+    <string name="community_genre_sports">Esportes</string>
+    <string name="community_genre_superhero">Super-heróis</string>
+    <string name="community_genre_thriller">Suspense</string>
+    <string name="community_genre_war">Guerra</string>
+    <string name="community_genre_western">Faroeste</string>
+    <plurals name="community_n_maps">
+        <item quantity="one">%1$d mapa de rotas</item>
+        <item quantity="other">%1$d mapas de rotas</item>
+    </plurals>
+    <plurals name="community_show_maps">
+        <item quantity="one">Mostrar %1$d mapa de rotas</item>
+        <item quantity="other">Mostrar %1$d mapas de rotas</item>
+    </plurals>
+</resources>

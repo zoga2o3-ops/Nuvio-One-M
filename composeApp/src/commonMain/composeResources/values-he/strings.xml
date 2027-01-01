@@ -130,7 +130,7 @@
 <string name="collections_editor_shape_poster">פוסטר</string>
 <string name="collections_editor_shape_square">ריבוע</string>
 <string name="collections_editor_shape_wide">רוחב</string>
-<string name="collections_editor_show_all_tab">הצג לשונית \"הכל\"</string>
+<string name="collections_editor_show_all_tab">הצג לשונית "הכל"</string>
 <string name="collections_editor_source_count">%1$d מקור(ים) · %2$s</string>
 <string name="collections_editor_show_all_tab_desc">שילוב כל הקטלוגים בכרטיסייה אחת</string>
 <string name="collections_editor_show_gif_when_configured_desc">הפעלת ה-GIF שהוגדר במקום תמונת השער הסטטית כשהוא זמין.</string>
@@ -2195,7 +2195,7 @@
 <string name="collections_editor_media_series_suffix">סדרות</string>
 <string name="cloud_library_playback_disabled">ספריית הענן מושבתת</string>
 <string name="settings_playback_introdb_invalid_api_key">מפתח API לא תקין או שהחיבור נכשל</string>
-<string name="addons_manifest_missing_field">ב-manifest חסר \"%1$s\"</string>
+<string name="addons_manifest_missing_field">ב-manifest חסר "%1$s"</string>
 <string name="collections_editor_tmdb_collection_title_format">אוסף TMDB %1$s</string>
 <string name="collections_editor_tmdb_director_title_format">במאי TMDB %1$s</string>
 <string name="collections_editor_tmdb_discover_title">גילוי TMDB</string>
@@ -2747,10 +2747,10 @@
 <string name="settings_trakt_auth_method_browser">הפניה מחדש של הדפדפן</string>
 <string name="settings_trakt_auth_method_browser_description">פתח את Trakt התחברות וחזור אל Nuvio.</string>
 <string name="settings_trakt_auth_method_device">קוד מכשיר</string>
-<string name="settings_trakt_auth_method_device_description">הזן קוד בכתובת trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">הזן קוד בכתובת auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">העתק קוד</string>
 <string name="settings_trakt_device_code_copied">קוד הפעלה Trakt הועתק ללוח.</string>
-<string name="settings_trakt_device_approval_redirect">פתחו את trakt.tv/activate, הזינו את הקוד המוצג להלן, והשארו את Nuvio פתוח עד ש-Trakt יאשר את ההרשאה.</string>
+<string name="settings_trakt_device_approval_redirect">פתחו את auth.trakt.tv/activate, הזינו את הקוד המוצג להלן, והשארו את Nuvio פתוח עד ש-Trakt יאשר את ההרשאה.</string>
 <string name="settings_trakt_device_finish_sign_in">סיים את הפעלת Trakt עם קוד המכשיר שלך</string>
 <string name="settings_trakt_device_sign_in_description">התחבר עם קוד מכשיר Trakt. שיטה זו עובדת עם LiveContainer.</string>
 <string name="settings_trakt_open_activate">פתח את Trakt הפעל</string>
@@ -3191,7 +3191,7 @@
 <string name="live_tv_ui_show_hidden">הצג מוסתר</string>
 <string name="live_tv_ui_manage">לְנַהֵל</string>
 <string name="live_tv_ui_sort_by">מיין לפי</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">הסתר את הקטגוריה הזו, או נעל אותה כדי שתזדקק ל-PIN שלך. \"הצג מוסתרים\" מחזיר את המוסתרים.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">הסתר את הקטגוריה הזו, או נעל אותה כדי שתזדקק ל-PIN שלך. "הצג מוסתרים" מחזיר את המוסתרים.</string>
 <string name="live_tv_ui_genre">ז'ָאנר</string>
 <string name="live_tv_ui_enter_your_pin">הזן את ה-PIN שלך</string>
 <string name="live_tv_ui_set_a_pin">הגדר PIN</string>
@@ -3960,7 +3960,7 @@
 <string name="live_tv_ui_stop_recording">תפסיק להקליט</string>
 <string name="live_tv_ui_always">תָמִיד</string>
 <string name="live_tv_ui_match_the_picture_motion">התאם את התמונה (תנועה חלקה יותר)</string>
-<string name="live_tv_ui_remove_tags_hint">הסר תגים כמו \"US:\" או \"HD\" מהשמות.</string>
+<string name="live_tv_ui_remove_tags_hint">הסר תגים כמו "US:" או "HD" מהשמות.</string>
 <string name="live_tv_ui_removing">מסיר: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">שמור על רשימות השמעה, מדריכים, מועדפים, אפשרויות ספורט ויומן והגדרות טלוויזיה בשידור חי זהות בכל המכשירים שלך. אותו עותק שמור שבו משתמשת אפליקציית הטלוויזיה. השתמש בסנכרון זה או ב-Google Drive, לא בשניהם.</string>
 <string name="live_tv_ui_last_synced">סנכרון אחרון %1$s.</string>

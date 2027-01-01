@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- How the watch app finds a phone that can pass its messages on. -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>nuvio_tv_link</item>
+    </string-array>
+</resources>

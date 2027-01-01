@@ -304,6 +304,7 @@ object MusicSettings {
     private const val KEY_PLAYER_SPACING = "player_spacing"
     private const val KEY_SHOW_QUALITY_BADGE = "show_quality_badge"
     private const val KEY_EXPORT_FORMAT = "export_format"
+    private const val KEY_VIDEO_OWN_SOUND = "video_own_sound"
     private const val KEY_VIDEO_IN_PLAYER = "video_in_player"
     private const val KEY_LIBRARY_SORT = "library_song_sort"
     private const val KEY_LIBRARY_SORT_DESC = "library_song_sort_desc"
@@ -538,6 +539,9 @@ object MusicSettings {
     /** True when that order runs the other way round: oldest first, or Z to A. */
     val librarySongSortDesc: StateFlow<Boolean> = _librarySongSortDesc.asStateFlow()
 
+    private val _videoOwnSound = MutableStateFlow(true)
+    /** A music video opened full screen brings its own sound; off keeps the song's, with the picture following it. */
+    val videoOwnSound: StateFlow<Boolean> = _videoOwnSound.asStateFlow()
     private val _videoInPlayer = MutableStateFlow("wifi")
 
     /** When a song's music video plays in the cover of the player: "off", "wifi" (not on a metered connection) or "always". */
@@ -581,6 +585,7 @@ object MusicSettings {
         _chosenWifiOnlyDownloads.value = store.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         _showQualityBadge.value = store.getBoolean(KEY_SHOW_QUALITY_BADGE, true)
         _exportFormat.value = if (store.getString(KEY_EXPORT_FORMAT, null) == "mp3") "mp3" else "m4a"
+        _videoOwnSound.value = store.getBoolean(KEY_VIDEO_OWN_SOUND, true)
         _videoInPlayer.value = store.getString(KEY_VIDEO_IN_PLAYER, null)?.takeIf { it in setOf("off", "wifi", "always") } ?: "wifi"
         _librarySongSort.value = store.getString(KEY_LIBRARY_SORT, null)?.takeIf { it in setOf("recent", "title", "artist", "album") } ?: "title"
         _librarySongSortDesc.value = store.getBoolean(KEY_LIBRARY_SORT_DESC, false)
@@ -992,6 +997,11 @@ object MusicSettings {
             putString(KEY_LIBRARY_SORT, safe)
             putBoolean(KEY_LIBRARY_SORT_DESC, descending)
         }
+    }
+
+    fun setVideoOwnSound(value: Boolean) {
+        _videoOwnSound.value = value
+        edit { putBoolean(KEY_VIDEO_OWN_SOUND, value) }
     }
 
     fun setVideoInPlayer(mode: String) {

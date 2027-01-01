@@ -11,4 +11,8 @@
     <string name="music_video_figure_always">Any</string>
     <string name="music_video_setting_always_detail">The video plays over the cover on any connection.</string>
     <string name="music_video_setting_note">The song keeps playing as before. The picture follows it, muted, and stops when the app is in the background. Songs without a music video keep their cover.</string>
+    <string name="music_video_own_sound">Use the music video’s own sound</string>
+    <string name="music_video_own_sound_detail">Always in sync with the picture. Turn it off to keep the song’s sound.</string>
+    <string name="music_video_sound_video">Sound from the music video</string>
+    <string name="music_video_sound_song">Sound from the song</string>
 </resources>

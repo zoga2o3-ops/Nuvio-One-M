@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.nuvio.app.hub.*
 import com.nuvio.app.livetv.LiveTv
 import com.nuvio.app.livetv.data.ChannelNameCleaner
 import com.nuvio.app.livetv.data.LiveTvRepository
@@ -120,43 +121,30 @@ internal fun ChangeLogoDialog(channel: LiveChannel, hasPicked: Boolean, onPick: 
         if (query.isNotEmpty()) delay(400)
         choices = runCatching { logoChoices(live, channel, query) }.getOrDefault(emptyList())
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.live_tv_ui_logo_for, channel.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    label = { Text(stringResource(Res.string.live_tv_ui_search_logos)) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-                )
-                val list = choices
-                when {
-                    list == null -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    list.isEmpty() -> Text(
-                        stringResource(Res.string.live_tv_ui_no_logos_found_try_other_words_in_the_box_above),
-                        style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.7f),
-                    )
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(88.dp),
-                        modifier = Modifier.height(320.dp),
-                        contentPadding = PaddingValues(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(list, key = { it.url }) { c ->
-                            Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onPick(c.url) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(88.dp, 60.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF26262B)), contentAlignment = Alignment.Center) {
-                                    AsyncImage(c.url, null, Modifier.fillMaxWidth().padding(6.dp), contentScale = ContentScale.Fit)
-                                }
-                                Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                                Text(c.from, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                            }
+    LiveFullPage(stringResource(Res.string.live_tv_ui_logo_for, channel.name), onDismiss, actions = {
+        if (hasPicked) LiveTopButton(stringResource(Res.string.live_tv_ui_use_its_own)) { onPick(null) }
+    }) {
+        HubSearch(query, stringResource(Res.string.live_tv_ui_search_logos), Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { query = it }
+        val list = choices
+        when {
+            list == null -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { Spinner() }
+            list.isEmpty() -> LiveNothing(stringResource(Res.string.live_tv_ui_no_logos_found_try_other_words_in_the_box_above))
+            else -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(104.dp), modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(list, key = { it.url }) { c ->
+                    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { onPick(c.url) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Some logos are dark, so they keep a mid grey behind them in every theme.
+                        Box(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF3A3F44)), contentAlignment = Alignment.Center) {
+                            AsyncImage(c.url, null, Modifier.fillMaxWidth().padding(8.dp), contentScale = ContentScale.Fit)
                         }
+                        HubText(c.name, Modifier.padding(top = 5.dp), 13, maxLines = 1, align = TextAlign.Center)
+                        HubText(c.from, size = 12, color = Hub.muted, maxLines = 1, align = TextAlign.Center)
                     }
                 }
             }
-        },
-        confirmButton = { if (hasPicked) TextButton(onClick = { onPick(null) }) { Text(stringResource(Res.string.live_tv_ui_use_its_own)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_close)) } },
-    )
+        }
+    }
 }

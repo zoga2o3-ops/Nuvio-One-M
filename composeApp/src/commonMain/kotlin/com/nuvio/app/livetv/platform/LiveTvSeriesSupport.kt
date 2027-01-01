@@ -3,6 +3,7 @@ package com.nuvio.app.livetv.platform
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.livetv.data.ChannelPlan
 import com.nuvio.app.livetv.data.SeriesEpisode
 import com.nuvio.app.livetv.data.SeriesSchedule
 import com.nuvio.app.livetv.model.LiveChannel
@@ -29,6 +30,7 @@ internal object LiveTvSeries {
     private const val CUSTOM_PREFIX = "custom-ref:"
     private const val META_WAIT_MS = 30_000L
     private const val TAG = "SeriesChannels"
+    private const val PLAN_LINE = "#plan"
 
     const val AGGREGATE_ID = "nuvio_one_247"
     const val AGGREGATE_NAME = "Nuvio One 24/7"
@@ -153,6 +155,8 @@ internal object LiveTvSeries {
         sb.append(schedule.anchorMs).append('|').append(schedule.language)
         if (schedule.shuffle) sb.append("|shuffle|").append(schedule.seed)
         sb.append('\n')
+        // Set times go on a line older versions skip (it has too few columns to be an episode).
+        if (schedule.plan.active) sb.append(PLAN_LINE).append('\t').append(schedule.plan.toJson().toString()).append('\n')
         for (ep in schedule.episodes) {
             val cols = mutableListOf(
                 cleanField(ep.videoId),
@@ -187,6 +191,9 @@ internal object LiveTvSeries {
             val shuffle = brokenShuffleHeader || headParts.getOrNull(2)?.trim() == "shuffle"
             val seed = (if (brokenShuffleHeader) headParts.getOrNull(2) else headParts.getOrNull(3))
                 ?.trim()?.toLongOrNull() ?: 0L
+            val plan = lines.getOrNull(1)?.takeIf { it.startsWith("$PLAN_LINE\t") }
+                ?.let { runCatching { ChannelPlan.fromJson(liveTvJson.parseToJsonElement(it.substringAfter('\t')) as? JsonObject) }.getOrNull() }
+                ?: ChannelPlan.NONE
             val episodes = lines.drop(1).mapNotNull { line ->
                 val p = line.split("\t", limit = 8)
                 if (p.size < 4) return@mapNotNull null
@@ -207,7 +214,7 @@ internal object LiveTvSeries {
                 val label = name.substringAfterLast('/').ifBlank { "schedule" }
                 InAppLogger.warn(TAG, "Schedule $label: ${lines.size} lines, no episodes parsed (head=${head.take(40)})")
                 null
-            } else SeriesSchedule(anchor, episodes, language, shuffle, seed)
+            } else SeriesSchedule(anchor, episodes, language, shuffle, seed, plan)
         }.getOrNull()
     }
 
@@ -282,8 +289,8 @@ internal object LiveTvSeries {
     fun entryText(name: String, poster: String?, link: String): String {
         val logo = poster?.trim()?.replace('"', '\'') ?: ""
         val cleanName = cleanField(name)
-        val group = cleanName.replace('"', '\'')
-        return "#EXTINF:-1 tvg-logo=\"$logo\" group-title=\"$group\",$cleanName\n$link\n"
+        // One group for all of them, not one each.
+        return "#EXTINF:-1 tvg-logo=\"$logo\" group-title=\"$AGGREGATE_NAME\",$cleanName\n$link\n"
     }
 
     data class Ref(val anchorMs: Long, val type: String, val seriesId: String)

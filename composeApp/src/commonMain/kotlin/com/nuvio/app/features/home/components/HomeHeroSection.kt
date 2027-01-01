@@ -204,6 +204,7 @@ internal fun HomeHeroSection(
     heroStyle: HomeHeroStyle = HomeHeroStyle.FULL_BLEED,
     listState: LazyListState? = null,
     stretchPx: () -> Float = { 0f },
+    homeVisible: Boolean = false,
     trailerPlaybackEnabled: Boolean = false,
     trailerStartDelaySeconds: Int = 0,
     trailerStartUnmuted: Boolean = false,
@@ -558,6 +559,8 @@ internal fun HomeHeroSection(
                                 },
                         )
                     }
+
+                    com.nuvio.app.features.season.NewYearHome(homeVisible, layout.isTablet, Modifier.fillMaxWidth().height(layout.heroHeight * .8f))
 
                     if (isCardStyle) {
                         Box(

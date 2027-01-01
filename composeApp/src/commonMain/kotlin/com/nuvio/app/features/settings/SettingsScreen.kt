@@ -629,6 +629,7 @@ private fun MobileSettingsScreen(
                 SettingsSearchTarget.Collections -> onCollectionsClick()
                 SettingsSearchTarget.SwitchProfile -> onSwitchProfile?.invoke()
                 SettingsSearchTarget.CheckForUpdates -> onCheckForUpdatesClick?.invoke()
+                is SettingsSearchTarget.TvRemote -> target.open()
             }
         }
 
@@ -1069,6 +1070,7 @@ private fun TabletSettingsScreen(
                     SettingsSearchTarget.Collections -> onCollectionsClick()
                     SettingsSearchTarget.SwitchProfile -> onSwitchProfile?.invoke()
                     SettingsSearchTarget.CheckForUpdates -> onCheckForUpdatesClick?.invoke()
+                    is SettingsSearchTarget.TvRemote -> target.open()
                 }
             }
 

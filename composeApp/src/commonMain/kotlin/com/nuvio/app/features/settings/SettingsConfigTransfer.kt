@@ -578,6 +578,7 @@ internal object SettingsConfigTransfer {
     private fun exportPlayerSettings(includeCredentials: Boolean): JsonObject = buildJsonObject {
         PlayerSettingsStorage.loadUseLegacyPlayerLayout()?.let { put("use_legacy_player_layout", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadShowLoadingOverlay()?.let { put("show_loading_overlay", encodeSyncBoolean(it)) }
+        PlayerSettingsStorage.loadLoadingTitleAtBottom()?.let { put("loading_title_at_bottom", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadShowPlayerLoadingStatus()?.let { put("show_player_loading_status", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadPauseOverlayEnabled()?.let { put("pause_overlay_enabled", encodeSyncBoolean(it)) }
         PlayerSettingsStorage.loadShowParentalGuide()?.let { put("show_parental_guide", encodeSyncBoolean(it)) }
@@ -686,6 +687,7 @@ internal object SettingsConfigTransfer {
     private fun importPlayerSettings(payload: JsonObject) {
         payload.decodeSyncBoolean("use_legacy_player_layout")?.let { PlayerSettingsStorage.saveUseLegacyPlayerLayout(it) }
         payload.decodeSyncBoolean("show_loading_overlay")?.let { PlayerSettingsStorage.saveShowLoadingOverlay(it) }
+        payload.decodeSyncBoolean("loading_title_at_bottom")?.let { PlayerSettingsStorage.saveLoadingTitleAtBottom(it) }
         payload.decodeSyncBoolean("show_player_loading_status")?.let { PlayerSettingsStorage.saveShowPlayerLoadingStatus(it) }
         payload.decodeSyncBoolean("pause_overlay_enabled")?.let { PlayerSettingsStorage.savePauseOverlayEnabled(it) }
         payload.decodeSyncBoolean("show_parental_guide")?.let { PlayerSettingsStorage.saveShowParentalGuide(it) }

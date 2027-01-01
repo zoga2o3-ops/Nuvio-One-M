@@ -109,4 +109,11 @@ class MusicPlaybackRulesTest {
         assertFalse(streamRetryBudgetResets(lastReadyAtMs = 90_000L, nowMs = 100_000L))
         assertTrue(streamRetryBudgetResets(lastReadyAtMs = 10_000L, nowMs = 100_000L))
     }
+
+    @Test
+    fun `a paused song is put away after ten minutes, not before Bluetooth could start it again`() {
+        assertFalse(musicIsForgotten(1_000L, 1_000L + ForgottenMusicMs))
+        assertTrue(musicIsForgotten(1_000L, 1_001L + ForgottenMusicMs))
+        assertTrue(ForgottenMusicMs >= BluetoothResumeWindowMs)
+    }
 }

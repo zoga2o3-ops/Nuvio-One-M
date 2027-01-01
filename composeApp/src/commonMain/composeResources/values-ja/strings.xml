@@ -2789,10 +2789,10 @@
 <string name="settings_trakt_auth_method_browser">ブラウザのリダイレクト</string>
 <string name="settings_trakt_auth_method_browser_description">Trakt ログインを開き、Nuvio に戻ります。</string>
 <string name="settings_trakt_auth_method_device">デバイスコード</string>
-<string name="settings_trakt_auth_method_device_description">trakt.tv/activate にコードを入力してください。</string>
+<string name="settings_trakt_auth_method_device_description">auth.trakt.tv/activate にコードを入力してください。</string>
 <string name="settings_trakt_copy_device_code">コードをコピーする</string>
 <string name="settings_trakt_device_code_copied">Trakt アクティベーション コードがクリップボードにコピーされました。</string>
-<string name="settings_trakt_device_approval_redirect">trakt.tv/activate を開き、以下に示すコードを入力し、Trakt が承認を確認するまで Nuvio を開いたままにしておきます。</string>
+<string name="settings_trakt_device_approval_redirect">auth.trakt.tv/activate を開き、以下に示すコードを入力し、Trakt が承認を確認するまで Nuvio を開いたままにしておきます。</string>
 <string name="settings_trakt_device_finish_sign_in">デバイスコードを使用して Trakt アクティベーションを完了する</string>
 <string name="settings_trakt_device_sign_in_description">Traktの機器コードで接続してください。このメソッドは LiveContainer で動作します。</string>
 <string name="settings_trakt_open_activate">開く Trakt アクティブ化</string>

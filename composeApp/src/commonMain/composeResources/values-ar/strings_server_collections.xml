@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="servers_collections">المجموعات في الرئيسية</string>
+    <string name="servers_collections_note">امنح مجموعة من هذا الخادم صفًا خاصًا بها. انقله أو أخفه مثل أي صف آخر.</string>
+    <string name="servers_collections_none">لا توجد مجموعات على هذا الخادم.</string>
+</resources>

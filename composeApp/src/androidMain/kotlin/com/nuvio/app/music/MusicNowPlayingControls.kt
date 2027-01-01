@@ -68,6 +68,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -89,6 +90,7 @@ import nuvio.composeapp.generated.resources.action_previous
 import nuvio.composeapp.generated.resources.compose_action_pause
 import nuvio.composeapp.generated.resources.music_np_seek
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 /*
  * The small controls every Now Playing screen is built from. Sizes are the mockup's, in dp.
@@ -299,9 +301,9 @@ internal fun NpQualityChip(text: String, highlighted: Boolean, tone: NowPlayingT
     val shape = RoundedCornerShape(7.dp)
     Box(
         modifier
-            .height(22.dp)
+            .heightIn(min = 22.dp)
             .border(1.5.dp, borderColor, shape)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -311,7 +313,15 @@ internal fun NpQualityChip(text: String, highlighted: Boolean, tone: NowPlayingT
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.44.sp,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            // Only the capitals count for the middle: each font keeps a different amount of room under its letters.
+            modifier = Modifier.layout { measurable, constraints ->
+                val words = measurable.measure(constraints)
+                val capitals = 11.sp.toPx() * 0.7f
+                layout(words.width, capitals.roundToInt()) {
+                    words.place(0, (capitals - words[FirstBaseline]).roundToInt())
+                }
+            }
         )
     }
 }

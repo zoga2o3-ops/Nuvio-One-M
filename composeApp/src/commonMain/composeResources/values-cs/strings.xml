@@ -70,7 +70,7 @@
 <string name="cd_selected">Vybráno</string>
 <string name="collections_copy_json">Kopírovat JSON</string>
 <string name="collections_count_summary">%1$d sbírka(y), %2$d složka(y)</string>
-<string name="collections_delete_message">Smazat \"%1$s\"? Tuto akci nelze vrátit zpět.</string>
+<string name="collections_delete_message">Smazat "%1$s"? Tuto akci nelze vrátit zpět.</string>
 <string name="collections_delete_title">Smazat sbírku</string>
 <string name="collections_editor_add_catalog">Přidat katalog</string>
 <string name="collections_editor_add_folder">Přidat složku</string>
@@ -115,7 +115,7 @@
 <string name="collections_editor_shape_square">Čtverec</string>
 <string name="collections_editor_shape_wide">Široký</string>
 <string name="collections_editor_show_all_tab_desc">Sloučit všechny katalogy do jedné karty</string>
-<string name="collections_editor_show_all_tab">Zobrazit kartu \"Vše\"</string>
+<string name="collections_editor_show_all_tab">Zobrazit kartu "Vše"</string>
 <string name="collections_editor_show_gif_when_configured_desc">Přehrát nakonfigurovaný GIF místo statického obalu, je-li k dispozici.</string>
 <string name="collections_editor_show_gif_when_configured">Zobrazit GIF, když je nakonfigurován</string>
 <string name="collections_editor_source_count">%1$d zdroj(ů) · %2$s</string>
@@ -1271,7 +1271,7 @@
 <string name="profile_custom_avatar_url">Vlastní URL avatara</string>
 <string name="profile_custom_avatar_url_description">Vložte odkaz na obrázek, nebo nechte toto pole prázdné a použijte vestavěný katalog avatarů.</string>
 <string name="profile_custom_avatar_url_placeholder">https://example.com/avatar.png</string>
-<string name="profile_delete_confirm_message">Všechna data pro \"%1$s\" budou trvale smazána.</string>
+<string name="profile_delete_confirm_message">Všechna data pro "%1$s" budou trvale smazána.</string>
 <string name="profile_delete_title">Smazat profil</string>
 <string name="profile_edit_add_title">Přidat profil</string>
 <string name="profile_edit_edit_title">Upravit profil</string>
@@ -1744,7 +1744,7 @@
 <string name="collections_editor_media_series_suffix">Seriály</string>
 <string name="cloud_library_playback_disabled">Cloudová knihovna je vypnutá.</string>
 <string name="settings_playback_introdb_invalid_api_key">Neplatný API klíč nebo selhalo připojení</string>
-<string name="addons_manifest_missing_field">V manifestu chybí \"%1$s\"</string>
+<string name="addons_manifest_missing_field">V manifestu chybí "%1$s"</string>
 <string name="collections_editor_tmdb_collection_title_format">Sbírka TMDB %1$s</string>
 <string name="collections_editor_tmdb_director_title_format">Režisér TMDB %1$s</string>
 <string name="collections_editor_tmdb_discover_title">Objevovat na TMDB (Discover)</string>
@@ -2605,10 +2605,10 @@
 <string name="settings_trakt_auth_method_browser">Přesměrování prohlížeče</string>
 <string name="settings_trakt_auth_method_browser_description">Otevřete Trakt přihlášení a vraťte se na Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Kód zařízení</string>
-<string name="settings_trakt_auth_method_device_description">Zadejte kód na trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Zadejte kód na auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Kopírovat kód</string>
 <string name="settings_trakt_device_code_copied">Trakt aktivační kód zkopírován do schránky.</string>
-<string name="settings_trakt_device_approval_redirect">Otevřete trakt.tv/activate, zadejte níže uvedený kód a ponechte Nuvio otevřený, dokud Trakt nepotvrdí autorizaci.</string>
+<string name="settings_trakt_device_approval_redirect">Otevřete auth.trakt.tv/activate, zadejte níže uvedený kód a ponechte Nuvio otevřený, dokud Trakt nepotvrdí autorizaci.</string>
 <string name="settings_trakt_device_finish_sign_in">Dokončete aktivaci Trakt pomocí kódu vašeho zařízení</string>
 <string name="settings_trakt_device_sign_in_description">Připojte se pomocí kódu zařízení Trakt. Tato metoda funguje s LiveContainer.</string>
 <string name="settings_trakt_open_activate">Otevřít Trakt Aktivovat</string>
@@ -3138,7 +3138,7 @@
 <string name="live_tv_ui_show_hidden">Zobrazit skryté</string>
 <string name="live_tv_ui_manage">Spravovat</string>
 <string name="live_tv_ui_sort_by">Seřadit podle</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Skryjte tuto kategorii nebo ji uzamkněte, aby potřebovala váš PIN. \"Zobrazit skryté\" vrátí skryté zpět.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Skryjte tuto kategorii nebo ji uzamkněte, aby potřebovala váš PIN. "Zobrazit skryté" vrátí skryté zpět.</string>
 <string name="live_tv_ui_genre">Žánr</string>
 <string name="live_tv_ui_enter_your_pin">Zadejte svůj PIN</string>
 <string name="live_tv_ui_set_a_pin">Nastavte PIN</string>
@@ -3929,7 +3929,7 @@
 <string name="live_tv_ui_stop_recording">Zastavit nahrávání</string>
 <string name="live_tv_ui_always">Vždy</string>
 <string name="live_tv_ui_match_the_picture_motion">Přizpůsobte obrázek (plynulejší pohyb)</string>
-<string name="live_tv_ui_remove_tags_hint">Odstraňte z názvů štítky jako \"US:\" nebo \"HD\".</string>
+<string name="live_tv_ui_remove_tags_hint">Odstraňte z názvů štítky jako "US:" nebo "HD".</string>
 <string name="live_tv_ui_removing">Odebírání: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">Udržujte seznamy skladeb, průvodce, oblíbené položky, možnosti sportu a kalendáře a nastavení živého televizního vysílání na všech svých zařízeních stejné. Stejná uložená kopie, kterou používá aplikace TV. Použijte buď tuto synchronizaci, nebo synchronizaci Disku Google, ne obojí.</string>
 <string name="live_tv_ui_last_synced">Naposledy synchronizováno %1$s.</string>

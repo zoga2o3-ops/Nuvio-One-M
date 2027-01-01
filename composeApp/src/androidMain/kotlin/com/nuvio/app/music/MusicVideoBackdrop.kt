@@ -364,6 +364,8 @@ internal fun MusicVideoBackdrop(
     // it never starts by itself: only the video asked for in the More sheet plays here
     val requested by MusicHeroVideo.requested.collectAsState()
     if (requested != video.videoId) return
+    // It is in the small window: the cover stays here, one picture is enough.
+    if (com.nuvio.app.features.player.FloatingVideo.elsewhere(MusicVideoWindow)) return
 
     var settledId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(video.videoId) {

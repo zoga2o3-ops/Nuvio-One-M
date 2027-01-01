@@ -5,6 +5,7 @@ import com.nuvio.app.livetv.data.EpgStore
 import com.nuvio.app.livetv.data.LiveTvChannelStore
 import com.nuvio.app.livetv.data.LiveTvPreferences
 import com.nuvio.app.livetv.data.LiveTvRepository
+import com.nuvio.app.livetv.model.EpgProgram
 import com.nuvio.app.livetv.model.LiveChannel
 import com.nuvio.app.livetv.model.LiveTvLoadReport
 import com.nuvio.app.livetv.parental.ParentalControls
@@ -28,10 +29,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -105,8 +108,12 @@ class SportsRepository(
     /** Shows found in the guide, by day (the day's start). */
     private val guideData = MutableStateFlow<Map<Long, List<SportsEvent>>>(emptyMap())
 
-    /** Every game and event on the page's days (yesterday to a week ahead). */
-    val events: StateFlow<List<SportsEvent>> = combine(leagueData, weekData, fixtureData, guideData, tsdbData) { l, w, f, g, t ->
+    /** Goes up when a held-back score is due. */
+    private val delayTick = MutableStateFlow(0)
+    private val scoreDelay = SportsScoreDelay()
+
+    /** Every game and event on the page's days (yesterday to a week ahead), as the feeds have them now. */
+    private val newest: StateFlow<List<SportsEvent>> = combine(leagueData, weekData, fixtureData, guideData, tsdbData) { l, w, f, g, t ->
         val guide = mergeWrestlingAirings(g.values.flatten())
         val from = dayStart(-DAYS_BACK - 1)
         val to = dayStart(DAYS_AHEAD + 2)
@@ -142,6 +149,26 @@ class SportsRepository(
         }
         (espn + (fixtures + guide).filterNot(::coveredByEspn) + tsdb).distinctBy { it.id }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The same games, with their scores held back as Sports settings say. */
+    val events: StateFlow<List<SportsEvent>> = combine(newest, settings.map { it.scoreDelaySeconds }.distinctUntilChanged(), delayTick) { all, seconds, _ ->
+        scoreDelay.apply(all, seconds * 1000L, Clock.System.now().toEpochMilliseconds())
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private val _rankings = MutableStateFlow<TeamRankings>(emptyMap())
+    /** The college leagues' Top 25. */
+    val rankings: StateFlow<TeamRankings> = _rankings.asStateFlow()
+
+    /** The channels whose names say they're a league's own channel, by network id. */
+    val leagueNetworks: StateFlow<Map<String, List<LiveChannel>>> = combine(
+        channelStore.displayChannels.map { LeagueNetworks.find(it) }.flowOn(Dispatchers.Default), prefs.userState, prefs.settings
+    ) { found, user, live ->
+        found.mapValues { (_, list) ->
+            list.filter { ch ->
+                ch.key !in user.hiddenChannels && ch.groupId !in user.hiddenGroups && !ParentalControls.isLocked(ch.groupId, ch.group, live, user.lockedGroups)
+            }
+        }.filterValues { it.isNotEmpty() }
+    }.stateIn(scope, SharingStarted.Lazily, emptyMap())
 
     /**
      * Everything we know, for My Teams: the page's days plus your teams' whole seasons and the
@@ -269,6 +296,16 @@ class SportsRepository(
             runCatching { updateLoop() }.onFailure { warn("Sports updates stopped", it) }
         }
         scope.launch { matchLoop() }
+        scope.launch {
+            scoreDelay.nextAt.collectLatest { at ->
+                if (at != null) {
+                    delay((at - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0L) + 50)
+                    delayTick.value++
+                    delay(200)
+                    rebuildLiveScores()
+                }
+            }
+        }
     }
 
     /** The Sports page (or a game) is on screen: keep scores fresh. */
@@ -364,6 +401,7 @@ class SportsRepository(
                 lastFixtures = Clock.System.now().toEpochMilliseconds()
                 runCatching { updateFixtures() }
             }
+            if (active) runCatching { updateRankings(f) }.onFailure { warn("Rankings update failed", it) }
             val wait = if (viewers.value > 0) 10_000L else 30_000L
             lastKick = kick.value
             withTimeoutOrNull(wait) { kick.first { it != lastKick } }
@@ -1106,6 +1144,9 @@ class SportsRepository(
         val picked = f.alertGames.mapTo(HashSet()) { it.eventId }
         if (!alerts && picked.isEmpty()) return
         val old = before.associateBy { it.id }
+        val hold = settings.value.scoreDelaySeconds * 1000L
+        // An alert mustn't tell you the score before the page does.
+        fun send(a: SportsAlert) { if (hold <= 0) SportsLive.alert(a) else scope.launch { delay(hold); SportsLive.alert(a) } }
         for (ev in after) {
             val prev = old[ev.id] ?: continue
             val chosen = ev.id in picked
@@ -1114,7 +1155,7 @@ class SportsRepository(
             if (ev.state == GameState.POST && prev.state == GameState.LIVE) {
                 if (ev.hasScore && (chosen || ev.sides.any { mine(it.team.id) })) {
                     val side = ev.sides.firstOrNull { mine(it.team.id) } ?: ev.sides.firstOrNull() ?: continue
-                    SportsLive.alert(SportsAlert(ev, side.team, league, final = true))
+                    send(SportsAlert(ev, side.team, league, final = true))
                 }
                 continue
             }
@@ -1124,10 +1165,71 @@ class SportsRepository(
                 if (!chosen && !mine(side.team.id)) continue
                 val was = prev.sides.firstOrNull { it.team.id == side.team.id }?.score?.toDoubleOrNull() ?: continue
                 val nowScore = side.score?.toDoubleOrNull() ?: continue
-                if (nowScore > was) SportsLive.alert(SportsAlert(ev, side.team, league))
+                if (nowScore > was) send(SportsAlert(ev, side.team, league))
             }
         }
     }
+
+    // ------------------------------------------------------------------ players, rankings, on now
+
+    private var playersIndex: List<SportsPlayers.Entry>? = null
+
+    /** A saved answer while it's fresh, then a new one, then the old one if there's no reaching it. */
+    private suspend fun kept(name: String, maxAge: Long, load: suspend () -> String): String? {
+        val saved = readSportsFile(name)
+        if (saved != null && Clock.System.now().toEpochMilliseconds() - sportsFileModified(name) < maxAge) return saved
+        return runCatching { load() }.onSuccess { runCatching { writeSportsFile(name, it) } }.getOrNull() ?: saved
+    }
+
+    /** [team]'s players; empty when there's no list of them. */
+    suspend fun teamPlayers(team: TeamInfo): List<Player> = withContext(musicIoDispatcher) {
+        runCatching {
+            val index = playersIndex ?: SportsPlayers.parseIndex(kept("players_index.json", 7 * DAY) { feeds.playersIndexRaw() } ?: return@withContext emptyList())
+                .also { playersIndex = it }
+            val entry = SportsPlayers.find(team, index) ?: return@withContext emptyList()
+            SportsPlayers.parseRoster(kept("pl_${safe(entry.id)}.json", 7 * DAY) { feeds.playersRaw(entry.id) } ?: return@withContext emptyList())
+        }.getOrDefault(emptyList())
+    }
+
+    private val rankingsAskedAt = HashMap<String, Long>()
+
+    /** Only for leagues followed by their Top 25, once a day. */
+    private suspend fun updateRankings(f: SportsFollows) {
+        val now = Clock.System.now().toEpochMilliseconds()
+        for (id in f.top25Leagues) {
+            val league = SportsCatalog.league(id)?.takeIf { it.espnPath != null && SportsRankings.isRankedLeague(id) } ?: continue
+            val name = "rankings_${safe(id)}.json"
+            if (_rankings.value[id] == null) readSportsFile(name)?.let { raw ->
+                runCatching { SportsRankings.decode(raw) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { r -> _rankings.update { it + (id to r) } }
+            }
+            if (_rankings.value[id] != null && now - sportsFileModified(name) < DAY) continue
+            if (now - (rankingsAskedAt[id] ?: 0L) < HOUR) continue
+            rankingsAskedAt[id] = now
+            // Out of season there's no poll: the last one stays.
+            val ranks = runCatching { SportsRankings.parse(feeds.rankingsRaw(league), id) }.getOrNull() ?: continue
+            runCatching { writeSportsFile(name, SportsRankings.encode(ranks)) }
+            _rankings.update { it + (id to ranks) }
+        }
+    }
+
+    /** What's on each of these channels now, from the stored guide. */
+    suspend fun nowOn(keys: Collection<String>): Map<String, EpgProgram> = withContext(musicIoDispatcher) {
+        if (keys.isEmpty()) return@withContext emptyMap()
+        val shift = prefs.settings.first().epgOffsetMinutes * MINUTE
+        val at = Clock.System.now().toEpochMilliseconds() - shift
+        runCatching { guideDb.range(at, at + MINUTE, light = true, channels = keys) }.getOrDefault(emptyMap())
+            .mapNotNull { (k, list) -> list.firstOrNull { it.startMs <= at && it.stopMs > at }?.let { k to it } }.toMap()
+    }
+
+    /** Use this channel for a league's network; null goes back to finding it by name. */
+    fun pickNetwork(id: String, channelKey: String?) = updateSettings {
+        it.copy(leagueNetworkChannels = if (channelKey == null) it.leagueNetworkChannels - id else it.leagueNetworkChannels + (id to channelKey))
+    }
+
+    /** Follow [leagueId]'s games with a ranked team only, or all of them. */
+    fun setTop25Only(leagueId: String, on: Boolean) = updateFollows { f ->
+        f.copy(top25Leagues = if (on) f.top25Leagues + leagueId else f.top25Leagues - leagueId)
+    }.also { kick.value++ }
 
     // ------------------------------------------------------------------ teams, details
 
@@ -1600,6 +1702,8 @@ object SportsLive {
     val cardByChannel = MutableStateFlow<Map<String, SportsEvent>>(emptyMap())
     /** The alert being shown now; others wait their turn (several games can score or finish in one update). */
     val alerts = MutableStateFlow<SportsAlert?>(null)
+    /** Set while a full-screen channel shows goals on a card of its own, in place of a notification. */
+    val watcher = MutableStateFlow<((SportsAlert) -> Unit)?>(null)
     private val waiting = ArrayDeque<SportsAlert>()
     private val waitingLock = SynchronizedObject()
 

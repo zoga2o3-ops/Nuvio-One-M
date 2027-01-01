@@ -121,7 +121,6 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.nuvio.app.music.engine.data.model.durationMillis
 import androidx.media3.ui.PlayerView
 import com.nuvio.app.R
-import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
 import com.nuvio.app.features.player.formatPlaybackSpeedLabel
 import com.nuvio.app.music.engine.data.model.Song
 import nuvio.composeapp.generated.resources.compose_player_speed
@@ -205,7 +204,7 @@ internal fun MusicVideoPlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsTick by remember { mutableStateOf(0) }
     val playFocus = remember { FocusRequester() }
-    val controlsBottomClearance = maxOf(LocalNuvioBottomNavigationOverlayPadding.current, 56.dp) + 12.dp
+    val controlsBottomClearance = 16.dp
 
     LaunchedEffect(video.videoId, minimized, isPlaying, loading) {
         MusicVideoHost.publish(

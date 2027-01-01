@@ -59,6 +59,11 @@ import com.nuvio.app.features.home.components.HomeSkeletonHero
 import com.nuvio.app.features.home.components.HomeSkeletonRow
 import com.nuvio.app.features.home.components.HomeContinueWatchingSectionBottomPadding
 import com.nuvio.app.features.curio.CurioHomeSection
+import com.nuvio.app.features.kids.KidsProfiles
+import com.nuvio.app.features.kids.KidsRatings
+import com.nuvio.app.features.kids.kidsLimited
+import nuvio.composeapp.generated.resources.kids_home_empty
+import nuvio.composeapp.generated.resources.kids_off_text
 import com.nuvio.app.features.home.components.ContinueWatchingLayout
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
@@ -148,7 +153,13 @@ fun HomeScreen(
     }
 
     val addonsUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
-    val homeUiState by HomeRepository.uiState.collectAsStateWithLifecycle()
+    val everyHomeUiState by HomeRepository.uiState.collectAsStateWithLifecycle()
+    val kids by KidsProfiles.active.collectAsStateWithLifecycle()
+    val homeUiState = kidsLimited(everyHomeUiState, HomeUiState(isLoading = true)) { s ->
+        val rows = KidsRatings.rows(s.sections)
+        val hero = if (s.heroItems.isEmpty()) s.heroItems else KidsRatings.hero(KidsRatings.titles(s.heroItems), rows)
+        s.copy(heroItems = hero, sections = rows)
+    }
     val homeHeroState = rememberHomeHeroState(homeUiState.heroItems)
     val homeSettingsUiState by remember {
         HomeCatalogSettingsRepository.snapshot()
@@ -562,8 +573,11 @@ fun HomeScreen(
         activeProfileId, allContinueWatchingItems, shuffleCandidates,
         watchProgressUiState.entries, watchedUiState.watchedKeys, visibleContinueWatchingEntries,
     )
-    val shuffledContinueWatchingItems = remember(rawShuffledContinueWatchingItems, cwPosterPattern) {
+    val everyContinueWatchingItem = remember(rawShuffledContinueWatchingItems, cwPosterPattern) {
         rawShuffledContinueWatchingItems.withCustomPosterUrls(cwPosterPattern)
+    }
+    val shuffledContinueWatchingItems = kidsLimited(everyContinueWatchingItem, emptyList()) { l ->
+        KidsRatings.keep(l) { KidsRatings.allows(it.parentMetaId, it.parentMetaType) }
     }
     val (continueWatchingItems, upcomingItems) = remember(
         shuffledContinueWatchingItems,
@@ -1055,6 +1069,7 @@ fun HomeScreen(
                                     // animateCollectionGifs doubles as "Home is the visible route" — it already
                                     // turns false whenever a screen (like Details) is pushed on top of it, which
                                     // is also exactly when hero trailer playback must stop, not just pause.
+                                    homeVisible = animateCollectionGifs,
                                     trailerPlaybackEnabled = homeSettingsUiState.heroTrailerPlaybackEnabled &&
                                         animateCollectionGifs,
                                     trailerStartDelaySeconds = homeSettingsUiState.heroTrailerStartDelaySeconds,
@@ -1076,11 +1091,15 @@ fun HomeScreen(
                     }
                 }
 
+                if (kids.on && kids.time.any) item(key = "home_kids_time", contentType = "kidstime") {
+                    com.nuvio.app.features.kids.KidsTimeLeft(Modifier.padding(start = 16.dp, top = 12.dp))
+                }
                 item(key = "home_livetv", contentType = "livetv") {
                     val play = com.nuvio.app.features.livetv.LiveTvHost.playFromBrowse
                     if (play != null) com.nuvio.app.features.livetv.LiveTvHost.homeRow?.invoke(play)
                 }
-                item(key = "home_episodes", contentType = "livetv") {
+                item(key = "home_road_maps", contentType = "livetv") { com.nuvio.app.features.hub.HubHost.homeRow?.invoke() }
+                if (!kids.on) item(key = "home_episodes", contentType = "livetv") {
                     com.nuvio.app.features.livetv.LiveTvHost.homeEpisodes?.invoke { imdb, name, image ->
                         onPosterClick?.invoke(MetaPreview(id = imdb, type = "series", name = name, poster = image))
                     }
@@ -1179,12 +1198,14 @@ fun HomeScreen(
                                     title = stringResource(
                                         if (loadFailed) {
                                             Res.string.home_load_failed_title
+                                        } else if (kids.on) {
+                                            Res.string.kids_home_empty
                                         } else {
                                             Res.string.home_empty_no_rows_title
                                         },
                                     ),
                                     message = homeUiState.errorMessage
-                                        ?: stringResource(Res.string.home_empty_no_rows_message),
+                                        ?: stringResource(if (kids.on) Res.string.kids_off_text else Res.string.home_empty_no_rows_message),
                                     actionLabel = if (loadFailed) stringResource(Res.string.action_retry) else null,
                                     onActionClick = if (loadFailed) {
                                         {
@@ -1214,7 +1235,7 @@ fun HomeScreen(
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                         )
 
-                        if (CURIO_HOME_ROWS_VISIBLE) {
+                        if (CURIO_HOME_ROWS_VISIBLE && !kids.on) {
                             item(key = "home_curio", contentType = "catalog") {
                                 CurioHomeSection(
                                     sectionPadding = homeSectionPadding,
@@ -1283,7 +1304,7 @@ private fun LazyListScope.homeContinueWatchingSections(
     disintegrationRequest: DisintegrationRequest<String>?,
 ) {
     // OneTube videos get their own row, independent of the Nuvio Continue Watching switch.
-    com.nuvio.app.features.youtube.YouTubeHost.continueWatchingRow?.let { row ->
+    com.nuvio.app.features.youtube.YouTubeHost.continueWatchingRow?.takeUnless { KidsProfiles.on }?.let { row ->
         item(key = "youtube_continue_watching") { row() }
     }
 

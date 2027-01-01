@@ -46,5 +46,7 @@ internal actual fun platformNormalizeNfkc(text: String): String =
 
 internal actual fun createMusicHttpClientEngine(): HttpClientEngine = Darwin.create()
 
+internal actual fun createProviderHttpClientEngine(): HttpClientEngine = Darwin.create()
+
 /** On Native, `kotlinx.coroutines.IO` is a separate extension property on Dispatchers. */
 internal actual val musicIoDispatcher: CoroutineDispatcher = Dispatchers.IO

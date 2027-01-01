@@ -1,7 +1,11 @@
 package com.nuvio.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.OpeningOverlay
 import com.nuvio.app.features.player.subtitleLoadingStatusMessage
 import com.nuvio.app.features.streams.StreamLaunch
@@ -36,6 +40,10 @@ internal fun StreamLoadingScreen(
         state.autoPlayStream != null -> stringResource(Res.string.player_loading_preparing)
         else -> stringResource(Res.string.streams_finding_source)
     }
+    val playerSettings by remember {
+        PlayerSettingsRepository.ensureLoaded()
+        PlayerSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
     OpeningOverlay(
         artwork = launch.background ?: launch.poster,
         logo = launch.logo,
@@ -43,5 +51,6 @@ internal fun StreamLoadingScreen(
         onBack = onBack,
         horizontalSafePadding = 0.dp,
         message = message,
+        atBottom = playerSettings.loadingTitleAtBottom,
     )
 }

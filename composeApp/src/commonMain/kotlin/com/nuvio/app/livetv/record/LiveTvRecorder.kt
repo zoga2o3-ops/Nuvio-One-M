@@ -9,7 +9,7 @@ import com.nuvio.app.livetv.model.LiveTvLoadReport
 import com.nuvio.app.livetv.model.LiveTvSettings
 import com.nuvio.app.livetv.platform.LiveTvPlatform
 import com.nuvio.app.livetv.record.platform.RecordingPlatform
-import com.nuvio.app.music.engine.data.createMusicHttpClientEngine
+import com.nuvio.app.music.engine.data.createProviderHttpClientEngine
 import com.nuvio.app.music.engine.data.musicIoDispatcher
 import com.nuvio.app.music.musicRandomId
 import io.ktor.client.HttpClient
@@ -78,7 +78,7 @@ class LiveTvRecorder(
     /** Catch-up downloads going on: recording id -> the provider (playlist) it's from. */
     private val catchupSources = HashMap<String, String>()
 
-    private val client: HttpClient = HttpClient(createMusicHttpClientEngine()) {
+    private val client: HttpClient = HttpClient(createProviderHttpClientEngine()) {
         followRedirects = false
         expectSuccess = false
         install(HttpTimeout) {

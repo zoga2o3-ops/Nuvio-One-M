@@ -52,6 +52,7 @@ private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioMobil
 private const val MpvKitUrl = "https://github.com/mpvkit/MPVKit"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
 private const val BackdropLicenseUrl = "https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/LICENSE"
+private const val RoadIconsUrl = "https://game-icons.net"
 private const val UsenetEngineUrl = "https://github.com/NuvioMedia/nuvio-usenet-engine"
 
 private data class AttributionItem(
@@ -171,6 +172,15 @@ private fun LicensesAttributionsBody(
                     bodyRes = Res.string.settings_licenses_attributions_backdrop_body,
                     licenseRes = Res.string.settings_licenses_attributions_backdrop_license,
                     link = BackdropLicenseUrl,
+                ),
+                isTablet = isTablet,
+            )
+            LicenseRow(
+                item = LicenseItem(
+                    titleRes = Res.string.settings_licenses_attributions_road_icons_title,
+                    bodyRes = Res.string.settings_licenses_attributions_road_icons_body,
+                    licenseRes = Res.string.settings_licenses_attributions_road_icons_license,
+                    link = RoadIconsUrl,
                 ),
                 isTablet = isTablet,
             )

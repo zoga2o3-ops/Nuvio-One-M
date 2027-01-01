@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="servers_collections">Collections on Home</string>
+    <string name="servers_collections_note">Give a collection from this server its own row. Move or hide it like any other row.</string>
+    <string name="servers_collections_none">This server has no collections.</string>
+</resources>

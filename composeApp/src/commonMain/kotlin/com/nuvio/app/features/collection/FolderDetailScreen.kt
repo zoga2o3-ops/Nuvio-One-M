@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LocalRippleConfiguration
+import com.nuvio.app.features.kids.KidsRatings
+import com.nuvio.app.features.kids.kidsLimited
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
@@ -81,7 +83,10 @@ fun FolderDetailScreen(
     onCatalogClick: (HomeCatalogSection) -> Unit,
     onPosterClick: (MetaPreview) -> Unit,
 ) {
-    val uiState by FolderDetailRepository.uiState.collectAsState()
+    val everyUiState by FolderDetailRepository.uiState.collectAsState()
+    val uiState = kidsLimited(everyUiState, everyUiState.copy(tabs = emptyList(), isLoading = true)) { s ->
+        s.copy(tabs = s.tabs.map { it.copy(items = KidsRatings.titles(it.items)) })
+    }
     val watchedUiState by remember {
         WatchedRepository.ensureLoaded()
         WatchedRepository.uiState

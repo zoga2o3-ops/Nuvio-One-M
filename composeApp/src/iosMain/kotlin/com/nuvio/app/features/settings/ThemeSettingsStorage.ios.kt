@@ -25,6 +25,7 @@ actual object ThemeSettingsStorage {
     private const val navPinnedTabsKey = "nav_pinned_tabs"
     private const val navNewPinsKey = "nav_new_pins"
     private const val navHintSeenKey = "nav_new_hint_seen"
+    private const val navOrbPlaceKey = "nav_orb_place"
     private val profileScopedSyncKeys = listOf(
         selectedThemeKey,
         customThemeColorsKey,
@@ -161,6 +162,14 @@ actual object ThemeSettingsStorage {
 
     actual fun saveNavHintSeen() {
         NSUserDefaults.standardUserDefaults.setBool(true, forKey = navHintSeenKey)
+    }
+
+    // per device: it depends on the screen and the hand, not on the profile
+    actual fun loadNavOrbPlace(): String? = NSUserDefaults.standardUserDefaults.stringForKey(navOrbPlaceKey)
+
+    actual fun saveNavOrbPlace(value: String?) {
+        if (value == null) NSUserDefaults.standardUserDefaults.removeObjectForKey(navOrbPlaceKey)
+        else NSUserDefaults.standardUserDefaults.setObject(value, forKey = navOrbPlaceKey)
     }
 
     actual fun loadYouTubeTabEnabled(): Boolean? {

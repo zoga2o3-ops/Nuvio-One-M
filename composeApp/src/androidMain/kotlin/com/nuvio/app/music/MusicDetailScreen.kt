@@ -1,5 +1,6 @@
 package com.nuvio.app.music
 
+import androidx.compose.material.icons.filled.Album
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -577,6 +578,9 @@ internal fun MusicDetailScreen(
             onQueue = { addToQueue(listOf(song)) },
             onAddToPlaylist = { pickerSongs = listOf(song) },
             onDownload = { downloadOne(song) },
+            // Not on the album's own page.
+            onAlbum = SongMenuNav.openAlbum?.takeIf { state.type != BrowseType.ALBUM && SongMenuNav.hasAlbum(song) }
+                ?.let { open -> { open(song) } },
             onArtist = if (onArtistClick != null && song.artist.isNotBlank()) {
                 { onArtistClick(song.artist, song.artistId ?: song.artists.firstOrNull()?.browseId) }
             } else {
@@ -869,7 +873,7 @@ internal fun detailPageMoreItems(
 
 /**
  * One song's More sheet rows: Radio, Add to queue, Add to playlist, Download (only for a song not
- * yet on the device) and Go to artist (only when [onArtist] is given). [trailing] rows come last.
+ * yet on the device), Go to album and Go to artist (only when [onAlbum] and [onArtist] are given). [trailing] rows come last.
  */
 @Composable
 internal fun detailSongMoreItems(
@@ -880,6 +884,7 @@ internal fun detailSongMoreItems(
     onAddToPlaylist: () -> Unit,
     onDownload: () -> Unit,
     onArtist: (() -> Unit)?,
+    onAlbum: (() -> Unit)? = null,
     trailing: List<MoreSheetItem> = emptyList(),
 ): List<MoreSheetItem> = buildList {
     add(
@@ -915,6 +920,17 @@ internal fun detailSongMoreItems(
                 stringResource(Res.string.music_detail_download_song),
                 stringResource(Res.string.music_detail_download_song_detail),
                 onDownload
+            )
+        )
+    }
+    if (onAlbum != null) {
+        add(
+            MoreSheetItem(
+                Icons.Default.Album,
+                stringResource(Res.string.music_detail_go_album),
+                song.albumName?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.music_detail_go_artist_detail, it) }
+                    ?: stringResource(Res.string.music_detail_go_album_detail),
+                onAlbum
             )
         )
     }

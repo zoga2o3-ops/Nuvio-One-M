@@ -1,5 +1,6 @@
 package com.nuvio.app
 
+import nuvio.composeapp.generated.resources.kids_off_title
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -187,6 +188,8 @@ internal fun AppTabHost(
     actions: AppTabActions,
     modifier: Modifier = Modifier,
 ) {
+    val kids by com.nuvio.app.features.kids.KidsProfiles.active.collectAsStateWithLifecycle()
+    val kidsParent by com.nuvio.app.features.kids.KidsProfiles.parentHere.collectAsStateWithLifecycle()
     RootTabHost(
         selectedTab = selectedTab,
         modifier = modifier,
@@ -260,7 +263,9 @@ internal fun AppTabHost(
                 )
             }
 
-            AppScreenTab.Settings -> {
+            AppScreenTab.Settings -> if (kids.on && !kidsParent) {
+                com.nuvio.app.features.kids.KidsNothing(stringResource(nuvio.composeapp.generated.resources.Res.string.kids_off_title))
+            } else {
                 SettingsScreen(
                     modifier = Modifier.fillMaxSize(),
                     rootActionRequests = requests.settingsRootActionRequests,

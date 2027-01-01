@@ -73,6 +73,7 @@ fun ProfileEditScreen(
     val isNew = profile == null
     val scope = rememberCoroutineScope()
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
+    val kids by com.nuvio.app.features.kids.KidsProfiles.all.collectAsStateWithLifecycle()
     val currentProfile = remember(profile?.profileIndex, profileState.profiles, profile) {
         profile?.let { snapshot ->
             profileState.profiles.find { it.profileIndex == snapshot.profileIndex } ?: snapshot
@@ -349,7 +350,14 @@ fun ProfileEditScreen(
             }
         }
 
-        if (!isNew) {
+        if (!isNew && (currentProfile?.profileIndex ?: 0) > 1) {
+            item {
+                com.nuvio.app.features.kids.KidsProfileCard(currentProfile!!.profileIndex, name.ifBlank { currentProfile.name })
+            }
+        }
+
+        // A kids profile has its parent PIN; an older lock can still be taken off here.
+        if (!isNew && (currentProfile?.pinEnabled == true || kids[currentProfile?.profileIndex]?.on != true)) {
             item {
                 val pinEnabled = currentProfile?.pinEnabled == true
                 val biometricAvailable = remember(

@@ -83,6 +83,11 @@ object ProfileRepository {
     val state: StateFlow<ProfileState> = _state.asStateFlow()
 
     private var activeProfileIndex: Int = 1
+        set(value) {
+            field = value
+            // First: from here on every page and list goes by the rules of this profile.
+            com.nuvio.app.features.kids.KidsProfiles.setProfile(value)
+        }
     private var loadedCacheForUserId: String? = null
 
     val activeProfileId: Int get() = activeProfileIndex
@@ -159,6 +164,9 @@ object ProfileRepository {
             }
             VpnIntegration.setActiveProfile(activeProfileIndex)
             persist()
+            // Deleted on another device: profile numbers are reused, and the next one must not inherit these rules.
+            if (profiles.isNotEmpty()) (2..MAX_PROFILES).filter { id -> profiles.none { it.profileIndex == id } }.forEach(com.nuvio.app.features.kids.KidsProfiles::remove)
+            com.nuvio.app.features.kids.KidsSync.request(look = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -171,6 +179,8 @@ object ProfileRepository {
     }
 
     fun selectProfile(profileIndex: Int) {
+        // Whatever asked for it, a kids profile is only left with its PIN (KidsDoor asks for it first).
+        if (!com.nuvio.app.features.kids.KidsProfiles.mayLeave(profileIndex)) return
         activeProfileIndex = profileIndex
         VpnIntegration.setActiveProfile(profileIndex)
         CustomPosterUrlRepository.onProfileChanged()
@@ -215,6 +225,7 @@ object ProfileRepository {
         DownloadsRepository.onProfileChanged()
         ServerRepository.onProfileChanged()
         ProfileSettingsSync.onProfileChanged()
+        com.nuvio.app.features.kids.KidsSync.opened(profileIndex)
     }
 
     suspend fun pushProfiles(profiles: List<ProfilePushPayload>) {
@@ -329,6 +340,7 @@ object ProfileRepository {
             ServerRepository.removeProfile(profileIndex)
             com.nuvio.app.core.sync.ProviderCredentialExternal.removeProfile(profileIndex)
             UsenetRepository.removeProfile(profileIndex)
+            com.nuvio.app.features.kids.KidsProfiles.deleted(profileIndex)
             _state.value = _state.value.copy(
                 profiles = remaining,
                 activeProfile = if (_state.value.activeProfile?.profileIndex == profileIndex) {
@@ -353,6 +365,7 @@ object ProfileRepository {
             ServerRepository.removeProfile(profileIndex)
             com.nuvio.app.core.sync.ProviderCredentialExternal.removeProfile(profileIndex)
             UsenetRepository.removeProfile(profileIndex)
+            com.nuvio.app.features.kids.KidsProfiles.deleted(profileIndex)
             // Remote deletion succeeded; remove device-local authentication artifacts even if
             // the subsequent profile refresh is interrupted or unavailable.
             val localLockCleanupSucceeded = withContext(Dispatchers.IO) {

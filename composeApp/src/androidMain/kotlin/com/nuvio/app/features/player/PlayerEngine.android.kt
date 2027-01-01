@@ -474,7 +474,8 @@ private fun ExoPlayerSurface(
         ).let { com.nuvio.app.livetv.player.StalkerPlayback.wrap(it) }.withPlaybackBuffering(
             context = context,
             settings = playerSettings,
-            bufferedUrls = if (useYoutubeChunkedPlayback || isLoopbackPlaybackSource(sourceUrl)) {
+            // A live station has no end, so it is not kept on the phone either.
+            bufferedUrls = if (useYoutubeChunkedPlayback || isLoopbackPlaybackSource(sourceUrl) || com.nuvio.app.livetv.player.LiveTvReconnect.isLive(sourceUrl)) {
                 emptySet()
             } else {
                 listOfNotNull(sourceUrl, sourceAudioUrl?.takeIf { it.isNotBlank() })
@@ -1743,6 +1744,7 @@ private fun ExoPlayerSurface(
                 if (playerView.player === exoPlayer) playerView.player = null
             },
         )
+        com.nuvio.app.features.livetv.LocalLiveTvChannel.current?.let { com.nuvio.app.livetv.ui.LiveTvRadioPicture(exoPlayer, it, Modifier.fillMaxSize()) }
         StyledSubtitleOverlay(subtitlePresenter.cues, currentSubtitleStyle)
     }
 }

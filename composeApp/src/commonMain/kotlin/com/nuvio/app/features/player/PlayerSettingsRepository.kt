@@ -35,6 +35,7 @@ fun snapToAllowedTimeout(value: Int): Int {
 data class PlayerSettingsUiState(
     val useLegacyPlayerLayout: Boolean = false,
     val showLoadingOverlay: Boolean = true,
+    val loadingTitleAtBottom: Boolean = false,
     val showPlayerLoadingStatus: Boolean = true,
     val pauseOverlayEnabled: Boolean = true,
     val showParentalGuide: Boolean = true,
@@ -170,6 +171,7 @@ object PlayerSettingsRepository {
     private var hasLoaded = false
     private var useLegacyPlayerLayout = false
     private var showLoadingOverlay = true
+    private var loadingTitleAtBottom = false
     private var showPlayerLoadingStatus = true
     private var pauseOverlayEnabled = true
     private var showParentalGuide = true
@@ -292,6 +294,7 @@ object PlayerSettingsRepository {
         hasLoaded = false
         useLegacyPlayerLayout = false
         showLoadingOverlay = true
+        loadingTitleAtBottom = false
         showPlayerLoadingStatus = true
         pauseOverlayEnabled = true
         showParentalGuide = true
@@ -407,6 +410,7 @@ object PlayerSettingsRepository {
         hasLoaded = true
         useLegacyPlayerLayout = PlayerSettingsStorage.loadUseLegacyPlayerLayout() ?: false
         showLoadingOverlay = PlayerSettingsStorage.loadShowLoadingOverlay() ?: true
+        loadingTitleAtBottom = PlayerSettingsStorage.loadLoadingTitleAtBottom() ?: false
         showPlayerLoadingStatus = PlayerSettingsStorage.loadShowPlayerLoadingStatus() ?: true
         pauseOverlayEnabled = PlayerSettingsStorage.loadPauseOverlayEnabled() ?: true
         showParentalGuide = PlayerSettingsStorage.loadShowParentalGuide() ?: true
@@ -615,6 +619,14 @@ object PlayerSettingsRepository {
         showLoadingOverlay = enabled
         publish()
         PlayerSettingsStorage.saveShowLoadingOverlay(enabled)
+    }
+
+    fun setLoadingTitleAtBottom(enabled: Boolean) {
+        ensureLoaded()
+        if (loadingTitleAtBottom == enabled) return
+        loadingTitleAtBottom = enabled
+        publish()
+        PlayerSettingsStorage.saveLoadingTitleAtBottom(enabled)
     }
 
     fun setShowPlayerLoadingStatus(enabled: Boolean) {
@@ -1572,6 +1584,7 @@ object PlayerSettingsRepository {
         _uiState.value = PlayerSettingsUiState(
             useLegacyPlayerLayout = useLegacyPlayerLayout,
             showLoadingOverlay = showLoadingOverlay,
+            loadingTitleAtBottom = loadingTitleAtBottom,
             showPlayerLoadingStatus = showPlayerLoadingStatus,
             pauseOverlayEnabled = pauseOverlayEnabled,
             showParentalGuide = showParentalGuide,

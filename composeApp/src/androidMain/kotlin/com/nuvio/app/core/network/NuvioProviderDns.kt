@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The phone's version of TV's ForkDns.provider: the phone's own lookup first. When that can't find an IPTV
- * provider's server, it is asked once more over HTTPS, Cloudflare then Google, the same as on TV. Only provider
+ * provider's server, or a home filter answers with a dead address (0.0.0.0), it is asked once more over HTTPS, Cloudflare then Google, the same as on TV. Only provider
  * hosts get that retry; a host the phone's lookup and the HTTPS services can't find still fails as before.
  * A user who picked an HTTPS lookup in settings keeps that choice.
  */
@@ -35,24 +35,31 @@ internal object NuvioProviderDns {
         val key = hostname.lowercase()
         val now = System.currentTimeMillis()
         cache[key]?.takeIf { it.expiresAtMs > now }?.let { return it.addresses }
-        return try {
+        var notFound: UnknownHostException? = null
+        val normal = try {
             Dns.SYSTEM.lookup(hostname)
         } catch (error: UnknownHostException) {
-            if (key !in providerHosts) throw error
-            val endpoints = listOfNotNull(
-                DohEndpoint.forProvider(DnsProvider.CLOUDFLARE),
-                DohEndpoint.forProvider(DnsProvider.GOOGLE),
-            )
-            for (endpoint in endpoints) {
+            notFound = error
+            emptyList()
+        }
+        val answered = normal.isNotEmpty() && !normal.isOnlyDeadAddresses()
+        if (!answered && key in providerHosts) {
+            for (provider in listOf(DnsProvider.CLOUDFLARE, DnsProvider.GOOGLE)) {
+                val endpoint = DohEndpoint.forProvider(provider) ?: continue
                 val found = runCatching { DohClient.resolve(endpoint, hostname).addresses }.getOrNull()
                 if (!found.isNullOrEmpty()) {
                     cache[key] = Answer(found, now + CACHE_MS)
                     return found
                 }
             }
-            throw error
         }
+        notFound?.let { throw it }
+        return normal
     }
+
+    /** What a home filter answers for a name it blocks: 0.0.0.0, 127.0.0.1 or the same for IPv6. */
+    internal fun List<InetAddress>.isOnlyDeadAddresses(): Boolean =
+        isNotEmpty() && all { it.isAnyLocalAddress || it.isLoopbackAddress }
 
     private fun String.isIpLiteral(): Boolean = contains(':') || ipv4Literal.matches(this)
 }

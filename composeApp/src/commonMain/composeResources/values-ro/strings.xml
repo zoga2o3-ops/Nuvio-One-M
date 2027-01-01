@@ -2446,10 +2446,10 @@
 <string name="settings_trakt_auth_method_browser">Redirecționare browser</string>
 <string name="settings_trakt_auth_method_browser_description">Deschideți Trakt autentificare și reveniți la Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Codul dispozitivului</string>
-<string name="settings_trakt_auth_method_device_description">Introduceți un cod la trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Introduceți un cod la auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Copiați codul</string>
 <string name="settings_trakt_device_code_copied">Codul de activare Trakt copiat în clipboard.</string>
-<string name="settings_trakt_device_approval_redirect">Deschideți trakt.tv/activate, introduceți codul prezentat mai jos și mențineți Nuvio deschis până când Trakt confirmă autorizarea.</string>
+<string name="settings_trakt_device_approval_redirect">Deschideți auth.trakt.tv/activate, introduceți codul prezentat mai jos și mențineți Nuvio deschis până când Trakt confirmă autorizarea.</string>
 <string name="settings_trakt_device_finish_sign_in">Terminați activarea Trakt cu codul dispozitivului</string>
 <string name="settings_trakt_device_sign_in_description">Conectați-vă cu un cod de dispozitiv Trakt. Această metodă funcționează cu LiveContainer.</string>
 <string name="settings_trakt_open_activate">Deschideți Trakt Activare</string>

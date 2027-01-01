@@ -96,6 +96,10 @@ data class DownloadsRoute(override val title: String = "") : AppRoute {
 @Serializable
 data class CurioRoute(override val title: String = "") : AppRoute
 
+/** A page of Community, Road Maps or Channel Builder (see HubHost). */
+@Serializable
+data class HubRoute(val page: String, val arg: String = "", override val title: String = "") : AppRoute
+
 @Serializable
 data class CurioSettingsRoute(override val title: String = "") : SettingsDestinationRoute
 

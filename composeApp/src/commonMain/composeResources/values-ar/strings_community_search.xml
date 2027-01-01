@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_search">بحث</string>
+    <string name="community_filters">عوامل التصفية</string>
+    <string name="community_liked_most">الأكثر إعجابًا</string>
+    <string name="community_a_to_z">من أ إلى ي</string>
+    <string name="community_search_hint">سلسلة أو فيلم أو مسلسل أو صانع</string>
+    <string name="community_search_clear">مسح البحث</string>
+    <string name="community_filter_genre">النوع</string>
+    <string name="community_filter_kind">أفلام أو مسلسلات</string>
+    <string name="community_filter_length">الطول</string>
+    <string name="community_filter_language">اللغة</string>
+    <string name="community_kind_movies">أفلام</string>
+    <string name="community_kind_shows">مسلسلات</string>
+    <string name="community_kind_both">أفلام ومسلسلات</string>
+    <string name="community_size_short">قصيرة (حتى %1$d)</string>
+    <string name="community_size_medium">متوسطة (من %1$d إلى %2$d)</string>
+    <string name="community_size_long">طويلة (%1$d أو أكثر)</string>
+    <string name="community_hide_added">إخفاء ما أضفته بالفعل</string>
+    <string name="community_not_added">لم تُضف بعد</string>
+    <string name="community_clear_all">مسح الكل</string>
+    <string name="community_clear_filters">مسح عوامل التصفية</string>
+    <string name="community_found_none">لم يتم العثور على خرائط طريق</string>
+    <string name="community_found_none_search">جرّب اسم فيلم أو مسلسل، أو كلمة أقصر.</string>
+    <string name="community_found_none_filters">لا توجد خريطة طريق تطابق كل عوامل التصفية هذه.</string>
+    <string name="community_found_still_on">عوامل التصفية ما زالت مفعّلة.</string>
+    <string name="community_has">تحتوي على %1$s</string>
+    <string name="community_has_more">و%1$d أخرى</string>
+    <string name="community_made_by">من إعداد %1$s</string>
+    <string name="community_genre_action">أكشن</string>
+    <string name="community_genre_adventure">مغامرة</string>
+    <string name="community_genre_animation">رسوم متحركة</string>
+    <string name="community_genre_comedy">كوميديا</string>
+    <string name="community_genre_crime">جريمة</string>
+    <string name="community_genre_documentary">وثائقي</string>
+    <string name="community_genre_drama">دراما</string>
+    <string name="community_genre_family">عائلي</string>
+    <string name="community_genre_fantasy">فانتازيا</string>
+    <string name="community_genre_history">تاريخ</string>
+    <string name="community_genre_horror">رعب</string>
+    <string name="community_genre_music">موسيقى</string>
+    <string name="community_genre_mystery">غموض</string>
+    <string name="community_genre_romance">رومانسي</string>
+    <string name="community_genre_scifi">خيال علمي</string>
+    <string name="community_genre_sports">رياضة</string>
+    <string name="community_genre_superhero">أبطال خارقون</string>
+    <string name="community_genre_thriller">إثارة</string>
+    <string name="community_genre_war">حرب</string>
+    <string name="community_genre_western">غرب أمريكي</string>
+    <plurals name="community_n_maps">
+        <item quantity="zero">%1$d خريطة طريق</item>
+        <item quantity="one">%1$d خريطة طريق</item>
+        <item quantity="two">%1$d خريطتا طريق</item>
+        <item quantity="few">%1$d خرائط طريق</item>
+        <item quantity="many">%1$d خريطة طريق</item>
+        <item quantity="other">%1$d خريطة طريق</item>
+    </plurals>
+    <plurals name="community_show_maps">
+        <item quantity="zero">عرض %1$d خريطة طريق</item>
+        <item quantity="one">عرض %1$d خريطة طريق</item>
+        <item quantity="two">عرض %1$d خريطتي طريق</item>
+        <item quantity="few">عرض %1$d خرائط طريق</item>
+        <item quantity="many">عرض %1$d خريطة طريق</item>
+        <item quantity="other">عرض %1$d خريطة طريق</item>
+    </plurals>
+</resources>

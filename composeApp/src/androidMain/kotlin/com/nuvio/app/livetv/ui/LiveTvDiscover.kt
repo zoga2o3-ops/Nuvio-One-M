@@ -55,8 +55,11 @@ private fun rememberOpenChannels(live: LiveTv): List<LiveChannel> {
     val all by live.store.displayChannels.collectAsStateWithLifecycle()
     val user by live.userState.collectAsStateWithLifecycle()
     val settings by live.prefs.settings.collectAsStateWithLifecycle(com.nuvio.app.livetv.model.LiveTvSettings())
-    return remember(all, user, settings.parentalPin, settings.lockAdultContent) {
+    // Asked here too: the list above takes a moment to follow a switch to a kids profile.
+    val kids by com.nuvio.app.features.kids.KidsProfiles.active.collectAsStateWithLifecycle()
+    return remember(all, user, settings.parentalPin, settings.lockAdultContent, kids) {
         all.filter {
+            (!kids.on || it.key in kids.live) &&
             it.sourceId !in user.hiddenPlaylists &&
             it.key !in user.hiddenChannels && it.groupId !in user.hiddenGroups && !user.hidesByGroupTag(it, user.keptChannelKeys) && it.groupId !in user.lockedGroups &&
                 !(settings.parentalPin.length >= 4 && settings.lockAdultContent && com.nuvio.app.livetv.parental.ParentalControls.isAdult(it.group))
@@ -114,7 +117,7 @@ fun LiveTvSearchSection(query: String, onPlay: (LiveTvPlayRequest) -> Unit) {
     val catalogVersion by live.onDemand.version.collectAsStateWithLifecycle()
     LaunchedEffect(text, catalogVersion) {
         delay(300)
-        movies = runCatching {
+        movies = if (com.nuvio.app.features.kids.KidsProfiles.on) emptyList() else runCatching {
             // Movies and series together, so a show can be opened and an episode picked.
             (live.onDemand.search(VodKind.MOVIE, text, emptySet()).take(20) + live.onDemand.search(VodKind.SERIES, text, emptySet()).take(20))
         }.getOrDefault(emptyList())
@@ -169,7 +172,7 @@ fun LiveTvHomeRow(onPlay: (LiveTvPlayRequest) -> Unit) {
     }
     var resume by remember { mutableStateOf<List<com.nuvio.app.livetv.ondemand.VodResume.Entry>>(emptyList()) }
     LaunchedEffect(Unit) { resume = com.nuvio.app.livetv.ondemand.VodResume.unfinished().take(15) }
-    if (settings.onDemandHomeRowEnabled && resume.isNotEmpty()) Column(Modifier.padding(bottom = 12.dp)) {
+    if (settings.onDemandHomeRowEnabled && resume.isNotEmpty() && !com.nuvio.app.features.kids.KidsProfiles.on) Column(Modifier.padding(bottom = 12.dp)) {
         Text(stringResource(Res.string.live_tv_ui_continue_watching_u00b7_on_demand), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(resume, key = { it.key }) { e ->

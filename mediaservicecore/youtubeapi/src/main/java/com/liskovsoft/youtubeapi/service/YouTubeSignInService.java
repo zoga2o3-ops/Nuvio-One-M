@@ -16,6 +16,7 @@ import io.reactivex.Observable;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 public class YouTubeSignInService implements SignInService {
     private static final String TAG = YouTubeSignInService.class.getSimpleName();
@@ -65,6 +66,70 @@ public class YouTubeSignInService implements SignInService {
     /** See {@link YouTubeAccountManager.SignInGuard}. */
     public Observable<String> signInObserve(YouTubeAccountManager.SignInGuard guard) {
         return mAccountManager.signInObserve(guard);
+    }
+
+    /**
+     * Starts a device sign-in by asking YouTube for a code. The caller owns the waiting loop, so
+     * the sign-in can outlive the screen and resume from saved state after the app is closed.
+     */
+    public SignInCode requestSignInCode() {
+        return mAccountManager.requestSignInCode();
+    }
+
+    /** One poll of a device sign-in. On {@link SignInPollState#APPROVED} the account is already saved. */
+    public SignInPoll pollSignIn(String deviceCode, YouTubeAccountManager.SignInGuard guard, BooleanSupplier cancelled) {
+        return mAccountManager.pollSignIn(deviceCode, guard, cancelled);
+    }
+
+    public static final class SignInCode {
+        private final String mUserCode;
+        private final String mDeviceCode;
+        private final int mExpiresInSeconds;
+        private final int mIntervalSeconds;
+
+        public SignInCode(String userCode, String deviceCode, int expiresInSeconds, int intervalSeconds) {
+            mUserCode = userCode;
+            mDeviceCode = deviceCode;
+            mExpiresInSeconds = expiresInSeconds;
+            mIntervalSeconds = intervalSeconds;
+        }
+
+        public String getUserCode() {
+            return mUserCode;
+        }
+
+        public String getDeviceCode() {
+            return mDeviceCode;
+        }
+
+        public int getExpiresInSeconds() {
+            return mExpiresInSeconds;
+        }
+
+        public int getIntervalSeconds() {
+            return mIntervalSeconds;
+        }
+    }
+
+    public enum SignInPollState { WAITING, SLOW_DOWN, APPROVED, DENIED, EXPIRED, FAILED, NETWORK, CANCELLED }
+
+    public static final class SignInPoll {
+        private final SignInPollState mState;
+        private final String mDetail;
+
+        public SignInPoll(SignInPollState state, String detail) {
+            mState = state;
+            mDetail = detail != null ? detail : "";
+        }
+
+        public SignInPollState getState() {
+            return mState;
+        }
+
+        /** A safe short reason code or error type. Never a code, token or address. */
+        public String getDetail() {
+            return mDetail;
+        }
     }
 
     public void checkAuth() {

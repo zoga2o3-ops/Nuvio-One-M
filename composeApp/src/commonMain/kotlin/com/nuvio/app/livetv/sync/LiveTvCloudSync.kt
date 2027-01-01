@@ -4,6 +4,10 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.features.kids.KidsDrive
+import com.nuvio.app.features.kids.KidsProfiles
+import com.nuvio.app.features.kids.KidsSync
+import com.nuvio.app.features.kids.KidsWatch
 import com.nuvio.app.livetv.data.AddonMergeReport
 import com.nuvio.app.livetv.data.LiveTvPreferences
 import com.nuvio.app.livetv.data.LiveTvRepository
@@ -127,6 +131,10 @@ class LiveTvCloudSync(
     @Volatile private var userId: String? = null
     /** True while a saved setup is being written here, so it isn't saved straight back. */
     @Volatile private var applying = false
+    /** The kids rules in the saved copy as last seen ("" when it has none), or null before the first look. Used with the lock held. */
+    private var savedKids: String? = null
+    /** When the saved copy was last read. Used with the lock held. */
+    private var lastLook = 0L
 
     private val deviceId: String
         get() = store.getString(KEY_DEVICE_ID) ?: synchronized(deviceLock) {
@@ -143,6 +151,10 @@ class LiveTvCloudSync(
             true
         }
         if (!shouldStart) return
+        KidsSync.cloud = { syncKids(it) }
+        KidsSync.lookNow = { syncKids(look = true, opened = true) }
+        KidsWatch.cloud = ::kidsTime
+        KidsSync.start()
         scope.launch { AuthRepository.state.collect { onAuthState(it) } }
         // This device's Live TV settings changed: sync shortly after (not for per-device things
         // like the last channel watched, which aren't part of the setup).
@@ -170,6 +182,7 @@ class LiveTvCloudSync(
                     )
                     return
                 }
+                if (userId != authState.userId) mutex.withLock { savedKids = null }
                 userId = authState.userId
                 val on = isEnabled(authState.userId)
                 _state.value = _state.value.copy(
@@ -232,7 +245,8 @@ class LiveTvCloudSync(
                             setEnabled(uid, true)
                             "Setup Sync is on. Combined with your saved setup."
                         }
-                        hasLocal -> when (val result = put(0, local)) {
+                        // A copy can be there without a playlist, with only the kids profiles in it.
+                        hasLocal -> when (val result = put((remote as? Remote.Found)?.revision ?: 0, local)) {
                             is Put.Saved -> {
                                 saved(uid, local)
                                 setEnabled(uid, true)
@@ -343,7 +357,8 @@ class LiveTvCloudSync(
                 _state.value = _state.value.copy(busy = true, message = null)
                 val message = trySync {
                     val reply = call("GET", "/v1/setup/previous")
-                    val data = reply.json?.get("data") as? JsonObject
+                    // The kids rules of an earlier copy are left out: an older choice must not come back.
+                    val data = (reply.json?.get("data") as? JsonObject)?.let { JsonObject(it - KidsDrive.KEY) }
                     // Goes with the saved copy: without it the PUT would use 0 and get a 409.
                     val currentRevision = reply.json.intOr("currentRevision", 0)
                     when {
@@ -375,6 +390,49 @@ class LiveTvCloudSync(
     private fun setEnabled(uid: String, on: Boolean) {
         store.putBoolean(KEY_ENABLED + uid, on)
         if (userId == uid) _state.value = _state.value.copy(enabled = on)
+        if (on) scope.launch { syncKids(look = false) }
+    }
+
+    /**
+     * The kids rules of every profile, both ways. They stay out of the combine of the rest: the newest
+     * change of each profile wins. [look]: read the saved copy again when this device has any; without
+     * it only what was read last is used. A device that can't reach the service keeps its own rules.
+     * [opened]: a profile without rules was opened, so this device looks even if it has none at all, now and then.
+     */
+    suspend fun syncKids(look: Boolean, opened: Boolean = false) {
+        mutex.withLock {
+            val uid = userId ?: return@withLock
+            if (serverAvailable() && isEnabled(uid)) trySync {
+                val due = nowMs() - lastLook !in 0..LOOK_AGAIN_MS
+                kidsRound(uid, look && if (opened) due else KidsProfiles.all.value.isNotEmpty())
+            }
+        }
+    }
+
+    /** One request about the time a kids profile used today; the reply, or null. Apart from the saved setup, so it needs no lock. */
+    private suspend fun kidsTime(body: String): String? {
+        if (!serverAvailable() || !isOn()) return null
+        return call("POST", "/v1/kids-time", cloudJson.parseToJsonElement(body) as JsonObject).takeIf { it.code == 200 }?.json?.toString()
+    }
+
+    /** Must be called with the lock held. */
+    private suspend fun kidsRound(uid: String, look: Boolean) {
+        var again = look
+        repeat(3) {
+            var revision = 0
+            var setup = JsonObject(emptyMap())
+            if (again) {
+                val remote = fetch()
+                if (userId != uid || remote is Remote.Failed) return
+                (remote as? Remote.Found)?.let { revision = it.revision; setup = it.data }
+            }
+            val saved = savedKids ?: return
+            KidsSync.take(uid, saved)
+            if (KidsSync.outgoing(uid, saved) == saved) return
+            // Something newer is here: saved into the copy as it is now, so nothing else in it changes.
+            if (again && put(revision, setup) != Put.Conflict) return
+            again = true
+        }
     }
 
     /**
@@ -404,7 +462,7 @@ class LiveTvCloudSync(
                         _state.value = _state.value.copy(prompt = CloudPrompt.CHOOSE)
                     }
                 }
-                remote is Remote.None && hasLocal -> {
+                remote !is Remote.Failed && hasLocal -> {
                     _state.value = _state.value.copy(prompt = CloudPrompt.BACK_UP)
                 }
             }
@@ -423,6 +481,7 @@ class LiveTvCloudSync(
     private suspend fun reconcileAndReport(uid: String, doneMessage: String? = null) {
         _state.value = _state.value.copy(busy = true)
         val result = trySync { reconcile(uid) }
+        trySync { kidsRound(uid, look = false) }
         _state.value = _state.value.copy(
             busy = false,
             lastSyncMs = store.getLong(KEY_LAST_SYNC, 0L),
@@ -580,13 +639,19 @@ class LiveTvCloudSync(
             CLOUD_URL.isNotBlank()
     }
 
+    private val LOOK_AGAIN_MS = 10 * 60_000L
+
     private suspend fun fetch(): Remote {
         val reply = call("GET", "/v1/setup")
         val data = reply.json?.get("data") as? JsonObject
+        if (reply.code == 200 || reply.code == 404) lastLook = nowMs()
         return when {
-            reply.code == 200 && data != null ->
-                Remote.Found(reply.json.intOr("revision", 0), data)
-            reply.code == 404 -> Remote.None
+            reply.code == 200 && data != null -> {
+                // Taken out: the kids rules are combined apart from the rest.
+                savedKids = (data[KidsDrive.KEY] as? JsonPrimitive)?.content.orEmpty()
+                Remote.Found(reply.json.intOr("revision", 0), JsonObject(data - KidsDrive.KEY))
+            }
+            reply.code == 404 -> Remote.None.also { savedKids = "" }
             else -> Remote.Failed(reply.code)
         }
     }
@@ -596,15 +661,17 @@ class LiveTvCloudSync(
         get() = cloudSyncDeviceName()
 
     private suspend fun put(baseRevision: Int, data: JsonObject): Put {
+        // Every save carries the kids rules, or it would take them out of the saved copy.
+        val rules = userId?.let { KidsSync.outgoing(it, savedKids.orEmpty()) }.orEmpty()
         val body = buildJsonObject {
             put("baseRevision", baseRevision)
             put("device", deviceName)
             put("deviceId", deviceId)
-            put("data", data)
+            put("data", if (rules.isEmpty()) data else JsonObject(data + (KidsDrive.KEY to JsonPrimitive(rules))))
         }
         val reply = call("PUT", "/v1/setup", body)
         return when (reply.code) {
-            200 -> Put.Saved(reply.json.intOr("revision", baseRevision + 1))
+            200 -> Put.Saved(reply.json.intOr("revision", baseRevision + 1)).also { savedKids = rules }
             409 -> Put.Conflict
             413 -> Put.TooBig
             429 -> Put.Limit

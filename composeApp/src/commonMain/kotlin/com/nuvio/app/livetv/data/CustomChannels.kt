@@ -6,6 +6,7 @@ import com.nuvio.app.livetv.platform.jsonBoolean
 import com.nuvio.app.livetv.platform.jsonInt
 import com.nuvio.app.livetv.platform.jsonIsNull
 import com.nuvio.app.livetv.platform.jsonLong
+import com.nuvio.app.livetv.platform.jsonObject
 import com.nuvio.app.livetv.platform.jsonString
 import com.nuvio.app.livetv.platform.liveTvJson
 import com.nuvio.app.music.musicRandomId
@@ -54,6 +55,9 @@ data class CustomChannelEntry(
     fun key(): String = listOf(parentType, parentId, videoId, season, episode).joinToString("|")
 }
 
+/** Where a channel this account shared is kept. [sent] tells whether it changed since. */
+data class ChannelShare(val id: String, val account: String, val sent: String)
+
 data class CustomChannelDef(
     val id: String,
     val name: String,
@@ -61,10 +65,20 @@ data class CustomChannelDef(
     val anchorMs: Long,
     val shuffle: Boolean,
     val language: String = "",
-    val entries: List<CustomChannelEntry>
+    val entries: List<CustomChannelEntry>,
+    val plan: ChannelPlan = ChannelPlan.NONE,
+    val sources: ChannelSources = ChannelSources.NONE,
+    /** The shared channel this is a copy of. */
+    val from: String = "",
+    val share: ChannelShare? = null
 ) {
     /** Distinct titles in the pool, as "series:<id>" / "movie:<id>" keys. */
     val titleKeys: List<String> get() = entries.map { "${it.parentType}:${it.parentId}" }.distinct()
+
+    /** This channel without set times or picked sources for titles it no longer has. */
+    fun tidied(): CustomChannelDef = titleKeys.toSet().let { titles ->
+        copy(plan = plan.forTitles(titles), sources = sources.forTitles(titles))
+    }
 }
 
 object CustomChannels {
@@ -133,7 +147,8 @@ object CustomChannels {
         episodes = def.entries.map { it.toSeriesEpisode() },
         language = def.language,
         shuffle = def.shuffle,
-        seed = def.id.hashCode().toLong()
+        seed = def.id.hashCode().toLong(),
+        plan = def.plan
     )
 
     fun encode(defs: List<CustomChannelDef>): String {
@@ -160,6 +175,17 @@ object CustomChannels {
                             })
                         }
                     })
+                    // Written only when used, so a plain channel's saved text stays what older versions wrote.
+                    if (def.plan != ChannelPlan.NONE) put("plan", def.plan.toJson())
+                    if (!def.sources.isDefault) put("sources", def.sources.toJson())
+                    if (def.from.isNotEmpty()) put("from", def.from)
+                    def.share?.let {
+                        put("share", buildJsonObject {
+                            put("id", it.id)
+                            put("acc", it.account)
+                            put("sent", it.sent)
+                        })
+                    }
                 })
             }
         }
@@ -198,7 +224,13 @@ object CustomChannels {
                     anchorMs = o.jsonLong("anchor", 0L),
                     shuffle = o.jsonBoolean("shuffle", false),
                     language = o.jsonString("lang").trim(),
-                    entries = entries
+                    entries = entries,
+                    plan = ChannelPlan.fromJson(o.jsonObject("plan")),
+                    sources = ChannelSources.fromJson(o.jsonObject("sources")),
+                    from = o.jsonString("from"),
+                    share = o.jsonObject("share")
+                        ?.let { ChannelShare(it.jsonString("id"), it.jsonString("acc"), it.jsonString("sent")) }
+                        ?.takeIf { it.id.isNotEmpty() }
                 )
             }
         }.getOrDefault(emptyList())

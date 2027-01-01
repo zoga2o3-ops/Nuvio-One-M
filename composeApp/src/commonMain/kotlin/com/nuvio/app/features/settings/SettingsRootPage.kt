@@ -37,6 +37,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.features.profiles.ProfileRepository
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
 import nuvio.composeapp.generated.resources.settings_curio_root_description
@@ -44,6 +45,7 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+internal var remoteLauncher: (@Composable () -> (() -> Unit))? = null
 internal fun LazyListScope.settingsRootContent(
     isTablet: Boolean,
     onPageClick: (SettingsPage) -> Unit,
@@ -116,6 +118,16 @@ internal fun LazyListScope.settingsRootContent(
                                 description = Res.string.compose_settings_root_youtube_description,
                                 isTablet = isTablet,
                                 onPageClick = onPageClick,
+                            )
+                        }
+                        remoteLauncher?.let { launcher ->
+                            SettingsGroupDivider(isTablet = isTablet)
+                            SettingsNavigationRow(
+                                title = stringResource(Res.string.tv_remote_title),
+                                description = stringResource(Res.string.tv_remote_description),
+                                icon = Icons.Rounded.Tv,
+                                isTablet = isTablet,
+                                onClick = launcher(),
                             )
                         }
                         if (com.nuvio.app.features.livetv.LiveTvHost.settingsContent != null) {

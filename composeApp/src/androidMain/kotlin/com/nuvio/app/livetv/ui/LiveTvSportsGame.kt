@@ -40,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,9 +70,6 @@ import com.nuvio.app.livetv.sports.SportsVideo
 import com.nuvio.app.livetv.sports.StatLine
 import com.nuvio.app.livetv.sports.TableRow
 import com.nuvio.app.livetv.sports.TeamInfo
-import com.nuvio.app.features.youtube.YouTubeHost
-import com.nuvio.app.features.youtube.YouTubePlayRequest
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.roundToInt
@@ -114,7 +110,7 @@ internal fun SportsGameScreen(
     var extras by remember(ev.id) { mutableStateOf<GameExtras?>(null) }
     var videos by remember(ev.id) { mutableStateOf<List<SportsVideo>?>(null) }
     var tab by remember(ev.id) { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
+    val clips = rememberClipPlayer(repo, onPlayVideo)
     LaunchedEffect(ev.id) {
         plays = runCatching { repo.scoringPlays(ev) }.getOrDefault(emptyList())
         extras = runCatching { repo.gameExtras(ev) }.getOrNull()
@@ -260,23 +256,7 @@ internal fun SportsGameScreen(
                             } else {
                                 items(v, key = { it.id }) { video ->
                                     VideoRow(video) {
-                                        val youtubeId = video.youtubeId
-                                        if (youtubeId != null) {
-                                            YouTubeHost.openVideo?.invoke(
-                                                YouTubePlayRequest(
-                                                    url = video.url,
-                                                    title = video.title,
-                                                    poster = null,
-                                                    videoId = youtubeId
-                                                )
-                                            )
-                                        } else {
-                                            scope.launch {
-                                                repo.highlightUrl(video)?.takeIf { it.isNotBlank() }?.let { url ->
-                                                    onPlayVideo(url, video.title)
-                                                }
-                                            }
-                                        }
+                                        clips.play(video)
                                     }
                                 }
                             }
@@ -511,7 +491,7 @@ private fun VideoRow(video: SportsVideo, onClick: () -> Unit) {
             Text(
                 listOfNotNull(
                     kindLabel(video.kind),
-                    video.source.takeIf { it.isNotBlank() },
+                    video.shownSource.takeIf { it.isNotBlank() },
                     video.seconds?.let { seconds -> "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" },
                 ).joinToString("  ·  "),
                 style = MaterialTheme.typography.labelSmall,

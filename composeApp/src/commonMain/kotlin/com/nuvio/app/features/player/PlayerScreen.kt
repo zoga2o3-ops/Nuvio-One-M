@@ -54,6 +54,9 @@ fun PlayerScreen(
     providerNextEpisode: com.nuvio.app.features.livetv.VodNextEpisode? = null,
     providerFollowingEpisodes: List<com.nuvio.app.features.livetv.VodNextEpisode> = emptyList(),
     onOpenProviderEpisode: ((com.nuvio.app.features.livetv.VodNextEpisode) -> Unit)? = null,
+    isChannel: Boolean = false,
+    channelCutMs: Long? = null,
+    channelMovieId: String? = null,
 ) {
     // Curio never builds its picks while something is playing.
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -110,6 +113,9 @@ fun PlayerScreen(
             providerNextEpisode = providerNextEpisode,
             providerFollowingEpisodes = providerFollowingEpisodes,
             onOpenProviderEpisode = onOpenProviderEpisode,
+            isChannel = isChannel,
+            channelCutMs = channelCutMs,
+            channelMovieId = channelMovieId,
         )
     )
 }

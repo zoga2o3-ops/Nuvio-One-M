@@ -26,8 +26,7 @@ data class XmltvResult(
  * programs inside [windowStartMs, windowEndMs] and (once the channel list has
  * been read) only channels that match the playlist are kept in memory.
  *
- * The XML itself is read by a small forgiving tokenizer over a [CharSequence] (platform callers
- * supply the guide text; see the Android stream entry point).
+ * The tokenizer accepts a complete string or a moving window of decoded characters.
  */
 object XmltvParser {
 
@@ -51,7 +50,18 @@ object XmltvParser {
         onPrograms: ((String, List<EpgProgram>) -> Unit)? = null,
         selectChannels: (Map<String, XmltvChannel>) -> Set<String>?
     ): XmltvResult {
-        val parser = XmlScanner(xml)
+        return parseInput(GuideInput(xml), windowStartMs, windowEndMs, keepUnlisted, onPrograms, selectChannels)
+    }
+
+    internal fun parseInput(
+        input: GuideInput,
+        windowStartMs: Long,
+        windowEndMs: Long,
+        keepUnlisted: ((String) -> Boolean)? = null,
+        onPrograms: ((String, List<EpgProgram>) -> Unit)? = null,
+        selectChannels: (Map<String, XmltvChannel>) -> Set<String>?,
+    ): XmltvResult {
+        val parser = XmlScanner(input)
 
         val channels = LinkedHashMap<String, XmltvChannel>()
         val programs = HashMap<String, MutableList<EpgProgram>>()
@@ -92,7 +102,7 @@ object XmltvParser {
                             val channelId = parser.attribute("channel")
                             if (channelId != null) seenIds += channelId
                             val keep = channelId != null && when {
-                                wanted != null -> channelId in wanted!!
+                                wanted != null -> channelId in wanted
                                 keepUnlisted != null -> unlistedAnswers.getOrPut(channelId) { keepUnlisted(channelId) }
                                 else -> true
                             }
@@ -103,7 +113,7 @@ object XmltvParser {
                                         if (bufId != channelId) { flush(); bufId = channelId }
                                         buf.add(program)
                                     } else {
-                                        programs.getOrPut(channelId!!) { ArrayList() }.add(program)
+                                        programs.getOrPut(channelId) { ArrayList() }.add(program)
                                     }
                                 }
                             } else {
@@ -121,6 +131,8 @@ object XmltvParser {
                 event = parser.next()
             }
         } catch (e: Exception) {
+            // A failed read (including a bad gzip checksum) must abort database staging.
+            if (input.failed) throw e
             // A guide broken partway (bad characters, cut off): keep everything read up to there
             // instead of throwing the whole guide away.
             error = "line ${runCatching { parser.lineNumber }.getOrDefault(-1)}: " +
@@ -376,8 +388,7 @@ private fun isXmlNameChar(c: Char): Boolean = isXmlNameStart(c) || c.isDigit() |
  * emit a start tag followed by an end tag. Unknown entities and a stray "&" are kept as text so a
  * sloppy guide still reads (like the old relaxed parser).
  */
-private class XmlScanner(private val xml: CharSequence) {
-    private val length = xml.length
+private class XmlScanner(private val xml: GuideInput) {
     private var pos = 0
     private var pendingEndTag: String? = null
     private var decrementAfterEvent = false
@@ -394,13 +405,7 @@ private class XmlScanner(private val xml: CharSequence) {
 
     private val attributes = HashMap<String, String>()
 
-    val lineNumber: Int
-        get() {
-            var line = 1
-            val end = pos.coerceAtMost(length)
-            for (i in 0 until end) if (xml[i] == '\n') line++
-            return line
-        }
+    val lineNumber: Int get() = xml.lineAt(pos)
 
     fun attribute(name: String): String? = attributes[name]
 
@@ -419,12 +424,13 @@ private class XmlScanner(private val xml: CharSequence) {
         }
         if (!started) {
             started = true
-            if (pos < length && xml[pos] == '\uFEFF') pos++
+            if (xml.has(pos) && xml[pos] == '\uFEFF') pos++
         }
         while (true) {
+            pos = xml.discardConsumed(pos)
             // Text up to the next '<' (whitespace-only runs are skipped, as they carry no content).
             val textStart = pos
-            while (pos < length && xml[pos] != '<') pos++
+            while (xml.has(pos) && xml[pos] != '<') pos++
             if (pos > textStart) {
                 var hasContent = false
                 for (i in textStart until pos) {
@@ -436,7 +442,7 @@ private class XmlScanner(private val xml: CharSequence) {
                     return eventType
                 }
             }
-            if (pos >= length) {
+            if (!xml.has(pos)) {
                 depth = 0
                 name = ""
                 eventType = XmlEvent.END_DOCUMENT
@@ -474,11 +480,11 @@ private class XmlScanner(private val xml: CharSequence) {
                 xml.startsWith("</", pos) -> {
                     pos += 2
                     val nameStart = pos
-                    while (pos < length && !xml[pos].isWhitespace() && xml[pos] != '>') pos++
+                    while (xml.has(pos) && !xml[pos].isWhitespace() && xml[pos] != '>') pos++
                     val tagName = xml.subSequence(nameStart, pos).toString()
                     if (tagName.isEmpty()) throw XmlSyntaxException("Missing end tag name")
-                    while (pos < length && xml[pos] != '>') pos++
-                    if (pos >= length) throw XmlSyntaxException("Unterminated end tag")
+                    while (xml.has(pos) && xml[pos] != '>') pos++
+                    if (!xml.has(pos)) throw XmlSyntaxException("Unterminated end tag")
                     pos++
                     name = tagName
                     attributes.clear()
@@ -486,26 +492,26 @@ private class XmlScanner(private val xml: CharSequence) {
                     decrementAfterEvent = true
                     return eventType
                 }
-                pos + 1 < length && isXmlNameStart(xml[pos + 1]) -> {
+                xml.has(pos + 1) && isXmlNameStart(xml[pos + 1]) -> {
                     pos++ // '<'
                     val nameStart = pos
-                    while (pos < length && isXmlNameChar(xml[pos])) pos++
+                    while (xml.has(pos) && isXmlNameChar(xml[pos])) pos++
                     val tagName = xml.subSequence(nameStart, pos).toString()
                     if (tagName.isEmpty()) throw XmlSyntaxException("Missing tag name")
                     attributes.clear()
                     var selfClosing = false
                     while (true) {
-                        while (pos < length && xml[pos].isWhitespace()) pos++
-                        if (pos >= length) throw XmlSyntaxException("Unterminated tag <$tagName>")
+                        while (xml.has(pos) && xml[pos].isWhitespace()) pos++
+                        if (!xml.has(pos)) throw XmlSyntaxException("Unterminated tag <$tagName>")
                         val c = xml[pos]
                         if (c == '>') { pos++; break }
                         if (c == '/') {
                             pos++
-                            if (pos < length && xml[pos] == '>') { pos++; selfClosing = true; break }
+                            if (xml.has(pos) && xml[pos] == '>') { pos++; selfClosing = true; break }
                             continue
                         }
                         val attrStart = pos
-                        while (pos < length && !xml[pos].isWhitespace() && xml[pos] != '=' &&
+                        while (xml.has(pos) && !xml[pos].isWhitespace() && xml[pos] != '=' &&
                             xml[pos] != '>' && xml[pos] != '/'
                         ) pos++
                         val attrName = xml.subSequence(attrStart, pos).toString()
@@ -513,22 +519,22 @@ private class XmlScanner(private val xml: CharSequence) {
                             pos++ // unexpected character: skip it, staying forgiving
                             continue
                         }
-                        while (pos < length && xml[pos].isWhitespace()) pos++
-                        if (pos < length && xml[pos] == '=') {
+                        while (xml.has(pos) && xml[pos].isWhitespace()) pos++
+                        if (xml.has(pos) && xml[pos] == '=') {
                             pos++
-                            while (pos < length && xml[pos].isWhitespace()) pos++
+                            while (xml.has(pos) && xml[pos].isWhitespace()) pos++
                             val value: String
-                            if (pos < length && (xml[pos] == '"' || xml[pos] == '\'')) {
+                            if (xml.has(pos) && (xml[pos] == '"' || xml[pos] == '\'')) {
                                 val quote = xml[pos]
                                 pos++
                                 val valueStart = pos
-                                while (pos < length && xml[pos] != quote) pos++
-                                if (pos >= length) throw XmlSyntaxException("Unterminated attribute value")
+                                while (xml.has(pos) && xml[pos] != quote) pos++
+                                if (!xml.has(pos)) throw XmlSyntaxException("Unterminated attribute value")
                                 value = decodeEntities(xml.subSequence(valueStart, pos).toString())
                                 pos++
                             } else {
                                 val valueStart = pos
-                                while (pos < length && !xml[pos].isWhitespace() &&
+                                while (xml.has(pos) && !xml[pos].isWhitespace() &&
                                     xml[pos] != '>' && xml[pos] != '/'
                                 ) pos++
                                 value = decodeEntities(xml.subSequence(valueStart, pos).toString())
@@ -547,7 +553,7 @@ private class XmlScanner(private val xml: CharSequence) {
                     // A stray '<' that doesn't start markup: keep it as text and carry on.
                     val chunkStart = pos
                     pos++
-                    while (pos < length && xml[pos] != '<') pos++
+                    while (xml.has(pos) && xml[pos] != '<') pos++
                     text = decodeEntities(xml.subSequence(chunkStart, pos).toString())
                     eventType = XmlEvent.TEXT
                     return eventType
@@ -557,13 +563,10 @@ private class XmlScanner(private val xml: CharSequence) {
     }
 
     private fun indexOfMarker(marker: String, from: Int): Int {
-        val last = length - marker.length
-        if (from > last) return -1
-        outer@ for (i in from..last) {
-            for (j in marker.indices) {
-                if (xml[i + j] != marker[j]) continue@outer
-            }
-            return i
+        var i = from
+        while (xml.has(i + marker.lastIndex)) {
+            if (xml.startsWith(marker, i)) return i
+            i++
         }
         return -1
     }
@@ -573,7 +576,7 @@ private class XmlScanner(private val xml: CharSequence) {
         pos += 2 // '<!'
         var brackets = 0
         var quote: Char? = null
-        while (pos < length) {
+        while (xml.has(pos)) {
             val c = xml[pos]
             when {
                 quote != null -> {

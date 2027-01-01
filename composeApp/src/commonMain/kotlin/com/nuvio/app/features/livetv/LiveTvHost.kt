@@ -38,6 +38,14 @@ data class LiveTvPlayRequest(
     val vodFollowing: List<VodNextEpisode> = emptyList(),
     /** Subtitles to offer with this playback (a series channel's episode streams), if any. */
     val externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle> = emptyList(),
+    /** For a 24/7 channel: the schedule moment to carry on from, when a show there just ended. */
+    val channelAfterMs: Long? = null,
+    /** What to ask for when this show ends, so a 24/7 channel goes on by itself. */
+    val channelRequest: LiveTvPlayRequest? = null,
+    /** When a set time on the channel ends this show early, by the clock. */
+    val channelCutMs: Long? = null,
+    /** The movie a 24/7 channel is playing, to know where its credits start. */
+    val channelMovieId: String? = null,
 )
 
 /** The next episode of a provider series, so the player can continue the run. */
@@ -67,6 +75,12 @@ class LiveTvPlayerAction(
 /** "Go live" while watching behind live (a paused channel's buffer); null otherwise. */
 val LocalLiveTvGoLive = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
+/** Whether the player's buttons are showing, for what is drawn over a live channel's picture. */
+val LocalLiveTvControlsShown = androidx.compose.runtime.compositionLocalOf { false }
+
+/** The live channel the player is showing, for a station that has no picture of its own. */
+val LocalLiveTvChannel = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
 val LocalLiveTvPlayerAction = androidx.compose.runtime.compositionLocalOf<LiveTvPlayerAction?> { null }
 
 object LiveTvHost {
@@ -93,6 +107,9 @@ object LiveTvHost {
      * Opens the "add to a 24/7 channel" card for [item] (the host fetches its full meta), then
      * calls [onDone]. Set on Android, where the channel definitions and schedules live.
      */
+    /** Whether a movie on a 24/7 channel ends where its credits start (Channel Builder, Sources). */
+    var skipChannelCredits: (() -> Boolean)? = null
+
     var addToChannelDialog: (@Composable (item: com.nuvio.app.features.home.MetaPreview, imdbId: String?, poster: String?, onDone: () -> Unit) -> Unit)? = null
 
     /** The programme on now for a channel, from the guide; null when there is none. */

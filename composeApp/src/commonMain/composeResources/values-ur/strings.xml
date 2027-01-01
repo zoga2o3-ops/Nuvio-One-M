@@ -2635,10 +2635,10 @@
 <string name="settings_trakt_auth_method_browser">براؤزر ری ڈائریکٹ</string>
 <string name="settings_trakt_auth_method_browser_description">Trakt لاگ ان کھولیں اور Nuvio پر واپس جائیں۔</string>
 <string name="settings_trakt_auth_method_device">ڈیوائس کوڈ</string>
-<string name="settings_trakt_auth_method_device_description">trakt.tv/activate پر ایک کوڈ درج کریں۔</string>
+<string name="settings_trakt_auth_method_device_description">auth.trakt.tv/activate پر ایک کوڈ درج کریں۔</string>
 <string name="settings_trakt_copy_device_code">کوڈ کاپی کریں۔</string>
 <string name="settings_trakt_device_code_copied">Trakt ایکٹیویشن کوڈ کو کلپ بورڈ میں کاپی کیا گیا۔</string>
-<string name="settings_trakt_device_approval_redirect">trakt.tv/activate کھولیں، نیچے دکھایا گیا کوڈ درج کریں، اور Nuvio کو اس وقت تک کھلا رکھیں جب تک کہ Trakt اجازت کی تصدیق نہیں کر دیتا۔</string>
+<string name="settings_trakt_device_approval_redirect">auth.trakt.tv/activate کھولیں، نیچے دکھایا گیا کوڈ درج کریں، اور Nuvio کو اس وقت تک کھلا رکھیں جب تک کہ Trakt اجازت کی تصدیق نہیں کر دیتا۔</string>
 <string name="settings_trakt_device_finish_sign_in">اپنے ڈیوائس کوڈ کے ساتھ Trakt ایکٹیویشن ختم کریں۔</string>
 <string name="settings_trakt_device_sign_in_description">Trakt ڈیوائس کوڈ کے ساتھ جڑیں۔ یہ طریقہ LiveContainer کے ساتھ کام کرتا ہے۔</string>
 <string name="settings_trakt_open_activate">Trakt ایکٹیویٹ کھولیں۔</string>
@@ -3155,7 +3155,7 @@
 <string name="live_tv_ui_m3u_link">M3U لنک</string>
 <string name="live_tv_ui_portal_address">پورٹل ایڈریس</string>
 <string name="live_tv_ui_sort_by">ترتیب دیں</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">اس زمرے کو چھپائیں، یا اسے لاک کریں تاکہ اسے آپ کے PIN کی ضرورت ہو۔ \"پوشیدہ دکھائیں\" چھپے ہوئے کو واپس لاتا ہے۔</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">اس زمرے کو چھپائیں، یا اسے لاک کریں تاکہ اسے آپ کے PIN کی ضرورت ہو۔ "پوشیدہ دکھائیں" چھپے ہوئے کو واپس لاتا ہے۔</string>
 <string name="live_tv_ui_genre">نوع</string>
 <string name="live_tv_ui_enter_your_pin">اپنا PIN درج کریں۔</string>
 <string name="live_tv_ui_set_a_pin">ایک پن سیٹ کریں۔</string>
@@ -3908,7 +3908,7 @@
 <string name="live_tv_ui_stop_recording">ریکارڈنگ بند کرو</string>
 <string name="live_tv_ui_always">ہمیشہ</string>
 <string name="live_tv_ui_match_the_picture_motion">تصویر سے ملائیں (ہموار حرکت)</string>
-<string name="live_tv_ui_remove_tags_hint">ناموں سے \"US:\" یا \"HD\" جیسے ٹیگز کو ہٹا دیں۔</string>
+<string name="live_tv_ui_remove_tags_hint">ناموں سے "US:" یا "HD" جیسے ٹیگز کو ہٹا دیں۔</string>
 <string name="live_tv_ui_removing">ہٹایا جا رہا ہے: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">پلے لسٹس، گائیڈز، پسندیدہ، کھیل اور کیلنڈر کے انتخاب اور لائیو ٹی وی کی ترتیبات کو اپنے تمام آلات پر یکساں رکھیں۔ وہی محفوظ شدہ کاپی جو TV ایپ استعمال کرتی ہے۔ یہ یا Google Drive مطابقت پذیری استعمال کریں، دونوں نہیں۔</string>
 <string name="live_tv_ui_last_synced">آخری بار مطابقت پذیری %1$s۔</string>

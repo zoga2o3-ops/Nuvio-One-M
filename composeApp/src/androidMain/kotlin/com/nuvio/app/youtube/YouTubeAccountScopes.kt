@@ -8,9 +8,11 @@ import com.liskovsoft.mediaserviceinterfaces.oauth.Account
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import com.liskovsoft.youtubeapi.service.YouTubeSignInService
+import com.liskovsoft.youtubeapi.service.internal.YouTubeAccountManager
 import com.nuvio.app.music.MusicSecurePreferences
 import io.reactivex.Observable
 import java.security.MessageDigest
+import java.util.function.BooleanSupplier
 
 /** The parts of the app that sign in to YouTube. Each has its own accounts, profiles and sign-in. */
 enum class AccountScope(internal val tag: String) {
@@ -136,6 +138,27 @@ internal object YouTubeAccountScopes {
             // The code can wait for minutes and the other part may use the engine meanwhile.
             sets.changing(scope.tag) { finish.call() }
         }
+    }
+
+    /** Asks YouTube for a fresh sign-in code. Blocking; call it off the main thread. */
+    fun requestSignInCode(context: Context): YouTubeSignInService.SignInCode {
+        GlobalPreferences.instance(context.applicationContext)
+        return signIn().requestSignInCode()
+    }
+
+    /**
+     * Polls the sign-in once. When YouTube has approved it, the account is saved in [scope]'s own set before
+     * this returns. Blocking; call it off the main thread. [cancelled] is checked before saving.
+     */
+    fun pollSignIn(
+        context: Context,
+        scope: AccountScope,
+        deviceCode: String,
+        cancelled: () -> Boolean,
+    ): YouTubeSignInService.SignInPoll {
+        val sets = sets(context)
+        val guard = YouTubeAccountManager.SignInGuard { finish -> sets.changing(scope.tag) { finish.call() } }
+        return signIn().pollSignIn(deviceCode, guard, BooleanSupplier { cancelled() })
     }
 
     /** Keeps the saved copy current after a token refresh or a change of name or picture. */

@@ -32,6 +32,7 @@
         android:name="com.nuvio.app.NuvioApplication"
         tools:replace="android:allowBackup,android:supportsRtl"
         android:allowBackup="false"
+        android:appCategory="video"
         android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:largeHeap="true"

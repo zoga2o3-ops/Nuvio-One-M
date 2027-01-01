@@ -34,8 +34,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -60,6 +64,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,7 +82,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.shadow
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -111,6 +116,7 @@ import com.nuvio.app.livetv.model.LiveChannel
 import com.nuvio.app.livetv.player.liveTvHttpFactory
 import com.nuvio.app.livetv.sports.Sport
 import com.nuvio.app.livetv.model.PlaylistGroupOrder
+import androidx.compose.material.icons.filled.PlayArrow
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -124,18 +130,20 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
     val context = LocalContext.current.applicationContext
     val vm: LiveTvViewModel = viewModel { LiveTvViewModel(context) }
     LiveTvCloudPrompt()
+    LaunchedEffect(Unit) {
+        // Counts a shared channel out when its last copy here is removed.
+        com.nuvio.app.livetv.community.CommunityModel.get(context)
+    }
     val allChannels by vm.channels.collectAsStateWithLifecycle()
     val user by vm.user.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     // Add-on lists are playlists too; one that is switched off doesn't count as a source.
     val hasChannelSources = playlists.any { !it.isAddon || it.enabled }
-    val epgs by vm.epgSources.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val programs by vm.programs.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val shapes by vm.pictureShapes.collectAsStateWithLifecycle()
-    val accounts by vm.accounts.collectAsStateWithLifecycle()
 
     var group by remember { mutableStateOf(ChannelGroup.ALL) }
     var restoredGroup by remember { mutableStateOf(false) }
@@ -160,16 +168,18 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
         onDispose { if (relockSetting == com.nuvio.app.livetv.parental.LiveTvUnlocks.LEAVE) com.nuvio.app.livetv.parental.LiveTvUnlocks.lockAll() }
     }
     var askPinFor by remember { mutableStateOf<String?>(null) }
+    // A lock is only taken off with the PIN.
+    var unlockFor by remember { mutableStateOf<String?>(null) }
     var setPinFor by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var showPlaylists by remember { mutableStateOf(false) }
+    // A page of the settings that is open over this one.
+    var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showGroupPicker by remember { mutableStateOf(false) }
     var sourceFilter by remember { mutableStateOf<String?>(null) }
     var showMultiviewPicker by remember { mutableStateOf(false) }
     var multiviewChannels by remember { mutableStateOf<List<LiveChannel>>(emptyList()) }
     var showAdd by remember { mutableStateOf(false) }
-    var showAddEpg by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
     var showRecordings by remember { mutableStateOf(false) }
     var showOnDemand by remember { mutableStateOf(false) }
@@ -370,17 +380,8 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
     // connecting (or already playing inline), further taps do nothing; they register
     // again once it fails or is closed.
     var connectingKey by remember { mutableStateOf<String?>(null) }
-    var inlineKey by remember { mutableStateOf<String?>(null) }
-    var inlineRequest by remember { mutableStateOf<com.nuvio.app.features.livetv.LiveTvPlayRequest?>(null) }
-    var inlineSuspended by remember { mutableStateOf(false) }
-    val liveLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(liveLifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) inlineSuspended = false
-        }
-        liveLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { liveLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    val inlineKey = LiveTvInline.key
+    val inlineRequest = LiveTvInline.request
 
     // In landscape the inline player floats PiP-style over the lists (top-left) instead of
     // taking a pinned row, so the full width stays browsable while it plays.
@@ -390,10 +391,8 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
         // One connection at a time: while a channel is connecting, further taps do nothing.
         // Once it plays inline, tapping another channel switches straight to it.
         if (connectingKey != null) return
-        if (inlineKey == c.key) return
-        inlineKey = null
-        inlineRequest = null
-        inlineSuspended = false
+        if (LiveTvInline.key == c.key) return
+        LiveTvInline.close()
         vm.recordWatched(c.key)
         connectingKey = c.key
         val request = c.toRequest(programs[c.key], now)
@@ -407,25 +406,71 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
                 request
             }
             connectingKey = null
-            if (resolved != null) {
-                inlineKey = c.key
-                inlineRequest = resolved
-            }
+            if (resolved != null) LiveTvInline.start(context, c.key, resolved)
         }
     }
 
-    fun closeInline() {
-        inlineKey = null
-        inlineRequest = null
-        inlineSuspended = false
-    }
+    fun closeInline() = LiveTvInline.close()
 
     fun watchInlineFullscreen() {
-        val r = inlineRequest ?: return
-        // Keep the inline player alive underneath (paused): exiting fullscreen returns to it.
-        inlineSuspended = true
+        val r = LiveTvInline.request ?: return
+        // Stopped underneath: another app that plays it hands it back here when it is left.
+        LiveTvInline.handOver()
         playLive(onPlay, r)
     }
+
+    /** Straight to the full screen player; the one in the page carries on into it when it is this channel. */
+    fun openFull(c: LiveChannel) {
+        if (LiveTvInline.key == c.key) { watchInlineFullscreen(); return }
+        if (connectingKey != null) return
+        closeInline()
+        vm.recordWatched(c.key)
+        connectingKey = c.key
+        val request = c.toRequest(programs[c.key], now)
+        scope.launch {
+            val resolved = if (com.nuvio.app.livetv.data.SeriesChannels.is24Ref(c.url)) {
+                val live = com.nuvio.app.livetv.LiveTv.get(context)
+                withTimeoutOrNull(35_000L) { com.nuvio.app.livetv.data.SeriesChannels.resolve(request, live.store, live.repository) }
+            } else request
+            connectingKey = null
+            if (resolved != null) playLive(onPlay, resolved)
+        }
+    }
+
+    // The new pages: which are open, and the one video they pass between them without starting it again.
+    val classicLook = LiveTvLook.classic(context)
+    var pages by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // Channels or the guide on the front page.
+    var front by rememberSaveable { mutableStateOf(0) }
+    // Goes to a group, or asks for its PIN first and says so.
+    fun enterGroup(id: String): Boolean {
+        val g = chips.firstOrNull { it.id == id }
+        if (g != null && isLockedGroup(id, g.title) && id !in unlocked) { askPinFor = id; return false }
+        query = ""
+        group = id
+        vm.setLastGroup(id)
+        return true
+    }
+    var multiviewQueue by remember { mutableStateOf<List<LiveChannel>>(emptyList()) }
+    androidx.compose.runtime.SideEffect { LiveTvGameLink.newLook = !classicLook }
+    // Back from the player: to the game's page, when that is what was asked for there.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        LiveTvGameLink.ready = false
+        LiveTvGameLink.take()?.let { pages = listOf(LivePage.SPORTS, SportsPageName.GAME + it) }
+        onPauseOrDispose { }
+    }
+    val goFull by rememberUpdatedState { watchInlineFullscreen() }
+    val pageVideo = remember {
+        movableContentOf<Modifier> { m ->
+            LiveTvInline.request?.let { r ->
+                Box(m) {
+                    InlineChannelPlayer(request = r, plain = true, onFullscreen = { goFull() }, onClose = { closeInline() })
+                }
+            }
+        }
+    }
+    LaunchedEffect(pages) { if (pages.lastOrNull() == LivePage.RECORDINGS) vm.refreshRecordings() }
+    androidx.activity.compose.BackHandler(enabled = movingChannels != null) { finishMove() }
 
     val nowNext: @Composable () -> Unit = {
         val moving = movingChannels
@@ -522,6 +567,128 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
             // The tablet top rail only exists with the CLASSIC nav; every other style uses a bottom
             // pill, so only CLASSIC needs the space at the top kept clear.
             val topRail = maxWidth >= 768.dp && navBarStyle == com.nuvio.app.features.settings.NavBarStyle.CLASSIC
+            if (!classicLook) {
+                Column(Modifier.fillMaxSize().padding(top = if (topRail) 72.dp else 0.dp)) {
+                    if (!hasChannelSources) { EmptyState(onAdd = { showAdd = true }); return@Column }
+                    StatusLine(status)
+                    val games by vm.sports.events.collectAsStateWithLifecycle()
+                    val scoresAt by vm.sports.updatedAt.collectAsStateWithLifecycle()
+                    val state = LivePagesState(
+                        user = user, settings = settings, playlists = playlists, programs = programs, now = now,
+                        total = index.channels.size, groups = chips, shown = shown, everything = index.channels,
+                        ready = index.ready, loading = status.loading, group = group, favorites = favorites, source = sourceFilter,
+                        last = remember(index, user.lastChannelKey) { user.lastChannelKey?.let { index.byKey[it] } ?: index.channels.firstOrNull() },
+                        playing = inlineKey?.takeIf { inlineRequest != null }?.let { index.byKey[it] }, connecting = connectingKey,
+                        recordings = recordings.count { !it.isRecording }, recordingNow = recordings.any { it.isRecording },
+                        // Old scores would say a game is still on.
+                        gamesLive = if (now - scoresAt > 10 * 60_000L) 0 else games.count { it.state == com.nuvio.app.livetv.sports.GameState.LIVE },
+                        moving = movingChannels?.let { moving ->
+                            {
+                                Column(Modifier.fillMaxSize()) {
+                                    MoveHeader(name = moving.firstOrNull { it.key == movingKey }?.name, onDone = { finishMove() })
+                                    LazyColumn(
+                                        Modifier.weight(1f), channelsListState, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 160.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        items(moving, key = { it.key }) { c ->
+                                            ReorderableItem(listReorder, key = c.key) { isDragging ->
+                                                MoveChannelRowItem(
+                                                    channel = c, favorite = c.key in favorites, selected = c.key == movingKey, dragging = isDragging,
+                                                    programs = programs[c.key], now = now, settings = settings, quality = null, dragScope = this,
+                                                    onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                                    onDragStopped = { persistMove(); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        video = { pageVideo(it) },
+                        locked = { isLockedGroup(it.id, it.title) && it.id !in unlocked },
+                        openGroup = { enterGroup(it) },
+                        tap = { tapChannel(it) }, fullScreen = { openFull(it) }, closeVideo = { closeInline() },
+                        favorite = vm::toggleFavorite, hold = { actionChannel = it }, holdGroup = { actionGroup = it },
+                        pickSource = { sourceFilter = it }, front = front, onFront = { front = it }, settingsPage = { settingsPage = it },
+                        newFolder = { newGroup = null; askNewGroup = true }, refresh = vm::refresh,
+                        multiview = {
+                            closeInline()
+                            if (multiviewQueue.size > 1) { multiviewChannels = multiviewQueue; multiviewQueue = emptyList() } else showMultiviewPicker = true
+                        },
+                        multiviewReady = multiviewQueue.size, loadGuide = vm::loadGuide, loadArchive = vm::loadCatchupArchive,
+                        replay = { c, p ->
+                            scope.launch {
+                                val request = vm.catchupRequest(c, p)
+                                if (request != null) { closeInline(); playLive(onPlay, request) }
+                                else com.nuvio.app.hub.Hub.say(getString(Res.string.live_tv_ui_that_programme_can_t_be_replayed))
+                            }
+                        },
+                        remind = { c, p, on -> if (on) askNotifications(); vm.setReminder(c, p, on) },
+                        dropReminder = { r -> vm.dropReminder(r) },
+                        record = { c, p, on -> if (on) com.nuvio.app.hub.Hub.say(vm.scheduleProgram(c, p)) else vm.cancelProgram(c.key, p.startMs) },
+                        recordSet = { c, p -> vm.isScheduled(c.key, p) },
+                        recordEvery = { c, p -> com.nuvio.app.hub.Hub.say(vm.addSeries(c, p)) },
+                    )
+                    val sportsHost = SportsHost(
+                        repo = vm.sports, use24Hour = settings.use24HourClock, hasChannels = allChannels.isNotEmpty(),
+                        playing = inlineKey, connecting = connectingKey, video = { pageVideo(it) },
+                        watch = { tapChannel(it) }, fullScreen = { openFull(it) }, closeVideo = { closeInline() },
+                        multiview = { c ->
+                            closeInline()
+                            val picked = (multiviewQueue + c).distinctBy { it.key }
+                            if (picked.size > 1) { multiviewChannels = picked; multiviewQueue = emptyList() } else { multiviewQueue = picked; showMultiviewPicker = true }
+                        },
+                        replay = state.replay,
+                        record = { ev, c, minutes -> com.nuvio.app.hub.Hub.say(vm.recordSportsEvent(ev, c, minutes)) },
+                        playVideo = { url, title ->
+                            openFull(
+                                LiveChannel(
+                                    key = "video:$url", sourceId = "sports:video", sourceName = "Sports", name = title, tvgId = null, tvgName = null,
+                                    logo = null, groupId = "sports:video", group = "Sports", number = 0, url = url,
+                                )
+                            )
+                        },
+                        askNotifications = { askNotifications() }, addPlaylist = { showAdd = true },
+                    )
+                    LivePages(state, pages, { pages = it }) { page, wide, back ->
+                        if (page.startsWith(LivePage.SPORTS)) {
+                            LiveSportsPage(sportsHost, page, wide, { pages = pages + it }, back)
+                            return@LivePages
+                        }
+                        HubScreen(
+                            stringResource(
+                                when (page) {
+                                    LivePage.ON_DEMAND -> Res.string.live_tv_ui_on_demand
+                                    LivePage.RECORDINGS -> Res.string.live_tv_ui_recordings
+                                    else -> Res.string.library_calendar_title
+                                }
+                            ), back,
+                            actions = {
+                                if (page == LivePage.RECORDINGS) com.nuvio.app.hub.HubIconButton(Icons.Default.Settings, stringResource(Res.string.compose_settings_page_root)) { settingsPage = LiveSettingsPage.RECORDINGS }
+                            },
+                        ) {
+                            when (page) {
+                                LivePage.ON_DEMAND -> OnDemandPage(
+                                    repo = vm.onDemand, relockMinutes = settings.relockMinutes, groupOrder = user.vodGroupOrder, groupNames = user.vodGroupNames,
+                                    onSaveGroups = { hidden, order, names -> vm.saveVodGroups(hidden, order, names) }, hiddenCategories = user.vodHiddenCategories,
+                                    onHideCategory = { vm.hideVodCategory(it.uid) }, onShowAllCategories = vm::showAllVodCategories, onPlay = onPlay, sorts = user.vodSorts,
+                                    defaultSort = settings.vodDefaultSort, onSortPicked = vm::setVodSort,
+                                    lockedCategories = user.lockedGroups.filter { it.startsWith("vod:") }.map { it.removePrefix("vod:") }.toSet(),
+                                    pin = settings.parentalPin, onLockCategory = vm::lockVodCategory, onSetPin = vm::setPin,
+                                )
+                                LivePage.RECORDINGS -> RecordingsList(
+                                    recordings = recordings, schedules = schedules, freeBytes = vm.freeBytes(), onPlay = { r -> onPlay(vm.playRequest(r)) },
+                                    onPlayFromStart = { r -> onPlay(vm.playRequest(r).copy(startPositionMs = null)) }, onStop = { vm.stopRecording(it.id) }, onDelete = { vm.deleteRecording(it.id) }, onCancelSchedule = { vm.cancelSchedule(it.id) },
+                                    shareReady = vm.smbConfigured(), combining = combining, series = seriesRules, onRemoveSeries = { vm.removeSeries(it.id) },
+                                    onKeepLast = { r, n -> vm.setKeepLast(r.id, n) }, resumeOf = vm::resumeOf, watchedOf = vm::isRecordingWatched,
+                                )
+                                else -> CalendarPage(calendar = vm.calendar, use24Hour = settings.use24HourClock, now = now, onPlay = { r -> onPlay(r) })
+                            }
+                        }
+                    }
+                }
+                return@BoxWithConstraints
+            }
             Column(Modifier.fillMaxSize().padding(top = if (topRail) 72.dp else 0.dp)) {
                 val lastChannel = remember(allChannels, user.lastChannelKey) { allChannels.firstOrNull { it.key == user.lastChannelKey } }
                 val mainTabs: @Composable () -> Unit = {
@@ -540,6 +707,10 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
                                 if (recordings.any { it.isRecording }) stringResource(Res.string.live_tv_ui_u25cf_recordings) else stringResource(Res.string.live_tv_ui_recordings),
                                 showRecordings,
                             ) { showRecordings = true; showGuide = false; showOnDemand = false; showSports = false; showCalendar = false }
+                            // Opens its own pages, so it is never the picked one.
+                            IconTab(Icons.Default.DashboardCustomize, stringResource(Res.string.hub_your_24_7_channels), false) {
+                                com.nuvio.app.features.hub.HubHost.open?.invoke(com.nuvio.app.features.hub.HubPages.CHANNELS, "")
+                            }
                         }
                     }
                 }
@@ -563,10 +734,8 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             InlineChannelPlayer(
                                 request = pinnedInline,
-                                suspended = inlineSuspended,
                                 onFullscreen = { watchInlineFullscreen() },
                                 onClose = { closeInline() },
-                                onFailed = { closeInline() },
                             )
                         }
                     }
@@ -829,10 +998,8 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
                 ) {
                     InlineChannelPlayer(
                         request = landscapeInline,
-                        suspended = inlineSuspended,
                         onFullscreen = { watchInlineFullscreen() },
                         onClose = { closeInline() },
-                        onFailed = { closeInline() },
                         onSurfaceTransform = { pan, zoom ->
                             with(pipDensity) {
                                 pipOffsetX = (pipOffsetX + pan.x.toDp()).coerceIn(0.dp, (pipMaxWidth - pipWidth).coerceAtLeast(0.dp))
@@ -850,15 +1017,19 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
 
     if (showMultiviewPicker) {
         LiveTvMultiviewPicker(
-            channels = shown,
+            channels = if (classicLook) shown else index.channels,
+            first = multiviewQueue,
             onStart = { picked ->
                 showMultiviewPicker = false
+                multiviewQueue = emptyList()
                 multiviewChannels = picked
             },
             onDismiss = { showMultiviewPicker = false },
         )
     }
     if (multiviewChannels.isNotEmpty()) {
+        // Its players take the connections; a small window over it would be one too many.
+        LaunchedEffect(Unit) { com.nuvio.app.features.player.FloatingVideo.takeOver() }
         LiveTvMultiviewScreen(
             channels = multiviewChannels,
             backupFor = { failed ->
@@ -868,34 +1039,36 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
                         com.nuvio.app.livetv.data.LiveTvRepository.normalize(failed.name)
                 }
             },
+            onFull = if (classicLook) null else ({ c -> multiviewChannels = emptyList(); openFull(c) }),
+            onChange = { now -> multiviewQueue = now; multiviewChannels = emptyList(); showMultiviewPicker = true },
             onClose = { multiviewChannels = emptyList() },
         )
     }
 
     actionChannel?.let { c ->
-        ChannelActionsDialog(
-            channel = c,
-            favorite = c.key in favorites,
-            shape = com.nuvio.app.livetv.player.PictureShape.of(shapes[c.key]),
+        val is24 = com.nuvio.app.livetv.data.SeriesChannels.is24Ref(c.url)
+        val locks = isLockedGroup(c.groupId, c.group)
+        ChannelSheet(
+            channel = c, favorite = c.key in favorites, shape = com.nuvio.app.livetv.player.PictureShape.of(shapes[c.key]),
+            title = programs.on(c, now)?.let { p -> p.displayTitle() + ", " + stringResource(Res.string.live_tv_epg_minutes_left, ((p.stopMs - now + 59_999) / 60_000).toInt().coerceAtLeast(1)) },
+            ownLogo = c.key in user.channelLogos,
+            onBuilder = if (is24) ({ com.nuvio.app.features.hub.HubHost.open?.invoke(com.nuvio.app.features.hub.HubPages.CHANNELS, "") }) else null,
+            onFullScreen = { openFull(c) },
+            onMultiview = if (c.drm != null || is24 || multiviewQueue.any { it.key == c.key }) null else ({
+                multiviewQueue = (multiviewQueue + c).takeLast(if (context.resources.configuration.smallestScreenWidthDp >= 600) 4 else 3)
+                scope.launch { com.nuvio.app.hub.Hub.say(getString(Res.string.ltv_added_to_multiview, c.name)) }
+            }),
             onFavorite = { vm.toggleFavorite(c.key) },
-            onRename = { vm.renameChannel(c.key, it) },
-            onNumber = { vm.setChannelNumber(c.key, it) },
-            onHide = { vm.setChannelHidden(c.key, true) },
-            onShape = { vm.setPictureShape(c.key, it) },
-            onRemind = programs[c.key]?.firstOrNull { it.startMs > now }?.let { next ->
-                { askNotifications(); vm.setReminder(c, next, true) }
-            },
-            onRecord = if (com.nuvio.app.livetv.data.SeriesChannels.is24Ref(c.url)) null else ({ recordFor = c }),
-            onMove = if (group != ChannelGroup.ALL && group != ChannelGroup.RECENT && query.isBlank() && sourceFilter == null) {
+            onRecord = if (is24) null else ({ recordFor = c }),
+            onRemind = programs.after(c, now)?.let { next -> { askNotifications(); vm.setReminder(c, next, true) } },
+            onAddToGroup = { pickGroupFor = c }, onCopyToGroup = { copyGroupFor = c },
+            onRemoveFromGroup = if (group.startsWith(ChannelGroup.CUSTOM_PREFIX) || c.key in user.channelCopies[group].orEmpty()) ({ vm.removeFromGroup(group, c.key) }) else null,
+            onMove = if ((classicLook && query.isBlank() || pages.lastOrNull() == LivePage.LIST) && group != ChannelGroup.ALL && group != ChannelGroup.RECENT && sourceFilter == null) {
                 { movingChannels = shown; movingGroup = group; movingKey = c.key }
             } else null,
-            onAddToGroup = { pickGroupFor = c },
-            onCopyToGroup = { copyGroupFor = c },
-            onRemoveFromGroup = if (group.startsWith(ChannelGroup.CUSTOM_PREFIX) || c.key in user.channelCopies[group].orEmpty()) {
-                { vm.removeFromGroup(group, c.key) }
-            } else null,
-            onGuide = { guideFor = c },
-            onLogo = { logoFor = c },
+            onGuide = { guideFor = c }, onLogo = { logoFor = c }, onRename = { vm.renameChannel(c.key, it) }, onNumber = { vm.setChannelNumber(c.key, it) },
+            onShape = { vm.setPictureShape(c.key, it) }, onHide = { vm.setChannelHidden(c.key, true) },
+            onLock = if (locks) null else ({ if (settings.parentalPin.isBlank()) setPinFor = c.groupId else vm.setGroupLocked(c.groupId, true) }),
             onDismiss = { actionChannel = null },
         )
     }
@@ -908,17 +1081,17 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
         )
     }
     pickGroupFor?.let { c ->
-        PickDialog(
-            title = stringResource(Res.string.live_tv_ui_add_channel_to_group, c.name),
-            options = user.customGroups.map { it.id to it.name },
-            extra = stringResource(Res.string.live_tv_ui_new_group_u2026) to { newGroup = c.key; askNewGroup = true; pickGroupFor = null },
+        LivePick(
+            title = stringResource(Res.string.ltv_add_to_my_group), sub = c.name, icon = Icons.Default.Folder,
+            options = user.customGroups.map { it.id to "${it.name} (${it.channelKeys.size})" },
+            extra = stringResource(Res.string.live_tv_ui_new_group) to { newGroup = c.key; askNewGroup = true; pickGroupFor = null },
             onPick = { id -> vm.addToGroup(id, c.key); pickGroupFor = null },
             onDismiss = { pickGroupFor = null },
         )
     }
     copyGroupFor?.let { c ->
-        PickDialog(
-            title = stringResource(Res.string.live_tv_ui_copy_channel_to, c.name),
+        LivePick(
+            title = stringResource(Res.string.ltv_copy_to_group), sub = c.name,
             options = groups.filter { it.id != c.groupId }.map { it.id to it.title },
             onPick = { id -> vm.copyToGroup(id, c.key); copyGroupFor = null },
             onDismiss = { copyGroupFor = null },
@@ -942,17 +1115,20 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
         )
     }
     actionGroup?.let { g ->
-        GroupActionsDialog(
-            title = g.title,
+        fun leave() { if (group == g.id) group = ChannelGroup.ALL }
+        GroupSheet(
+            group = g,
             locked = g.id in user.lockedGroups,
+            onOpen = if (classicLook) null else ({ if (enterGroup(g.id)) pages = listOf(LivePage.LIST) }),
+            onGuide = if (classicLook) null else ({ front = 1; pages = emptyList(); enterGroup(g.id) }),
             onRename = { vm.renameGroup(g.id, it) },
             onHide = { vm.setGroupHidden(g.id, true); if (group == g.id) group = ChannelGroup.ALL },
             onLock = {
-                if (g.id in user.lockedGroups) vm.setGroupLocked(g.id, false)
+                if (g.id in user.lockedGroups) { if (settings.parentalPin.isBlank()) vm.setGroupLocked(g.id, false) else unlockFor = g.id }
                 else if (settings.parentalPin.isBlank()) setPinFor = g.id
                 else { vm.setGroupLocked(g.id, true); if (group == g.id) group = ChannelGroup.ALL }
             },
-            onMove = { delta -> vm.moveGroup(g.id, delta, chips.map { it.id }) },
+            onOrder = { settingsPage = LiveSettingsPage.ORDER },
             onDelete = if (g.id.startsWith(ChannelGroup.CUSTOM_PREFIX)) ({ vm.deleteGroup(g.id); if (group == g.id) group = ChannelGroup.ALL }) else null,
             onDismiss = { actionGroup = null },
         )
@@ -973,11 +1149,17 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
             onDismiss = { recordFor = null },
         )
     }
+    unlockFor?.let { id ->
+        PinDialog(title = stringResource(Res.string.live_tv_ui_enter_your_pin), expected = settings.parentalPin, onPin = { vm.setGroupLocked(id, false); unlockFor = null }, onDismiss = { unlockFor = null })
+    }
     askPinFor?.let { id ->
         PinDialog(
             title = stringResource(Res.string.live_tv_ui_enter_your_pin),
             expected = settings.parentalPin,
-            onPin = { com.nuvio.app.livetv.parental.LiveTvUnlocks.unlock(id); unlockTick++; group = id; vm.setLastGroup(id); askPinFor = null },
+            onPin = {
+                com.nuvio.app.livetv.parental.LiveTvUnlocks.unlock(id); unlockTick++; group = id; vm.setLastGroup(id); askPinFor = null
+                if (!classicLook && pages.isEmpty() && front == 0) pages = listOf(LivePage.LIST)
+            },
             onDismiss = { askPinFor = null },
         )
     }
@@ -1036,47 +1218,19 @@ fun LiveTvScreen(modifier: Modifier, onPlay: (LiveTvPlayRequest) -> Unit) {
     }
     if (showPlaylistPicker) {
         PlaylistPickerDialog(
-            playlists = playlists,
+            playlists = playlists.filterNot { it.isSeries },
             channelCounts = remember(allChannels) { allChannels.groupingBy { it.sourceId }.eachCount() },
             selected = sourceFilter,
             onSelect = { id ->
                 sourceFilter = id
                 showPlaylistPicker = false
             },
-            onManage = { showPlaylistPicker = false; showPlaylists = true },
+            onManage = { showPlaylistPicker = false; settingsPage = LiveSettingsPage.SOURCES },
             onDismiss = { showPlaylistPicker = false },
         )
     }
-    if (showPlaylists) {
-        PlaylistsDialog(
-            playlists = playlists,
-            epgs = epgs,
-            onDismiss = { showPlaylists = false },
-            onAdd = { showAdd = true },
-            onAddEpg = { showAddEpg = true },
-            onRefresh = vm::refresh,
-            onRemove = vm::removePlaylist,
-            onEnabled = vm::setPlaylistEnabled,
-            onRemoveEpg = vm::removeEpg,
-            onEpgEnabled = vm::setEpgEnabled,
-            accounts = accounts,
-            onEdit = vm::updatePlaylist,
-        )
-    }
-    if (showAddEpg) {
-        AddEpgDialog(
-            onDismiss = { showAddEpg = false },
-            onAdd = { name, url -> vm.addEpg(name, url); showAddEpg = false },
-        )
-    }
-    if (showAdd) {
-        AddPlaylistDialog(
-            onDismiss = { showAdd = false },
-            onM3u = { name, url -> vm.addM3u(name, url); showAdd = false; showPlaylists = false },
-            onXtream = { name, server, user, pass -> vm.addXtream(name, server, user, pass); showAdd = false; showPlaylists = false },
-            onStalker = { name, portal, mac -> vm.addStalker(name, portal, mac); showAdd = false; showPlaylists = false },
-        )
-    }
+    settingsPage?.let { LiveTvSettingsPages(it, vm) { settingsPage = null } }
+    if (showAdd) AddPlaylistDialog({ showAdd = false }, vm)
 }
 
 /** The channel list's filtered, grouped and indexed form, worked out away from the UI thread. */
@@ -1485,13 +1639,13 @@ private fun InlineChannelPlayer(
     request: com.nuvio.app.features.livetv.LiveTvPlayRequest,
     onFullscreen: () -> Unit,
     onClose: () -> Unit,
-    onFailed: () -> Unit,
-    suspended: Boolean = false,
+    /** For the new pages: only a full screen button, and a close button after a tap. */
+    plain: Boolean = false,
     onSurfaceTransform: ((androidx.compose.ui.geometry.Offset, Float) -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    var buffering by remember(request.channelKey, request.url) { mutableStateOf(true) }
-    var failed by remember(request.channelKey, request.url) { mutableStateOf(false) }
+    val window = LiveTvInline
+    val failed = window.failed
+    com.nuvio.app.features.player.ShowsFloatingVideo(window)
     var chromeVisible by remember(request.channelKey, request.url) { mutableStateOf(true) }
     var chromeTouch by remember(request.channelKey, request.url) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(chromeTouch, failed) {
@@ -1500,54 +1654,17 @@ private fun InlineChannelPlayer(
             chromeVisible = false
         }
     }
-    val player = remember(request.channelKey, request.url) {
-        val http = liveTvHttpFactory(request.headers).let { com.nuvio.app.livetv.player.StalkerPlayback.wrap(it) }
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
-            // A small buffer: it's a window, and it starts quickly.
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 20_000, 1_500, 3_000).build())
-            .build()
-            .apply {
-                setMediaItem(
-                    MediaItem.Builder().setUri(request.url)
-                        .apply { com.nuvio.app.livetv.data.StalkerLinks.mimeHint(request.url).takeIf { com.nuvio.app.livetv.data.StalkerLinks.isStalker(request.url) }?.let { setMimeType(it) } }
-                        .build()
-                )
-                val start = request.startPositionMs ?: 0L
-                if (start > 0L) seekTo(start)
-                playWhenReady = true
-                prepare()
-            }
-    }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) { buffering = state == Player.STATE_BUFFERING }
-            override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener); player.release() }
-    }
-    LaunchedEffect(failed) {
-        if (failed) {
-            kotlinx.coroutines.delay(2_500)
-            onFailed()
-        }
-    }
-    LaunchedEffect(player, suspended, failed) {
-        player.playWhenReady = !suspended && !failed
-    }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black),
+        // The new pages round the corners themselves, only where the picture stands clear of the edges.
+        Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(if (plain) Modifier else Modifier.clip(RoundedCornerShape(12.dp))).background(Color.Black),
     ) {
-        AndroidView(
-            factory = {
-                c -> (android.view.LayoutInflater.from(c).inflate(com.nuvio.app.R.layout.player_view_texture, null) as PlayerView).apply {
-                    this.player = player
-                }
-            },
-            update = { it.player = player },
-            modifier = Modifier.fillMaxSize(),
-        )
+        val pictureSize = window.pictureSize
+        LiveTvWindowPicture(window, Modifier.fillMaxSize()) { view ->
+            // A picture that is nearly as wide as the window fills it, so no thin black lines are left; one that isn't keeps its shape.
+            val shape = pictureSize?.let { com.nuvio.app.livetv.player.LivePictureShape.aspect(it, com.nuvio.app.livetv.player.PictureShape.of(com.nuvio.app.livetv.player.LivePictureShape.shapes[request.channelKey])) }
+            view.resizeMode = if (shape != null && shape in 1.68f..1.88f) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            pictureSize?.let { size -> view.post { com.nuvio.app.livetv.player.LivePictureShape.apply(view, size, request.channelKey) } }
+        }
         // One gesture surface: tap toggles the title bar; when the caller wants it (landscape
         // PiP), the same surface also reports drag/pinch transforms for move/resize.
         Box(
@@ -1572,7 +1689,8 @@ private fun InlineChannelPlayer(
                 },
         )
 
-        if (buffering && !failed) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if (window.buffering && !failed) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        LiveTvPausedButton(window, Modifier.align(Alignment.Center))
         if (failed) {
             Text(
                 stringResource(Res.string.live_tv_ui_this_channel_didn_t_play_here_try_full_screen),
@@ -1580,7 +1698,15 @@ private fun InlineChannelPlayer(
                 color = Color.White,
             )
         }
-        if (chromeVisible || failed) {
+        if (plain) {
+            val round = Modifier.clip(CircleShape).background(Color(0x9E000000))
+            Row(Modifier.align(Alignment.BottomEnd).padding(8.dp).then(round)) {
+                IconButton(onClick = onFullscreen, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.OpenInFull, stringResource(Res.string.live_tv_ui_full_screen), Modifier.size(18.dp), tint = Color.White) }
+            }
+            if (chromeVisible || failed) Row(Modifier.align(Alignment.TopEnd).padding(8.dp).then(round)) {
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.Close, stringResource(Res.string.action_close), Modifier.size(20.dp), tint = Color.White) }
+            }
+        } else if (chromeVisible || failed) {
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0x66000000)),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1593,9 +1719,19 @@ private fun InlineChannelPlayer(
     }
 }
 
+/** Paused, by hand in the small window or because another app took the sound: one press goes on. */
+@Composable
+internal fun LiveTvPausedButton(window: LiveTvWindow, modifier: Modifier) {
+    if (!window.paused || window.failed) return
+    IconButton(onClick = window::toggle, modifier = modifier.size(56.dp).clip(CircleShape).background(Color(0x9E000000))) {
+        Icon(Icons.Default.PlayArrow, stringResource(Res.string.mini_player_play), Modifier.size(32.dp), tint = Color.White)
+    }
+}
+
 /** Opens a channel, keeping it going if the stream drops. */
 private fun playLive(onPlay: (LiveTvPlayRequest) -> Unit, request: LiveTvPlayRequest) {
     com.nuvio.app.livetv.player.LiveTvReconnect.arm(request.url, request.channelKey)
+    LiveTvGameLink.ready = LiveTvGameLink.newLook
     onPlay(request)
 }
 

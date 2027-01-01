@@ -65,6 +65,9 @@ import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.NuvioToastHost
 import com.nuvio.app.core.ui.LocalVerticalBarPadding
+import com.nuvio.app.features.kids.KidsBadge
+import com.nuvio.app.features.kids.KidsGate
+import com.nuvio.app.features.kids.KidsProfiles
 import com.nuvio.app.features.membership.CosmeticEntitlement
 import com.nuvio.app.features.settings.AppBrandWordmark
 import com.nuvio.app.features.settings.SupporterBadgeIfPresent
@@ -102,7 +105,8 @@ fun ProfileSelectionScreen(
     // built-in enter/exit so the supporter badge next to the wordmark — rendered as a sibling, not
     // a descendant, of whatever this is applied to — can sit outside it and stay fully visible.
     val contentFadeAlpha = remember { Animatable(1f) }
-    val onProfileClick: (NuvioProfile, Offset) -> Unit = onProfileClick@{ profile, tapCenter ->
+    val kids by KidsProfiles.all.collectAsStateWithLifecycle()
+    val openProfile: (NuvioProfile, Offset) -> Unit = onProfileClick@{ profile, tapCenter ->
         if (!interactionEnabled || biometricAuthenticating) return@onProfileClick
 
         if (
@@ -163,6 +167,18 @@ fun ProfileSelectionScreen(
                 onPinRequired = { pendingPinSelection = it to tapCenter },
                 onProfileSelected = { onProfileSelected(it, tapCenter) },
             )
+        }
+    }
+
+    val onProfileClick: (NuvioProfile, Offset) -> Unit = { profile, tapCenter ->
+        val index = profile.profileIndex
+        when {
+            !interactionEnabled -> Unit
+            // A kids profile is changed with its own PIN, whoever is in use.
+            isEditMode && kids[index]?.on == true && !(KidsProfiles.id == index && KidsProfiles.parentHere.value) ->
+                KidsGate.pin(Res.string.kids_pin_change_profile, index) { openProfile(profile, tapCenter) }
+            isEditMode -> KidsGate.leave(null) { openProfile(profile, tapCenter) }
+            else -> KidsGate.leave(index) { openProfile(profile, tapCenter) }
         }
     }
 
@@ -287,7 +303,7 @@ fun ProfileSelectionScreen(
                                     AddProfileCard(
                                         animDelay = currentIndex * 80,
                                         enabled = interactionEnabled,
-                                        onClick = onAddProfile,
+                                        onClick = { KidsGate.leave(null, onAddProfile) },
                                     )
                                 }
                             }
@@ -323,7 +339,7 @@ fun ProfileSelectionScreen(
                                             AddProfileCard(
                                                 animDelay = currentIndex * 80,
                                                 enabled = interactionEnabled,
-                                                onClick = onAddProfile,
+                                                onClick = { KidsGate.leave(null, onAddProfile) },
                                             )
                                         }
                                         index++
@@ -566,6 +582,9 @@ private fun ProfileAvatarCard(
                     )
                 }
             }
+
+            val kids by KidsProfiles.all.collectAsStateWithLifecycle()
+            if (kids[profile.profileIndex]?.on == true) KidsBadge(Modifier.align(Alignment.BottomCenter))
 
             if (profile.pinEnabled && !isEditMode) {
                 Box(

@@ -2790,10 +2790,10 @@
 <string name="settings_trakt_auth_method_browser">ব্রাউজার পুনঃনির্দেশ</string>
 <string name="settings_trakt_auth_method_browser_description">Trakt লগইন খুলুন এবং Nuvio এ ফিরে যান।</string>
 <string name="settings_trakt_auth_method_device">ডিভাইস কোড</string>
-<string name="settings_trakt_auth_method_device_description">trakt.tv/activate এ একটি কোড লিখুন।</string>
+<string name="settings_trakt_auth_method_device_description">auth.trakt.tv/activate এ একটি কোড লিখুন।</string>
 <string name="settings_trakt_copy_device_code">কোড কপি করুন</string>
 <string name="settings_trakt_device_code_copied">Trakt অ্যাক্টিভেশন কোড ক্লিপবোর্ডে কপি করা হয়েছে।</string>
-<string name="settings_trakt_device_approval_redirect">trakt.tv/activate খুলুন, নীচে দেখানো কোডটি লিখুন, এবং Trakt অনুমোদন নিশ্চিত না হওয়া পর্যন্ত Nuvio খোলা রাখুন।</string>
+<string name="settings_trakt_device_approval_redirect">auth.trakt.tv/activate খুলুন, নীচে দেখানো কোডটি লিখুন, এবং Trakt অনুমোদন নিশ্চিত না হওয়া পর্যন্ত Nuvio খোলা রাখুন।</string>
 <string name="settings_trakt_device_finish_sign_in">আপনার ডিভাইস কোড দিয়ে Trakt সক্রিয়করণ শেষ করুন</string>
 <string name="settings_trakt_device_sign_in_description">একটি Trakt ডিভাইস কোড দিয়ে সংযোগ করুন। এই পদ্ধতি LiveContainer এর সাথে কাজ করে।</string>
 <string name="settings_trakt_open_activate">Trakt সক্রিয় করুন</string>
@@ -3170,7 +3170,7 @@
 <string name="live_tv_ui_from_the_start">শুরু থেকেই</string>
 <string name="live_tv_ui_search_logos">লোগো খুঁজুন</string>
 <string name="live_tv_ui_sort_by">অনুসারে সাজান</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">এই বিভাগটি লুকান, অথবা এটিকে লক করুন যাতে এটি আপনার পিনের প্রয়োজন হয়৷ \"লুকানো দেখান\" লুকানোকে ফিরিয়ে আনে।</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">এই বিভাগটি লুকান, অথবা এটিকে লক করুন যাতে এটি আপনার পিনের প্রয়োজন হয়৷ "লুকানো দেখান" লুকানোকে ফিরিয়ে আনে।</string>
 <string name="live_tv_ui_genre">ধারা</string>
 <string name="live_tv_ui_enter_your_pin">আপনার পিন লিখুন</string>
 <string name="live_tv_ui_set_a_pin">একটি পিন সেট করুন</string>
@@ -3949,7 +3949,7 @@
 <string name="live_tv_ui_stop_recording">রেকর্ডিং বন্ধ করুন</string>
 <string name="live_tv_ui_always">সর্বদা</string>
 <string name="live_tv_ui_match_the_picture_motion">ছবি মিলান (মসৃণ গতি)</string>
-<string name="live_tv_ui_remove_tags_hint">নাম থেকে \"US:\" বা \"HD\" এর মত ট্যাগগুলো সরান।</string>
+<string name="live_tv_ui_remove_tags_hint">নাম থেকে "US:" বা "HD" এর মত ট্যাগগুলো সরান।</string>
 <string name="live_tv_ui_removing">সরানো হচ্ছে: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">আপনার সমস্ত ডিভাইসে প্লেলিস্ট, গাইড, ফেভারিট, স্পোর্টস এবং ক্যালেন্ডার পছন্দ এবং লাইভ টিভি সেটিংস একই রাখুন৷ একই সংরক্ষিত কপি টিভি অ্যাপ ব্যবহার করে। এটি বা Google ড্রাইভ সিঙ্ক ব্যবহার করুন, উভয়ই নয়।</string>
 <string name="live_tv_ui_last_synced">সর্বশেষ সিঙ্ক হয়েছে %1$s৷</string>

@@ -540,6 +540,26 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         }
     }
 
+    if (com.nuvio.app.features.kids.KidsProfiles.on) DisposableEffect(this, snapshotSignals.isPlaying, title) {
+        com.nuvio.app.features.kids.KidsWatch.playing(this@BindPlayerUiVisibilityEffects, title.takeIf { snapshotSignals.isPlaying })
+        onDispose { com.nuvio.app.features.kids.KidsWatch.playing(this@BindPlayerUiVisibilityEffects, null) }
+    }
+    // Held for as long as the child's time is up, whatever else asks it to play.
+    val kidsOver = com.nuvio.app.features.kids.kidsOver()
+    var heldForKids by remember(this) { mutableStateOf(false) }
+    LaunchedEffect(kidsOver, snapshotSignals.isPlaying, playerController) {
+        if (kidsOver && (snapshotSignals.isPlaying || snapshotSignals.isLoading)) {
+            heldForKids = true
+            shouldPlay = false
+            playerController?.pause()
+            flushWatchProgress()
+        } else if (!kidsOver && heldForKids) {
+            heldForKids = false
+            shouldPlay = true
+            playerController?.play()
+        }
+    }
+
     LaunchedEffect(
         folded,
         controlsVisible,
@@ -720,6 +740,14 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             }
             return@LaunchedEffect
         }
+        args.channelMovieId?.let { movie ->
+            // Only the credits: a movie on a channel has nothing else worth a button.
+            if (channelSkipsCredits()) {
+                apiSkipIntervals = SkipIntroRepository.getMovieSkipIntervals(movie, movie)
+                recomputeMergedSkipIntervals()
+            }
+            return@LaunchedEffect
+        }
         if (!playerSettingsUiState.skipIntroEnabled) return@LaunchedEffect
         if ((contentType ?: parentMetaType).equals("movie", ignoreCase = true)) {
             val api = SkipIntroRepository.getMovieSkipIntervals(parentMetaId, vid)
@@ -810,9 +838,10 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             }
         }
         val controller = playerController
+        val channelCredits = args.channelMovieId != null && channelSkipsCredits()
         val autoSkip = if (controller != null &&
             isControllerOnActivePlayback() &&
-            (playerSettingsUiState.skipIntroEnabled || com.nuvio.app.features.youtube.YouTubeHost.sponsorAutoSkip?.invoke() == true) &&
+            (playerSettingsUiState.skipIntroEnabled || channelCredits || com.nuvio.app.features.youtube.YouTubeHost.sponsorAutoSkip?.invoke() == true) &&
             playbackSnapshot.isPlaying &&
             !isScrubbingTimeline && initialSeekApplied && !isPartyControlLocked
         ) {
@@ -821,6 +850,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                     (
                         (playerSettingsUiState.skipIntroEnabled &&
                             interval.shouldAutoSkip(playerSettingsUiState.autoSkipSegmentTypes)) ||
+                        (channelCredits && interval.type.trim().equals("movie-credits", ignoreCase = true)) ||
                         (interval.provider == "sponsorblock" &&
                             com.nuvio.app.features.youtube.YouTubeHost.sponsorAutoSkip?.invoke() == true)
                     ) &&
@@ -926,6 +956,22 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                 } else null,
             )
         } else null
+    }
+
+    // A 24/7 channel goes on by itself: when a show ends, and when a set time cuts one off.
+    if (args.isChannel) {
+        LaunchedEffect(playbackSnapshot.isEnded, stillWatchingCountdown == null) {
+            if (playbackSnapshot.isEnded && stillWatchingCountdown == null) {
+                args.providerNextEpisode?.let { playProviderNextEpisode(it) }
+            }
+        }
+        args.channelCutMs?.let { cutMs ->
+            LaunchedEffect(cutMs) {
+                kotlinx.coroutines.delay((cutMs - kotlin.time.Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0L))
+                // Paused is a choice: the channel is picked up again from Play.
+                if (playbackSnapshot.isPlaying) args.providerNextEpisode?.let { playProviderNextEpisode(it) }
+            }
+        }
     }
 
     LaunchedEffect(playbackSnapshot.isEnded) {
@@ -1260,3 +1306,6 @@ private fun SkipInterval.isIntroLikeSkipInterval(): Boolean =
 
 private const val CREDENTIAL_REFRESH_POLL_COUNT = 30
 private const val CREDENTIAL_REFRESH_POLL_INTERVAL_MS = 500L
+
+/** A movie on a 24/7 channel makes way for the next show when its credits start, if Channel Builder says so. */
+private fun channelSkipsCredits(): Boolean = com.nuvio.app.features.livetv.LiveTvHost.skipChannelCredits?.invoke() == true

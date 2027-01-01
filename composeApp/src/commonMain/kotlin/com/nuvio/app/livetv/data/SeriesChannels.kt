@@ -4,6 +4,8 @@ import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
+import com.nuvio.app.features.debrid.DirectDebridPlayableResult
+import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.livetv.LiveTvPlayRequest
@@ -51,7 +53,7 @@ import org.jetbrains.compose.resources.getString
  * (the aggregate [AGGREGATE_ID], whose entries are [Entry]s in its `seriesEntries` JSON).
  *
  * Mobile differences from TV: streams are asked through the shared stream search sessions
- * (add-ons and servers; plugin scrapers and debrid resolving are not used yet), and playback is
+ * (add-ons and servers; plugin scrapers are not used yet), and playback is
  * handed to the common player as a VOD request for the current episode (with the next slot as
  * its next-episode card) instead of TV's own playback controller — so there is no seek clamp to
  * the live playout point yet.
@@ -59,6 +61,10 @@ import org.jetbrains.compose.resources.getString
 object SeriesChannels {
     private const val TAG = "SeriesChannels"
     private const val STREAM_WAIT_MS = 20_000L
+    private const val DEBRID_WAIT_MS = 20_000L
+    private const val MAX_DEBRID_RESOLVES = 6
+    /** The next show starts from its beginning when the channel is at most this far behind its schedule. */
+    private const val LATE_START_MS = 3 * 60_000L
 
     const val AGGREGATE_ID = LiveTvSeries.AGGREGATE_ID
     const val AGGREGATE_NAME = LiveTvSeries.AGGREGATE_NAME
@@ -191,11 +197,12 @@ object SeriesChannels {
         if (ref == null && customRef == null) {
             return fail(getString(Res.string.live_tv_series_channel_start_failed, channel.name))
         }
+        val customDef = customRef?.let { wanted -> CustomChannels.loadAll().firstOrNull { it.id == wanted.channelId } }
+        val sources = customDef?.sources ?: ChannelSources.NONE
         var schedule = repository.seriesScheduleFor(channel) ?: readScheduleFor(channel)
         if (schedule == null && customRef != null) {
             // Missing schedule file (fresh device from sync): rebuild it from the definition.
-            schedule = CustomChannels.loadAll()
-                .firstOrNull { it.id == customRef.channelId }
+            schedule = customDef
                 ?.let { def -> CustomChannels.scheduleFor(def) }
                 ?.also { rebuilt -> writeSchedule(scheduleKeyFor(channel), rebuilt) }
         }
@@ -207,7 +214,8 @@ object SeriesChannels {
         if (schedule == null) {
             return fail(getString(Res.string.live_tv_series_channel_no_stream, channel.name))
         }
-        var currentSlot = schedule.at(Clock.System.now().toEpochMilliseconds())
+        val now = Clock.System.now().toEpochMilliseconds()
+        var currentSlot = schedule.at(startOf(schedule, now, request.channelAfterMs))
             ?: return fail(getString(Res.string.live_tv_series_channel_start_failed, channel.name))
         var link: Link? = null
         // Custom channels skip dead entries instead of dying on them: walk forward through
@@ -215,7 +223,7 @@ object SeriesChannels {
         val maxAttempts = if (customRef != null) 3 else 1
         var attempts = 0
         while (link == null && attempts++ < maxAttempts) {
-            link = runCatching { pick(channel, currentSlot.episode) }.getOrNull()
+            link = runCatching { pick(channel, currentSlot.episode, sources = sources) }.getOrNull()
             if (link == null && attempts < maxAttempts) {
                 val next = schedule.at(currentSlot.startsMs + currentSlot.episode.durationMs) ?: break
                 if (next.startsMs == currentSlot.startsMs) break
@@ -226,14 +234,18 @@ object SeriesChannels {
             return fail(getString(Res.string.live_tv_series_channel_no_stream, channel.name))
         }
         val episode = currentSlot.episode
-        val nextEpisode = if (schedule.episodes.size > 1) {
-            schedule.at(currentSlot.startsMs + episode.durationMs)?.episode
-        } else null
-        val nextLink = nextEpisode?.let { ep -> runCatching { pick(channel, ep) }.getOrNull() }
+        val nextStartsMs = currentSlot.startsMs + episode.durationMs
+        val nextEpisode = schedule.at(nextStartsMs)?.episode
+        // A show that waited for the one before it starts from its beginning.
+        val offsetMs = if (currentSlot.startsMs == request.channelAfterMs && now - currentSlot.startsMs <= LATE_START_MS) 0L
+        else (now - currentSlot.startsMs).coerceAtLeast(0L)
         return request.copy(
             url = link.url,
             headers = link.headers,
-            startPositionMs = currentSlot.offsetMs,
+            startPositionMs = offsetMs,
+            channelRequest = request.copy(url = channel.url, channelAfterMs = nextStartsMs),
+            channelCutMs = nextStartsMs.takeIf { currentSlot.cut },
+            channelMovieId = episode.parentId.takeIf { episode.parentType == "movie" },
             catchup = false,
             vod = true,
             vodSeriesTitle = channel.name,
@@ -242,10 +254,11 @@ object SeriesChannels {
             vodEpisode = episode.episode,
             vodEpisodeCount = schedule.episodes.size,
             vodEpisodeTitle = episode.title.takeIf { it.isNotBlank() },
-            vodNext = if (nextEpisode != null && nextLink != null) {
+            vodNext = if (nextEpisode != null) {
                 VodNextEpisode(
-                    url = nextLink.url,
-                    title = nextEpisode.title.ifBlank { channel.name },
+                    // Its stream is looked up when it starts: a link found now could be dead by then.
+                    url = "${channel.url}#$nextStartsMs",
+                    title = nextEpisode.parentTitle.ifBlank { nextEpisode.title }.ifBlank { channel.name },
                     poster = channel.logo,
                     season = nextEpisode.season ?: 0,
                     episode = nextEpisode.episode ?: 0,
@@ -258,12 +271,23 @@ object SeriesChannels {
         )
     }
 
-    /** A playable link for [episode] now: the [attempt]-th best direct stream. */
+    /** The moment of the schedule to play: [afterMs] is where the show just watched left off, if any. */
+    private fun startOf(schedule: SeriesSchedule, now: Long, afterMs: Long?): Long {
+        if (afterMs == null) return now
+        val wanted = schedule.at(afterMs) ?: return now
+        val endsMs = wanted.startsMs + wanted.episode.durationMs
+        // Files run shorter or longer than listed: never go back to a finished show, nor skip a start by a moment.
+        return if (now < endsMs && now - afterMs <= LATE_START_MS) afterMs else maxOf(now, afterMs)
+    }
+
+    /** A playable link for [episode] now: the [attempt]-th best stream. */
     suspend fun pick(
         channel: LiveChannel,
         episode: SeriesEpisode,
         attempt: Int = 0,
-        preferSubtitled: Boolean = true
+        preferSubtitled: Boolean = true,
+        /** The channel's own rules and picked releases (custom channels). */
+        sources: ChannelSources = ChannelSources.NONE
     ): Link {
         val ref = decodeRef(channel.url)
         val customRef = decodeCustomRef(channel.url)
@@ -291,7 +315,11 @@ object SeriesChannels {
                     }
             }
             val streams = streamItems(parentType, episode)
-            val links = playableLinks(streams, episode, attempt.coerceAtLeast(0), preferSubtitled)
+            var links = withDebrid(streams, episode, attempt.coerceAtLeast(0), preferSubtitled, sources)
+            if (links.isEmpty() && sources.own && !sources.skipWhenNone) {
+                InAppLogger.info(TAG, "pick ${channel.name} ${episode.videoId}: nothing fits the channel's rules, picking automatically")
+                links = withDebrid(streams, episode, attempt.coerceAtLeast(0), preferSubtitled, ChannelSources.NONE)
+            }
             val host = links.firstOrNull()?.url?.let { runCatching { Url(it).host }.getOrNull() }
             InAppLogger.info(
                 TAG,
@@ -319,14 +347,47 @@ object SeriesChannels {
     }
 
     /**
-     * Direct links from [streams], best first. (TV also resolves a few debrid candidates when no
-     * direct link reaches the attempt or none carries subtitles; mobile does not yet.)
+     * [playableLinks], plus a few links a debrid service opens when no direct one is left for the
+     * attempt, or when a release the channel asks for first needs one.
      */
+    private suspend fun withDebrid(
+        streams: List<StreamItem>,
+        episode: SeriesEpisode,
+        attempt: Int,
+        preferSubtitled: Boolean,
+        sources: ChannelSources
+    ): List<Link> {
+        val direct = playableLinks(streams, episode, attempt, preferSubtitled, sources)
+        val ranks = sources.ranks(episode)
+        val bestDirectRank = direct.minOfOrNull { it.rank } ?: Int.MAX_VALUE
+        val needAttempts = direct.size <= attempt
+        val candidates = streams.filter {
+            sources.allows(it) && it.toLink(episode.durationMs) == null &&
+                (needAttempts || ranks && sources.rank(episode, it) < bestDirectRank) &&
+                DirectDebridPlaybackResolver.shouldResolveToPlayableStream(it)
+        }.let { list -> if (ranks) list.sortedBy { sources.rank(episode, it) } else list }
+        if (candidates.isEmpty()) return direct
+        val resolved = ArrayList<StreamItem>()
+        withTimeoutOrNull(DEBRID_WAIT_MS) {
+            for (stream in candidates.take(MAX_DEBRID_RESOLVES)) {
+                val opened = DirectDebridPlaybackResolver.resolveToPlayableStream(stream, episode.season, episode.episode)
+                    as? DirectDebridPlayableResult.Success ?: continue
+                // Judged by the release that was listed: the opened link may name it differently.
+                resolved += stream.copy(url = opened.stream.url, debridResolved = true, behaviorHints = opened.stream.behaviorHints)
+                if (direct.size + resolved.size > attempt) break
+            }
+        }
+        if (resolved.isEmpty()) return direct
+        return playableLinks(streams + resolved, episode, attempt, preferSubtitled, sources)
+    }
+
+    /** Direct links from [streams], best first, by the channel's own [sources] when it has any. */
     fun playableLinks(
         streams: List<StreamItem>,
         episode: SeriesEpisode,
         attempt: Int,
-        preferSubtitled: Boolean = true
+        preferSubtitled: Boolean = true,
+        sources: ChannelSources = ChannelSources.NONE
     ): List<Link> {
         // Direct HTTP sources (PenguPlay-like): HD streams first, with 1080p ahead of 4K;
         // debrid/torrent links keep the previous ordering with subtitled links first when preferred.
@@ -348,13 +409,19 @@ object SeriesChannels {
             }
             b.qualityScore.compareTo(a.qualityScore)
         }
-        return streams.mapNotNull { it.toLink(episode.durationMs) }.distinctBy { it.url }
-            .sortedWith(comparator)
+        val ranks = sources.ranks(episode)
+        return streams.filter(sources::allows)
+            .mapNotNull { stream ->
+                stream.toLink(episode.durationMs)?.let { if (ranks) it.copy(rank = sources.rank(episode, stream)) else it }
+            }
+            .distinctBy { it.url }
+            .sortedWith(compareBy<Link> { it.rank }.then(comparator))
     }
 
     /** Every stream the add-ons and servers offer for [episode], within a short wait. */
-    suspend fun streamItems(type: String, episode: SeriesEpisode): List<StreamItem> {
+    suspend fun streamItems(type: String, episode: SeriesEpisode, onFound: (List<StreamItem>) -> Unit = {}): List<StreamItem> {
         val embedded = MetaDetailsRepository.findEmbeddedStreams(episode.videoId)
+        if (embedded.isNotEmpty()) onFound(embedded)
         if (embedded.any { it.playableDirectUrl?.startsWith("http") == true }) return embedded
         val videoId = episode.videoId
         val serverSources = ServerStreams.sources(type, videoId, episode.season, episode.episode, forceRefresh = false)
@@ -390,6 +457,7 @@ object SeriesChannels {
                             is StreamLoadCompletion.Addon -> collected += completion.group.streams
                             is StreamLoadCompletion.PluginScraper -> collected += completion.streams
                         }
+                        onFound(embedded + collected)
                     }
             }
         } catch (cancelled: CancellationException) {
@@ -570,7 +638,9 @@ object SeriesChannels {
         /** Resolution welcome score (direct HTTP: 1080p highest; debrid: see resolutionScore). */
         val qualityScore: Int = 50,
         /** True for direct HTTP links (HD-first ranking); false for debrid/torrent links. */
-        val hdPreferred: Boolean = false
+        val hdPreferred: Boolean = false,
+        /** Place in the channel's own source order; lower comes first (0 when it has none). */
+        val rank: Int = 0
     )
 
     class SeriesLinkException(message: String) : IOException(message)

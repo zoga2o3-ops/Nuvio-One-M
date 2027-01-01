@@ -131,7 +131,7 @@
 <string name="collections_editor_shape_square">Vierkant</string>
 <string name="collections_editor_shape_wide">Breed</string>
 <string name="collections_editor_show_all_tab_desc">Combineer alle catalogi in één tabblad</string>
-<string name="collections_editor_show_all_tab">Tabblad \"Alles\" tonen</string>
+<string name="collections_editor_show_all_tab">Tabblad "Alles" tonen</string>
 <string name="collections_editor_show_gif_when_configured_desc">Speel de ingestelde GIF af in plaats van de statische omslag wanneer beschikbaar.</string>
 <string name="collections_editor_show_gif_when_configured">GIF tonen wanneer ingesteld</string>
 <string name="collections_editor_source_count">%1$d bron(nen) · %2$s</string>
@@ -2186,7 +2186,7 @@
 <string name="collections_editor_media_series_suffix">Series</string>
 <string name="cloud_library_playback_disabled">Cloudbibliotheek is uitgeschakeld.</string>
 <string name="settings_playback_introdb_invalid_api_key">Ongeldige API-sleutel of verbinding mislukt</string>
-<string name="addons_manifest_missing_field">Manifest mist \"%1$s\"</string>
+<string name="addons_manifest_missing_field">Manifest mist "%1$s"</string>
 <string name="collections_editor_tmdb_collection_title_format">TMDB-collectie %1$s</string>
 <string name="collections_editor_tmdb_director_title_format">TMDB-regisseur %1$s</string>
 <string name="collections_editor_tmdb_discover_title">TMDB Ontdekken</string>
@@ -2790,10 +2790,10 @@
 <string name="settings_trakt_auth_method_browser">Browser omleiding</string>
 <string name="settings_trakt_auth_method_browser_description">Open Trakt login en ga terug naar Nuvio.</string>
 <string name="settings_trakt_auth_method_device">Apparaatcode</string>
-<string name="settings_trakt_auth_method_device_description">Voer een code in op trakt.tv/activate.</string>
+<string name="settings_trakt_auth_method_device_description">Voer een code in op auth.trakt.tv/activate.</string>
 <string name="settings_trakt_copy_device_code">Kopieer code</string>
 <string name="settings_trakt_device_code_copied">Trakt activatiecode gekopieerd naar klembord.</string>
-<string name="settings_trakt_device_approval_redirect">Open trakt.tv/activate, voer de onderstaande code in en houd Nuvio open totdat Trakt de autorisatie bevestigt.</string>
+<string name="settings_trakt_device_approval_redirect">Open auth.trakt.tv/activate, voer de onderstaande code in en houd Nuvio open totdat Trakt de autorisatie bevestigt.</string>
 <string name="settings_trakt_device_finish_sign_in">Beëindig de activering van Trakt met uw apparaatcode</string>
 <string name="settings_trakt_device_sign_in_description">Maak verbinding met een apparaatcode Trakt. Deze methode werkt met LiveContainer.</string>
 <string name="settings_trakt_open_activate">Open Trakt Activeer</string>
@@ -3158,7 +3158,7 @@
 <string name="live_tv_ui_save_your_live_tv_setup">Uw Live TV-opstelling opslaan?</string>
 <string name="live_tv_ui_keep_your_playlists_guides_favorites_sports_and_calendar_cho">Bewaar uw afspeellijsten, gidsen, favorieten, sport- en agendakeuzes en -instellingen op elk apparaat dat is ingelogd op uw Nuvio-account.</string>
 <string name="live_tv_ui_sort_by">Sorteer op</string>
-<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Verberg deze categorie of vergrendel hem zodat deze uw pincode nodig heeft. \"Toon verborgen\" brengt verborgen terug.</string>
+<string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Verberg deze categorie of vergrendel hem zodat deze uw pincode nodig heeft. "Toon verborgen" brengt verborgen terug.</string>
 <string name="live_tv_ui_genre">Genre</string>
 <string name="live_tv_ui_enter_your_pin">Voer uw pincode in</string>
 <string name="live_tv_ui_set_a_pin">Stel een pincode in</string>
@@ -3951,7 +3951,7 @@
 <string name="live_tv_ui_stop_recording">Stop met opnemen</string>
 <string name="live_tv_ui_always">Altijd</string>
 <string name="live_tv_ui_match_the_picture_motion">Overeenkomen met het beeld (vloeiendere beweging)</string>
-<string name="live_tv_ui_remove_tags_hint">Verwijder tags als \"US:\" of \"HD\" uit namen.</string>
+<string name="live_tv_ui_remove_tags_hint">Verwijder tags als "US:" of "HD" uit namen.</string>
 <string name="live_tv_ui_removing">Verwijderen: %1$s</string>
 <string name="live_tv_ui_setup_sync_description">Houd afspeellijsten, gidsen, favorieten, sport- en agendakeuzes en live tv-instellingen hetzelfde op al uw apparaten. Dezelfde opgeslagen kopie die de TV-app gebruikt. Gebruik deze of Google Drive-synchronisatie, niet beide.</string>
 <string name="live_tv_ui_last_synced">Laatst gesynchroniseerd %1$s.</string>
@@ -4101,7 +4101,7 @@
     <string name="youtube_settings_continue_watching">Tonen op Start</string>
     <string name="youtube_settings_continue_watching_description">Voeg video's die je in OneTube bent begonnen toe aan een rij 'Verder kijken' op Start.</string>
     <string name="youtube_settings_legacy_watch">Oude weergavepagina</string>
-    <string name="youtube_settings_legacy_watch_description">Open video\'s in de volledige speler in plaats van de inline weergavepagina</string>
+    <string name="youtube_settings_legacy_watch_description">Open video's in de volledige speler in plaats van de inline weergavepagina</string>
     <string name="youtube_continue_unavailable">Deze video kan nu niet worden hervat.</string>
     <string name="live_tv_ui_save_recordings_to_smb">Opnamen opslaan op SMB</string>
     <string name="live_tv_ui_smb_mirror_description">Kopieer nieuwe opnamen naar een netwerkshare terwijl ze worden gemaakt.</string>

@@ -69,7 +69,7 @@
     <string name="cd_selected">Dipilih</string>
     <string name="collections_copy_json">Salin JSON</string>
     <string name="collections_count_summary">%1$d koleksi, %2$d folder</string>
-    <string name="collections_delete_message">Hapus \"%1$s\"? Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="collections_delete_message">Hapus "%1$s"? Tindakan ini tidak dapat dibatalkan.</string>
     <string name="collections_delete_title">Hapus Koleksi</string>
     <string name="collections_editor_add_catalog">Tambah Katalog</string>
     <string name="collections_editor_add_folder">Tambah Folder</string>
@@ -114,7 +114,7 @@
     <string name="collections_editor_shape_square">Kotak</string>
     <string name="collections_editor_shape_wide">Lebar</string>
     <string name="collections_editor_show_all_tab_desc">Gabungkan semua katalog ke dalam satu tab</string>
-    <string name="collections_editor_show_all_tab">Tampilkan Tab \"Semua\"</string>
+    <string name="collections_editor_show_all_tab">Tampilkan Tab "Semua"</string>
     <string name="collections_editor_show_gif_when_configured_desc">Putar GIF yang dikonfigurasi sebagai pengganti sampul statis jika tersedia.</string>
     <string name="collections_editor_show_gif_when_configured">Tampilkan GIF Jika Dikonfigurasi</string>
     <string name="collections_editor_source_count">%1$d sumber · %2$s</string>
@@ -1161,7 +1161,7 @@
     <string name="profile_custom_avatar_url">URL avatar kustom</string>
     <string name="profile_custom_avatar_url_description">Tempelkan tautan gambar, atau kosongkan untuk menggunakan katalog avatar bawaan.</string>
     <string name="profile_custom_avatar_url_placeholder">https://example.com/avatar.png</string>
-    <string name="profile_delete_confirm_message">Semua data untuk \"%1$s\" akan dihapus secara permanen.</string>
+    <string name="profile_delete_confirm_message">Semua data untuk "%1$s" akan dihapus secara permanen.</string>
     <string name="profile_delete_title">Hapus Profil</string>
     <string name="profile_edit_add_title">Tambah Profil</string>
     <string name="profile_edit_edit_title">Edit Profil</string>
@@ -2114,10 +2114,10 @@
     <string name="settings_trakt_auth_method_browser">Redirect browser</string>
     <string name="settings_trakt_auth_method_browser_description">Buka login Trakt lalu kembali ke Nuvio.</string>
     <string name="settings_trakt_auth_method_device">Kode perangkat</string>
-    <string name="settings_trakt_auth_method_device_description">Masukkan kode di trakt.tv/activate.</string>
+    <string name="settings_trakt_auth_method_device_description">Masukkan kode di auth.trakt.tv/activate.</string>
     <string name="settings_trakt_copy_device_code">Salin kode</string>
     <string name="settings_trakt_device_code_copied">Kode aktivasi Trakt disalin ke papan klip.</string>
-    <string name="settings_trakt_device_approval_redirect">Buka trakt.tv/activate, masukkan kode di bawah, dan biarkan Nuvio tetap terbuka sampai Trakt mengonfirmasi otorisasi.</string>
+    <string name="settings_trakt_device_approval_redirect">Buka auth.trakt.tv/activate, masukkan kode di bawah, dan biarkan Nuvio tetap terbuka sampai Trakt mengonfirmasi otorisasi.</string>
     <string name="settings_trakt_device_finish_sign_in">Selesaikan aktivasi Trakt dengan kode perangkat Anda</string>
     <string name="settings_trakt_device_sign_in_description">Hubungkan dengan kode perangkat Trakt. Metode ini berfungsi dengan LiveContainer.</string>
     <string name="settings_trakt_open_activate">Buka Trakt Activate</string>
@@ -2522,7 +2522,7 @@
     <string name="collections_editor_media_series_suffix">Serial</string>
     <string name="cloud_library_playback_disabled">Pustaka cloud dinonaktifkan.</string>
     <string name="settings_playback_introdb_invalid_api_key">API Key tidak valid atau koneksi gagal</string>
-    <string name="addons_manifest_missing_field">Manifest tidak memiliki \"%1$s\"</string>
+    <string name="addons_manifest_missing_field">Manifest tidak memiliki "%1$s"</string>
     <string name="collections_editor_tmdb_collection_title_format">Koleksi TMDB %1$s</string>
     <string name="collections_editor_tmdb_director_title_format">Sutradara TMDB %1$s</string>
     <string name="collections_editor_tmdb_discover_title">Discover TMDB</string>
@@ -3180,7 +3180,7 @@
     <string name="live_tv_ui_m3u_link">Tautan M3U</string>
     <string name="live_tv_ui_portal_address">Alamat portal</string>
     <string name="live_tv_ui_sort_by">Urutkan berdasarkan</string>
-    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Sembunyikan kategori ini, atau kunci sehingga memerlukan PIN Anda. \"Tampilkan yang tersembunyi\" menampilkan yang tersembunyi kembali.</string>
+    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">Sembunyikan kategori ini, atau kunci sehingga memerlukan PIN Anda. "Tampilkan yang tersembunyi" menampilkan yang tersembunyi kembali.</string>
     <string name="live_tv_ui_genre">Genre</string>
     <string name="live_tv_ui_enter_your_pin">Masukkan PIN Anda</string>
     <string name="live_tv_ui_set_a_pin">Tetapkan PIN</string>
@@ -3911,7 +3911,7 @@
     <string name="live_tv_ui_stop_recording">Berhenti merekam</string>
     <string name="live_tv_ui_always">Selalu</string>
     <string name="live_tv_ui_match_the_picture_motion">Cocokkan gambarnya (gerakan lebih halus)</string>
-    <string name="live_tv_ui_remove_tags_hint">Hapus tag seperti \"US:\" atau \"HD\" dari nama.</string>
+    <string name="live_tv_ui_remove_tags_hint">Hapus tag seperti "US:" atau "HD" dari nama.</string>
     <string name="live_tv_ui_removing">Menghapus: %1$s</string>
     <string name="live_tv_ui_setup_sync_description">Jaga agar daftar putar, panduan, favorit, pilihan Olahraga dan Kalender, serta pengaturan TV Langsung tetap sama di semua perangkat Anda. Salinan tersimpan yang sama yang digunakan aplikasi TV. Gunakan ini atau sinkronisasi Google Drive, jangan keduanya.</string>
     <string name="live_tv_ui_last_synced">Terakhir disinkronkan %1$s.</string>

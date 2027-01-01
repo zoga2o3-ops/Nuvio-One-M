@@ -1561,7 +1561,7 @@
     <string name="settings_trakt_auth_method_browser">உலாவி வழிமாற்று</string>
     <string name="settings_trakt_auth_method_browser_description">Trakt உள்நுழைவைத் திறந்து Nuvioக்குத் திரும்புக.</string>
     <string name="settings_trakt_auth_method_device">சாதன குறியீடு</string>
-    <string name="settings_trakt_auth_method_device_description">trakt.tv/activate இல் குறியீட்டை உள்ளிடவும்.</string>
+    <string name="settings_trakt_auth_method_device_description">auth.trakt.tv/activate இல் குறியீட்டை உள்ளிடவும்.</string>
     <string name="settings_trakt_comments">கருத்துகள்</string>
     <string name="settings_trakt_comments_description">மெட்டாடேட்டா பக்கங்களில் Trakt விமர்சனங்களைக் காட்டவும்</string>
     <string name="settings_trakt_connect">Trakt-ஐ இணைக்கவும்</string>
@@ -1569,7 +1569,7 @@
     <string name="settings_trakt_copy_device_code">குறியீட்டை நகலெடுக்கவும்</string>
     <string name="settings_trakt_device_code_copied">Trakt செயல்படுத்தும் குறியீடு கிளிப்போர்டுக்கு நகலெடுக்கப்பட்டது.</string>
     <string name="settings_trakt_default_user">Trakt பயனர்</string>
-    <string name="settings_trakt_device_approval_redirect">trakt.tv/activateஐத் திறந்து, கீழே காட்டப்பட்டுள்ள குறியீட்டை உள்ளிட்டு, Trakt அங்கீகாரத்தை உறுதிப்படுத்தும் வரை Nuvioஐத் திறந்து வைக்கவும்.</string>
+    <string name="settings_trakt_device_approval_redirect">auth.trakt.tv/activateஐத் திறந்து, கீழே காட்டப்பட்டுள்ள குறியீட்டை உள்ளிட்டு, Trakt அங்கீகாரத்தை உறுதிப்படுத்தும் வரை Nuvioஐத் திறந்து வைக்கவும்.</string>
     <string name="settings_trakt_device_finish_sign_in">உங்கள் சாதனக் குறியீட்டைக் கொண்டு Trakt செயல்படுத்தலை முடிக்கவும்</string>
     <string name="settings_trakt_device_sign_in_description">Trakt சாதனக் குறியீட்டுடன் இணைக்கவும். இந்த முறை LiveContainer உடன் வேலை செய்கிறது.</string>
     <string name="settings_trakt_disconnect">துண்டிக்கவும்</string>
@@ -3137,7 +3137,7 @@
     <string name="live_tv_ui_show_hidden">மறைக்கப்பட்டதைக் காட்டு</string>
     <string name="live_tv_ui_manage">நிர்வகிக்கவும்</string>
     <string name="live_tv_ui_sort_by">வரிசைப்படுத்து</string>
-    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">இந்த வகையை மறைக்கவும் அல்லது பூட்டவும், அதற்கு உங்கள் பின் தேவைப்படும். \"மறைக்கப்பட்டதைக் காட்டு\" மறைக்கப்பட்டவற்றை மீண்டும் கொண்டுவருகிறது.</string>
+    <string name="live_tv_ui_hide_this_category_or_lock_it_so_it_needs_your_pin_show_hidd">இந்த வகையை மறைக்கவும் அல்லது பூட்டவும், அதற்கு உங்கள் பின் தேவைப்படும். "மறைக்கப்பட்டதைக் காட்டு" மறைக்கப்பட்டவற்றை மீண்டும் கொண்டுவருகிறது.</string>
     <string name="live_tv_ui_genre">வகை</string>
     <string name="live_tv_ui_enter_your_pin">உங்கள் பின்னை உள்ளிடவும்</string>
     <string name="live_tv_ui_set_a_pin">பின்னை அமைக்கவும்</string>
@@ -3918,7 +3918,7 @@
     <string name="live_tv_ui_stop_recording">பதிவு செய்வதை நிறுத்து</string>
     <string name="live_tv_ui_always">எப்போதும்</string>
     <string name="live_tv_ui_match_the_picture_motion">படத்தைப் பொருத்து (மென்மையான இயக்கம்)</string>
-    <string name="live_tv_ui_remove_tags_hint">பெயர்களில் இருந்து \"US:\" அல்லது \"HD\" போன்ற குறிச்சொற்களை அகற்றவும்.</string>
+    <string name="live_tv_ui_remove_tags_hint">பெயர்களில் இருந்து "US:" அல்லது "HD" போன்ற குறிச்சொற்களை அகற்றவும்.</string>
     <string name="live_tv_ui_removing">நீக்குகிறது: %1$s</string>
     <string name="live_tv_ui_setup_sync_description">பிளேலிஸ்ட்கள், வழிகாட்டிகள், பிடித்தவை, விளையாட்டு மற்றும் கேலெண்டர் தேர்வுகள் மற்றும் லைவ் டிவி அமைப்புகளை உங்கள் எல்லா சாதனங்களிலும் ஒரே மாதிரியாக வைத்திருங்கள். டிவி ஆப்ஸ் பயன்படுத்தும் அதே சேமித்த நகல். இதை அல்லது Google இயக்கக ஒத்திசைவைப் பயன்படுத்தவும், இரண்டையும் அல்ல.</string>
     <string name="live_tv_ui_last_synced">கடைசியாக ஒத்திசைக்கப்பட்டது %1$s.</string>

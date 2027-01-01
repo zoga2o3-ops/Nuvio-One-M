@@ -88,6 +88,10 @@ import com.nuvio.app.core.ui.isLiquidGlassNativeTabBarSupported
 import com.nuvio.app.core.ui.localizedContinueWatchingSubtitle
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.platformExitApp
+import androidx.navigation3.runtime.NavEntry
+import com.nuvio.app.features.kids.KidsDoor
+import com.nuvio.app.features.kids.KidsGate
+import com.nuvio.app.features.kids.KidsProfiles
 import com.nuvio.app.features.curio.CurioSettingsScreen
 import com.nuvio.app.features.addons.AddAddonResult
 import com.nuvio.app.features.addons.AddonRepository
@@ -297,7 +301,6 @@ internal fun MainAppContent(
             ThemeSettingsRepository.liquidGlassNativeTabBarEnabled
         }.collectAsStateWithLifecycle()
         val liquidGlassNativeTabBarSupported = remember { isLiquidGlassNativeTabBarSupported() }
-        var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
         var selectedPosterActionTarget by remember { mutableStateOf<PosterActionTarget?>(null) }
         var selectedPosterAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
         val posterOverlayBackdrop = rememberNuvioBackdrop()
@@ -328,6 +331,7 @@ internal fun MainAppContent(
         }
         // Live TV is plugged in by the Android app (see LiveTvHost).
         val sectionVisibility = rememberSectionVisibility()
+        val kidsRules by KidsProfiles.active.collectAsStateWithLifecycle()
         val showLiveTvInNavigation =
             com.nuvio.app.features.livetv.LiveTvHost.available && sectionVisibility.liveTv
         val showMusicInNavigation =
@@ -451,6 +455,14 @@ internal fun MainAppContent(
     }
 
     fun activateTab(tab: AppScreenTab) {
+        if (tab == AppScreenTab.Settings && KidsProfiles.on && !KidsProfiles.parentHere.value) {
+            KidsGate.me(
+                name = ProfileRepository.state.value.activeProfile?.name.orEmpty(),
+                onSwitch = onSwitchProfile,
+                onSettings = { selectedTab = AppScreenTab.Settings },
+            )
+            return
+        }
         val destination = if (
             (tab == AppScreenTab.LiveTv && !showLiveTvInNavigation) ||
             (tab == AppScreenTab.Music && !showMusicInNavigation) ||
@@ -574,6 +586,11 @@ internal fun MainAppContent(
                 searchFocusRequestCount = 0
             }
         }
+    }
+
+    // The parent's visit ends when Settings is left.
+    LaunchedEffect(selectedTab, currentRoute) {
+        if (selectedTab != AppScreenTab.Settings && currentRoute is TabsRoute) KidsProfiles.parent(false)
     }
 
     // Home can stay composed underneath other screens/tabs for state preservation, so it isn't a
@@ -1088,6 +1105,9 @@ internal fun MainAppContent(
                     episodeTitle = playableRequest.vodEpisodeTitle,
                     providerNextEpisode = playableRequest.vodNext,
                     providerFollowingEpisodes = playableRequest.vodFollowing,
+                    channelRequest = playableRequest.channelRequest,
+                    channelCutMs = playableRequest.channelCutMs,
+                    channelMovieId = playableRequest.channelMovieId,
                 )
                 val launchId = PlayerLaunchStore.put(playerLaunch)
                 navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))
@@ -1114,16 +1134,22 @@ internal fun MainAppContent(
             navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))
         }
 
-        com.nuvio.app.features.livetv.LiveTvHost.appOverlay?.invoke()
+        if (!kidsRules.on) com.nuvio.app.features.livetv.LiveTvHost.appOverlay?.invoke()
 
         androidx.compose.runtime.SideEffect {
             com.nuvio.app.features.youtube.YouTubeHost.closePlayer = { navController.popBackStack() }
             com.nuvio.app.features.livetv.LiveTvHost.closePlayer = { navController.popBackStack() }
             com.nuvio.app.features.livetv.LiveTvHost.playFromBrowse = ::openLiveTvChannel
+            com.nuvio.app.features.hub.HubHost.open = { page, arg -> navController.navigate(HubRoute(page, arg)) { launchSingleTop = true } }
+            com.nuvio.app.features.hub.HubHost.openTitle = { type, id, name, season, episode ->
+                navController.navigate(DetailRoute(type = type, id = id, title = name, initialSeasonNumber = season, initialEpisodeNumber = episode))
+            }
+            com.nuvio.app.features.hub.HubHost.openAccount = { navController.navigate(AccountSettingsRoute()) }
             com.nuvio.app.features.livetv.LiveTvHost.openChannel = { request ->
                 navController.popBackStack()
                 openLiveTvChannel(request)
             }
+            com.nuvio.app.features.youtube.YouTubeHost.openOnTop = ::openYouTubeVideo
             com.nuvio.app.features.youtube.YouTubeHost.openVideo = { request ->
                 navController.popBackStack()
                 openYouTubeVideo(request)
@@ -1331,6 +1357,18 @@ internal fun MainAppContent(
             navController.navigate(
                 StreamRoute(launchId = streamLaunchId, title = title),
             )
+        }
+
+        // Declared after what it starts, unlike the hooks above.
+        androidx.compose.runtime.SideEffect {
+            com.nuvio.app.features.hub.HubHost.play = { p ->
+                launchPlaybackWithDownloadPreference(
+                    type = p.type, videoId = p.videoId, parentMetaId = p.id, parentMetaType = p.type, title = p.name,
+                    logo = null, poster = p.poster, background = p.background, seasonNumber = p.season, episodeNumber = p.episode,
+                    episodeTitle = null, episodeThumbnail = null, pauseDescription = null, resumePositionMs = p.resumeMs,
+                    resumeProgressFraction = null, manualSelection = false, startFromBeginning = false,
+                )
+            }
         }
 
         fun openPartyMedia(media: PartyMedia) {
@@ -1805,7 +1843,7 @@ internal fun MainAppContent(
                                 onPosterLongClick = { meta ->
                                     openPosterActions(PosterActionTarget(preview = meta))
                                 },
-                                onCurioClick = { navController.navigate(CurioRoute()) },
+                                onCurioClick = if (kidsRules.on) null else { { navController.navigate(CurioRoute()) } },
                                 onLibraryPosterClick = openLibraryItem,
                                 onLibraryCalendarEpisodeClick = openLibraryCalendarEpisode,
                                 onLibraryPosterLongClick = { item, section ->
@@ -1932,7 +1970,7 @@ internal fun MainAppContent(
                             if (selectedTab != AppScreenTab.Home) {
                                 activateTab(AppScreenTab.Home)
                             } else {
-                                showExitConfirmation = !showExitConfirmation
+                                platformExitApp()
                             }
                         },
                         onTabSelected = ::handleRootTabClick,
@@ -2157,6 +2195,9 @@ internal fun MainAppContent(
                         WhatsNewSettingsScreen(onBack = onBack)
                     }
                 }
+                entry<HubRoute> { route ->
+                    com.nuvio.app.features.hub.HubHost.page?.invoke(route.page, route.arg) { navController.popBackStack(route) }
+                }
                 entry<CollectionsRoute> { route ->
                     CollectionsDestination(
                         route = route,
@@ -2184,6 +2225,13 @@ internal fun MainAppContent(
                         onCatalogClick = onCatalogClick,
                     )
                 }
+                    }.let { every ->
+                        { key: NavKey ->
+                            val entry = every(key)
+                            NavEntry(key = key, contentKey = entry.contentKey, metadata = entry.metadata) {
+                                KidsDoor(key, onBack = { navController.popBackStack() }) { entry.Content() }
+                            }
+                        }
                     }.let { provider ->
                         { key ->
                             routeDisposalDecorator.register(
@@ -2209,7 +2257,7 @@ internal fun MainAppContent(
                         onProfileSelected = onNavigationProfileSelected,
                         onAddProfileRequested = onSwitchProfile,
                         onBottomOverlayChanged = { settingsRouteBarOverlay = it },
-                        onCurioClick = { navController.navigate(CurioRoute()) },
+                        onCurioClick = if (kidsRules.on) null else { { navController.navigate(CurioRoute()) } },
                         highlightedTab = if (currentRoute is CurioRoute) AppScreenTab.Home else AppScreenTab.Settings,
                         curioOpen = currentRoute is CurioRoute,
                     )
@@ -2222,6 +2270,10 @@ internal fun MainAppContent(
                 topPlayerRoute = topPlayerRoute,
                 onExpand = { route -> navController.navigate(route) },
             ) { route ->
+                KidsDoor(route, onBack = {
+                    MiniPlayerController.close()
+                    if (navController.currentRoute == route) navController.popBackStack(expectedRoute = route)
+                }) {
                 PlayerDestination(
                     route = route,
                     navController = navController,
@@ -2239,6 +2291,14 @@ internal fun MainAppContent(
                             MiniPlayerController.close()
                         }
                     },
+                )
+                }
+            }
+
+            if (!kidsRules.on) {
+                com.nuvio.app.features.player.FloatingVideoHook.content?.invoke(
+                    topPlayerRoute != null || MiniPlayerController.isActive,
+                    ::selectTabFromSettingsRoute,
                 )
             }
 
@@ -2587,21 +2647,6 @@ internal fun MainAppContent(
                 onPendingChange = { pendingTrackingRemoval = it },
             )
 
-            NuvioStatusModal(
-                title = stringResource(Res.string.app_exit_title),
-                message = stringResource(Res.string.app_exit_message),
-                isVisible = showExitConfirmation,
-                confirmText = stringResource(Res.string.action_yes),
-                dismissText = stringResource(Res.string.action_no),
-                onConfirm = {
-                    showExitConfirmation = false
-                    platformExitApp()
-                },
-                onDismiss = {
-                    showExitConfirmation = false
-                },
-            )
-
             androidx.compose.animation.AnimatedVisibility(
                 visibleState = launchOverlayState,
                 enter = fadeIn(),
@@ -2637,6 +2682,8 @@ internal fun MainAppContent(
                     .align(Alignment.BottomCenter)
                     .zIndex(15f),
             )
+
+            com.nuvio.app.features.kids.KidsTimeHost(Modifier.zIndex(16f), onSwitchProfile)
 
             NuvioToastHost(
                 modifier = Modifier

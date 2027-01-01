@@ -891,6 +891,30 @@ class MusicViewModel(
         }
     }
 
+    /** Opens [song]'s album: the one it names, or else the one its own page at the service links to. */
+    fun openSongAlbum(song: Song, albumLabel: String, onMissing: () -> Unit) {
+        fun open(id: String, name: String?) = openDetail(
+            browseId = id,
+            title = name?.takeIf { it.isNotBlank() } ?: albumLabel,
+            subtitle = song.artist,
+            thumbnailUrl = song.thumbnailUrl,
+            type = BrowseType.ALBUM
+        )
+        song.albumId?.takeIf { it.isNotBlank() }?.let { return open(it, song.albumName) }
+        viewModelScope.launch {
+            val full = if (song.localUri.isNullOrBlank()) {
+                withContext(Dispatchers.IO) { runCatching { YtMusicRepository.trackLinks(song.videoId) }.getOrNull()?.getOrNull() }
+            } else null
+            val id = full?.albumId?.takeIf { it.isNotBlank() }
+            val name = song.albumName
+            when {
+                id != null -> open(id, full.albumName)
+                !name.isNullOrBlank() -> openAlbumByQuery(name, song.artist, song.thumbnailUrl)
+                else -> onMissing()
+            }
+        }
+    }
+
     /** Opens the album page for a track whose row didn't carry an album id. */
     fun openAlbumByQuery(title: String, artist: String, thumbnailUrl: String?) {
         val query = listOf(title, artist)

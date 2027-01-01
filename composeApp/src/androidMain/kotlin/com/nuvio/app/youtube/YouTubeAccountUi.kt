@@ -41,8 +41,28 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 fun YouTubeSignInDialog(accounts: YouTubeAccountViewModel, account: YouTubeAccountState) {
-    val code = account.code ?: return
+    val code = account.code
     val context = LocalContext.current
+    if (code == null) {
+        val error = account.error
+        if (error.isNullOrBlank()) return
+        AlertDialog(
+            onDismissRequest = accounts::cancelSignIn,
+            title = { Text(stringResource(Res.string.youtube_sign_in_stopped_title)) },
+            text = { Text(error) },
+            confirmButton = {
+                Button(onClick = accounts::startSignIn) {
+                    Text(stringResource(Res.string.youtube_sign_in_get_new_code))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = accounts::cancelSignIn) {
+                    Text(stringResource(Res.string.action_close))
+                }
+            },
+        )
+        return
+    }
     val clipboard = LocalClipboardManager.current
     val link = account.activateLink
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()

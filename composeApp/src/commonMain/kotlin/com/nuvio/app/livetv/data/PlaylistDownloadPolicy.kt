@@ -34,22 +34,21 @@ internal data class PlaylistAgentAttempt(
 )
 
 /**
- * The two User-Agents to try for an M3U link with no explicit agent: the remembered fallback (or
- * the app default), then the other one. A media-player agent (VLC) is what gets remembered when
- * it succeeds; the default agent means nothing needs remembering.
+ * The User-Agents to try for an M3U link with no explicit agent: the remembered fallback (or the
+ * app default), then the rest. Any but the default gets remembered when it succeeds; the default
+ * agent means nothing needs remembering.
  */
 internal fun playlistAgentAttempts(
     fallbackUserAgent: String,
     defaultUserAgent: String,
-    playerUserAgent: String,
+    otherUserAgents: List<String>,
 ): List<PlaylistAgentAttempt> {
     val first = fallbackUserAgent.ifBlank { defaultUserAgent }
-    val second = if (first == defaultUserAgent) playerUserAgent else defaultUserAgent
     fun attempt(agent: String) = PlaylistAgentAttempt(
         userAgent = agent,
         fallbackUserAgent = if (agent == defaultUserAgent) "" else agent,
     )
-    return listOf(attempt(first), attempt(second))
+    return (listOf(first, defaultUserAgent) + otherUserAgents).distinct().map(::attempt)
 }
 
 /**
