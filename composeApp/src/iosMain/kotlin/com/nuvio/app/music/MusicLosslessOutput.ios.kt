@@ -4,6 +4,7 @@ package com.nuvio.app.music
 
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionPortDescription
+import platform.AVFAudio.currentRoute
 import platform.Foundation.NSNotificationCenter
 
 /**

@@ -131,14 +131,16 @@ internal object Math {
 
 internal object Character {
     enum class UnicodeScript {
-        LATIN, GREEK, CYRILLIC, HAN, HANGUL, ARABIC, HEBREW, OTHER;
+        LATIN, GREEK, CYRILLIC, HAN, HIRAGANA, KATAKANA, HANGUL, ARABIC, HEBREW, OTHER;
         companion object {
             fun of(codePoint: Int): UnicodeScript = when {
                 codePoint in 0x0041..0x024F || codePoint in 0x1E00..0x1EFF -> LATIN
                 codePoint in 0x0370..0x03FF -> GREEK
                 codePoint in 0x0400..0x052F -> CYRILLIC
-                codePoint in 0x4E00..0x9FFF -> HAN
-                codePoint in 0xAC00..0xD7AF -> HANGUL
+                codePoint in 0x3040..0x309F -> HIRAGANA
+                codePoint in 0x30A0..0x30FF || codePoint in 0xFF66..0xFF9F -> KATAKANA
+                codePoint in 0x4E00..0x9FFF || codePoint in 0x3400..0x4DBF || codePoint in 0xF900..0xFAFF -> HAN
+                codePoint in 0xAC00..0xD7AF || codePoint in 0x1100..0x11FF -> HANGUL
                 codePoint in 0x0600..0x06FF -> ARABIC
                 codePoint in 0x0590..0x05FF -> HEBREW
                 else -> OTHER

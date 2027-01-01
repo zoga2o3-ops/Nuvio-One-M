@@ -6,6 +6,7 @@ import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionPortDescription
+import platform.AVFAudio.currentRoute
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import com.nuvio.app.music.engine.data.model.durationMillis

@@ -450,8 +450,9 @@ object MusicAddonRegistry {
         this.context = app
         MusicLosslessOutput.init(app)
         if (loaded) return
-        prefs = MusicSecurePreferences.open(app, SECURE_PREFS, PLAIN_PREFS, LEGACY_PREFS)
-        migrateLegacyAddons(prefs)
+        val store = MusicSecurePreferences.open(app, SECURE_PREFS, PLAIN_PREFS, LEGACY_PREFS)
+        prefs = store
+        migrateLegacyAddons(store)
         loaded = true
         load()
     }
