@@ -33,6 +33,8 @@ private fun openRemote(context: Context, colors: ColorScheme): () -> Unit = {
 
 private const val ROOT = "https://remote.invalid/"
 /** What the page asks for. */
+/** Steps of the TV setup after which more follows. */
+private val GOING_ON = setOf("wait", "allow", "code", "wrong", "work")
 private val PICTURES = setOf(960, 480, 240)
 private const val FONTS = "composeResources/"
 
@@ -190,10 +192,35 @@ class RemoteActivity : ComponentActivity() {
         }
     }
 
-    /** Lets a Fire TV's Home button open Nuvio One. Only after the person asked for it here and allowed it on the TV. */
+    /** The TV sets up its own Home button when asked. Older versions don't say what TV they are on, and this phone does it then. */
+    private var tvDoesSetup = false
+    private var tvSettingUp = false
+
+    private fun told(text: String) {
+        val m = runCatching { JSONObject(text) }.getOrNull() ?: return
+        runOnUiThread {
+            if (!ready) return@runOnUiThread
+            when (m.optString("t")) {
+                "webTv" -> {
+                    tvDoesSetup = !m.optBoolean("fire")
+                    event("tvKind", JSONObject().put("fire", m.optBoolean("fire")))
+                }
+                "webSetup" -> if (tvSettingUp) m.optString("step").let {
+                    event("setup", JSONObject().put("step", it))
+                    if (it !in GOING_ON) tvSettingUp = false
+                }
+            }
+        }
+    }
+
+    /** Lets a TV's Home button open Nuvio One. Only after the person asked for it here and allowed it on the TV. */
     private fun setUpHome(undo: Boolean) {
         if (!validHost(host)) return
         setup?.cancel()
+        if (tvDoesSetup) {
+            tvSettingUp = session?.tell(JSONObject().put("t", "webSetup").put("undo", undo).toString()) == true
+            return event("setup", JSONObject().put("step", if (tvSettingUp) "wait" else "away"))
+        }
         fun step(name: String) = runOnUiThread { if (ready && setup?.isActive == true) event("setup", JSONObject().put("step", name)) }
         setup = lifecycleScope.launch(start = CoroutineStart.LAZY) {
             step("wait")
@@ -210,7 +237,6 @@ class RemoteActivity : ComponentActivity() {
                 HomeSetup.End.DONE -> "done"
                 HomeSetup.End.DONE_SLOWER -> "slower"
                 HomeSetup.End.UNDONE -> "undone"
-                HomeSetup.End.OTHER_TV -> "other"
                 HomeSetup.End.NO_APP -> "old"
                 HomeSetup.End.NOT_CHOSEN -> "off"
                 HomeSetup.End.NOT_KEPT -> "kept"
@@ -251,7 +277,7 @@ class RemoteActivity : ComponentActivity() {
                     persist()
                 }, { wrong ->
                     event("code", JSONObject().put("name", title).put("wrong", wrong))
-                }) { msg ->
+                }, ::told) { msg ->
                     if (msg is State && shared == null) shared = link::send.also { TvShare.line.value = it }
                     TvShare.news.tryEmit(msg)
                     when (msg) {
@@ -294,6 +320,11 @@ class RemoteActivity : ComponentActivity() {
                 shared?.let { TvShare.line.compareAndSet(it, null) }
                 if (isActive) {
                     session = null
+                    tvDoesSetup = false
+                    if (tvSettingUp) {
+                        tvSettingUp = false
+                        event("setup", JSONObject().put("step", "away"))
+                    }
                     if (!terminal) {
                         event("lost", JSONObject().put("name", title))
                         if ((connected || retry) && storage.optString("last") == id && id.isNotEmpty()) {
@@ -321,7 +352,13 @@ class RemoteActivity : ComponentActivity() {
             "scan" -> scan()
             "retry" -> connect(host, id)
             "setup" -> setUpHome(data.optBoolean("undo"))
-            "setupStop" -> setup?.cancel()
+            "setupStop" -> {
+                setup?.cancel()
+                if (tvSettingUp) session?.tell("{\"t\":\"webSetupStop\"}")
+                tvSettingUp = false
+            }
+            "setupCode" -> data.optString("code").takeIf { tvSettingUp && it.matches(Regex("[0-9]{6}")) }
+                ?.let { session?.tell(JSONObject().put("t", "webSetupCode").put("code", it).toString()) }
             "connect" -> data.optString("host").let { connect(it, found[it]?.id.orEmpty()) }
             "pin" -> data.optString("value").takeIf { it.matches(Regex("[0-9]{4}")) }?.let { session?.type(it) }
             "buzz" -> page.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)

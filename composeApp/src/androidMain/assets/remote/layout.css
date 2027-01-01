@@ -262,6 +262,7 @@ small{font-size:calc(13px*var(--t));line-height:1.35;color:var(--mu)}
 
 .pin{display:flex;gap:10px;justify-content:center;margin:20px 0}
 .pin i{width:58px;height:68px;border-radius:16px;background:var(--cd);display:grid;place-items:center;font-size:30px;font-weight:700;font-style:normal}
+.pin.six{gap:7px}.pin.six i{width:44px;height:54px;font-size:24px}
 .pin i.c{outline:2px solid var(--ac)}
 .pin.bad i{outline:2px solid #ff9b93}
 .nump{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 34px 40px;margin-top:auto}

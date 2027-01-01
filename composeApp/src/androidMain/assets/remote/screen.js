@@ -5,7 +5,7 @@ const send = (t, fields = {}) => Phone.action(JSON.stringify({...fields,t}))
 const options = {vib:true, awake:false, swipe:false, own:'', back:'Colored', hue:285}
 const tvs = new Map()
 const swatch = document.createElement('canvas').getContext('2d')
-let page='find', sheet='', wiz='', noDev=false, undo=false, nameTV='', pin='', wrong=false, waiting=false
+let page='find', sheet='', wiz='', noDev=false, undo=false, googleTv=null, digits='', nameTV='', pin='', wrong=false, waiting=false
 let scanning=''
 let state={}, playing, received=0, phoneColors=[], pictures=new Map(), press, toastTimer, touching=false, stale=false, painted=''
 const side = () => document.body.classList.contains('side')
@@ -38,7 +38,8 @@ function update(type,data={}){
       break
     case 'clear': tvs.clear(); break
     case 'scan': scanning=data.step; break
-    case 'setup': if(wiz) wiz=data.step; break
+    case 'setup': if(wiz) { wiz=data.step; digits='' } break
+    case 'tvKind': googleTv=!data.fire; break
     case 'found': tvs.set(data.host,data); break
     case 'message':
       if(data.t==='notice'){
@@ -127,21 +128,26 @@ const launcherSetting='<b>Settings</b>, <b>Launcher</b>'
 function wizard(){
   // The TV does it by itself when a browser asked.
   const own=onWeb, tv=esc(nameTV), again=button('setup','Try again','pri'), later=button('wizclose','Not now'), cancel=button('wizclose','Cancel')
+  const google=googleTv===true, home=google?"the TV's own Home":"the Fire TV's own Home", dbg=google?'debugging':'ADB Debugging', allowed=google?'Debugging is still on':'ADB Debugging is still on'
+  const off=info(`Turn <b>${dbg}</b> off again in Developer ${google?'options':'Options'}. ${undo?'':'The Home button keeps working without it.'}`)
+  const code=bad=>[2,`<h1>Type the code from the TV</h1>${bad?"<p class='err'>That didn't work. Open a new code on the TV and type it here.</p>":''}${steps('On the TV, open <b>Settings</b>, <b>System</b>, <b>Developer options</b>','Open <b>Wireless debugging</b>, then <b>Pair device with pairing code</b>','Keep the code on the TV, and type it here')}
+    <div class="pin num six ${bad&&!digits?'bad':''}">${[0,1,2,3,4,5].map(i=>`<i class="${i===digits.length?'c':''}">${digits[i]||''}</i>`).join('')}</div>
+    <div class="nump num">${[1,2,3,4,5,6,7,8,9,'',0,'x'].map(n=>n===''?'<span></span>':`<button data-a="digit:${n}" ${n==='x'?'aria-label="Delete"':''}>${n==='x'?I.bksp:n}</button>`).join('')}</div>`,cancel]
   const [n,body,foot]={
-    ask:()=>[1,`<h1>Turn on ADB Debugging on the TV</h1><p>${undo?`This gives the Home button back to the Fire TV's own Home.`:`This is for Fire TV. It makes the Home button open Nuvio One, without the TV's usual 5 second wait.`} Use the TV's remote for this part.</p>${steps('Open <b>Settings</b>, then <b>My Fire TV</b>','Open <b>Developer Options</b>','Turn on <b>ADB Debugging</b>',...(own?['Open <b>Nuvio One</b> on the TV again']:[]))}${noDev?info("Open <b>About</b>, highlight your Fire TV's name and press OK seven times. Then go back and Developer Options will be there."):`<button class="lk" data-a="nodev">I don't see Developer Options</button>`}${undo?'':`<button class="lk" data-a="undo">Go back to the Fire TV's own Home</button>`}`,button('setup',"It's on",'pri')],
+    code:()=>code(false), wrong:()=>code(true),
+    ask:()=>google?[1,`<h1>Turn on debugging on the TV</h1><p>${undo?"This gives the Home button back to the TV's own Home.":'This makes the Home button open Nuvio One. You only do it once.'} Use the TV's remote for this part.</p>${steps('Open <b>Settings</b>, then <b>System</b>','Open <b>Developer options</b>','Turn on <b>USB debugging</b>. If there is <b>Wireless debugging</b>, turn that on too','Open <b>Nuvio One</b> on the TV again')}${noDev?info('In <b>System</b>, open <b>About</b>, highlight <b>Android TV OS build</b> and press OK seven times. Then go back and Developer options will be there.'):`<button class="lk" data-a="nodev">I don't see Developer options</button>`}${own?'':`<button class="lk" data-a="tvkind">My TV is a Fire TV</button>`}${undo?'':`<button class="lk" data-a="undo">Go back to the TV's own Home</button>`}`,button('setup',"It's on",'pri')]:[1,`<h1>Turn on ADB Debugging on the TV</h1><p>${undo?`This gives the Home button back to the Fire TV's own Home.`:`This is for Fire TV. It makes the Home button open Nuvio One, without the TV's usual 5 second wait.`} Use the TV's remote for this part.</p>${steps('Open <b>Settings</b>, then <b>My Fire TV</b>','Open <b>Developer Options</b>','Turn on <b>ADB Debugging</b>',...(own?['Open <b>Nuvio One</b> on the TV again']:[]))}${noDev?info("Open <b>About</b>, highlight your Fire TV's name and press OK seven times. Then go back and Developer Options will be there."):`<button class="lk" data-a="nodev">I don't see Developer Options</button>`}${own?'':`<button class="lk" data-a="tvkind">My TV is a Google TV</button>`}${undo?'':`<button class="lk" data-a="undo">Go back to the Fire TV's own Home</button>`}`,button('setup',"It's on",'pri')],
     wait:()=>[2,`${spin}<h1>Looking for ${tv}</h1><p>${own?'Keep Nuvio One open on the TV.':'Keep this phone on the same Wi-Fi as the TV.'}</p>`,cancel],
     allow:()=>[2,`${top1(I.tv)}<h1>Choose Allow on the TV</h1><p>${own?'The TV is asking if debugging may be used.':'The TV is asking if this phone may connect.'} Nuvio One uses the connection only for the Home button.</p>`,cancel],
     work:()=>[3,`${spin}<h1>${undo?'Putting the Home button back':'Setting up the Home button'}</h1><p>Any other accessibility apps on the TV stay on.</p>`,cancel],
-    done:()=>[0,`${top1(I.check)}<h1>Nuvio One is your TV's Home</h1><p>Press Home on the TV's remote to try it.</p>${info('Turn <b>ADB Debugging</b> off again in Developer Options. The Home button keeps working without it.')}`,button('wizclose','Done','pri')],
+    done:()=>[0,`${top1(I.check)}<h1>Nuvio One is your TV's Home</h1><p>Press Home on the TV's remote to try it.</p>${off}`,button('wizclose','Done','pri')],
     slower:()=>[0,`${top1(I.check)}<h1>Nuvio One is your TV's Home</h1><p>This TV keeps its own short wait, so Nuvio One takes a few seconds to open.</p>${info('Turn <b>ADB Debugging</b> off again in Developer Options. The Home button keeps working without it.')}`,button('wizclose','Done','pri')],
-    undone:()=>[0,`${top1(I.check)}<h1>The Fire TV's own Home is back</h1><p>In Nuvio One on the TV, open ${launcherSetting} and turn off <b>Use Nuvio One as my Home screen</b> too.</p>${info('Turn <b>ADB Debugging</b> off again in Developer Options.')}`,button('wizclose','Done','pri')],
+    undone:()=>[0,`${top1(I.check)}<h1>${home[0].toUpperCase()+home.slice(1)} is back</h1><p>In Nuvio One on the TV, open ${launcherSetting} and turn off <b>Use Nuvio One as my Home screen</b> too.</p>${off}`,button('wizclose','Done','pri')],
     away:()=>[0,`${top1(I.warn,'w')}<h1>Open Nuvio One on the TV</h1><p>The TV can only do this while Nuvio One is open. Open it with the TV's remote, then try again.</p>`,later+again],
-    fail:()=>own?[0,`${top1(I.warn,'w')}<h1>The TV didn't allow it</h1><p>Nothing was changed. Check these, then try again.</p>${steps('ADB Debugging is still on','You chose Allow when the TV asked')}${info("Some Fire TVs don't let an app do this on its own. Use the Nuvio One phone app then: open its TV remote, then the options.")}`,later+again]:[0,`${top1(I.warn,'w')}<h1>The TV didn't connect</h1><p>Check these, then try again.</p>${steps('ADB Debugging is still on','This phone and the TV are on the same Wi-Fi','You chose Allow when the TV asked')}`,later+again],
-    busy:()=>[0,`${top1(I.warn,'w')}<h1>Something else is connected to the TV</h1><p>Nothing was changed on the TV. This Fire TV takes one ADB connection at a time. Do one of these, then try again.</p>${steps('Disconnect the computer or app that uses ADB with this TV','Or turn <b>ADB Debugging</b> off and on again on the TV')}`,later+again],
+    fail:()=>own?[0,`${top1(I.warn,'w')}<h1>The TV didn't allow it</h1><p>Nothing was changed. Check these, then try again.</p>${steps(allowed,'You chose Allow when the TV asked')}${google?'':info("Some Fire TVs don't let an app do this on its own. Use the Nuvio One phone app then: open its TV remote, then the options.")}`,later+again]:[0,`${top1(I.warn,'w')}<h1>The TV didn't connect</h1><p>Check these, then try again.</p>${steps(allowed,'This phone and the TV are on the same Wi-Fi','You chose Allow when the TV asked')}${google?info('Some Google TVs only offer Wireless debugging. In Nuvio One on the TV, open '+launcherSetting+', <b>Home button</b>, and scan the QR code there with this phone.'):''}`,later+again],
+    busy:()=>[0,`${top1(I.warn,'w')}<h1>Something else is connected to the TV</h1><p>Nothing was changed on the TV. This TV takes one ADB connection at a time. Do one of these, then try again.</p>${steps('Disconnect the computer or app that uses ADB with this TV','Or turn <b>'+dbg+'</b> off and on again on the TV')}`,later+again],
     off:()=>[0,`${top1(I.warn,'w')}<h1>Choose it on the TV first</h1><p>Nothing was changed on the TV. In Nuvio One on the TV, open ${launcherSetting} and turn on <b>Use Nuvio One as my Home screen</b>. Then try again.</p>`,later+again],
     old:()=>[0,`${top1(I.warn,'w')}<h1>Update Nuvio One on the TV</h1><p>Nothing was changed on the TV. The Nuvio One on it is too old to be its Home screen.</p>`,button('wizclose','Close','pri')],
-    other:()=>[0,`${top1(I.tv)}<h1>You can do this on the TV</h1><p>Only Fire TV needs a phone for this. In Nuvio One on the TV, open ${launcherSetting}.</p>`,button('wizclose','Close','pri')],
-    kept:()=>[0,`${top1(I.warn,'w')}<h1>The TV didn't keep the change</h1><p>${undo?'In Nuvio One on the TV, open '+launcherSetting+' and turn off <b>Use Nuvio One as my Home screen</b> instead.':"This Fire TV doesn't let another app use its Home button."}</p>`,later+again]
+    kept:()=>[0,`${top1(I.warn,'w')}<h1>The TV didn't keep the change</h1><p>${undo?'In Nuvio One on the TV, open '+launcherSetting+' and turn off <b>Use Nuvio One as my Home screen</b> instead.':"This TV doesn't let another app use its Home button."}</p>`,later+again]
   }[wiz]()
   return `<div class="bar"><button class="ib" data-a="wizclose" aria-label="Close">${I.x}</button><h2>${tv}</h2></div>${n?`<div class="dots1">${[1,2,3].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`:''}<div class="body"><div class="wz" role="status">${body}</div></div><div class="ft">${foot}</div>`
 }
@@ -220,7 +226,7 @@ function panel(){
           item('volume',volumeTitle(),controllable()?amount():"On the TV's own remote")+
           (controllable()?item('mute',sound().muted?muteTitle():'Mute the TV','','',sound().muted?I.volp:I.mute):''))+
         (has()?group(item('secs','Sections','What shows in the bar at the bottom',I.list)):'')+
-        group(item('wizard',"Make Nuvio One the TV's Home",onWeb?'For Fire TV: the Home button opens it':'For Fire TV, which needs your phone for this',I.tv))+
+        group(item('wizard',"Make Nuvio One the TV's Home",'The Home button opens Nuvio One',I.tv))+
         (onWeb?group(item('keep','Keep it on your home screen','Opens with one tap next time')):'')+
         group(item('disconnect','Disconnect from '+nameTV,'','','','bad'))
       break
@@ -324,6 +330,11 @@ function act(action){
     case 'wizard': wiz='ask'; noDev=undo=false; sheet=''; break
     case 'nodev': noDev=true; break
     case 'undo': undo=true; break
+    case 'tvkind': googleTv=!googleTv; noDev=false; break
+    case 'digit':
+      digits=v==='x'?digits.slice(0,-1):digits+v
+      if(digits.length===6){ send('setupCode',{code:digits}); digits=''; wiz='work' }
+      break
     case 'setup': wiz='wait'; send(a,{undo}); break
     case 'wizclose':
       wiz=''; send('setupStop')

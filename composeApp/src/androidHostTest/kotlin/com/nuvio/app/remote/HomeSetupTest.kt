@@ -31,6 +31,7 @@ class HomeSetupTest {
     private class Tv(var listed: String = "null", val maker: String = "Amazon", val chosen: Boolean = true, val old: Boolean = false, val keeps: Boolean = true, val sdk: Int = 28, var waits: String = "null", val keepsWait: Boolean = true, val helper: Boolean = true, val allowsOver: Boolean = true) {
         var over = "No operations."
         var newer = "null"
+        var grants = false
         val changes = mutableListOf<String>()
         fun shell(c: String): String = when {
             c == "getprop ro.product.manufacturer" -> "$maker\n"
@@ -54,6 +55,9 @@ ${if (chosen) "      enabledComponents:\n        com.nuvio.tv.launcher.HomeEntry
             c == "appops get com.nuvio.music.test SYSTEM_ALERT_WINDOW" -> "$over\n"
             c == "appops set com.nuvio.music.test SYSTEM_ALERT_WINDOW allow" -> { changes += c; if (allowsOver) over = "SYSTEM_ALERT_WINDOW: allow; time=+2m1s ago"; "" }
             c == "appops set com.nuvio.music.test SYSTEM_ALERT_WINDOW default" -> { changes += c; over = "No operations."; "" }
+            c == "appops set com.nuvio.music.test ACCESS_RESTRICTED_SETTINGS allow" -> { changes += c; "" }
+            c == "pm grant com.nuvio.music.test android.permission.WRITE_SECURE_SETTINGS" -> { grants = true; "" }
+            c == "pm revoke com.nuvio.music.test android.permission.WRITE_SECURE_SETTINGS" -> { grants = false; "" }
             c == "getprop ro.build.version.sdk" -> "$sdk\n"
             c == "settings get global alarm_manager_constants" -> "$waits\n"
             c.startsWith("settings put global alarm_manager_constants '") -> { changes += c; if (keepsWait) waits = c.substringAfter("'").removeSuffix("'"); "" }
@@ -98,7 +102,6 @@ ${if (chosen) "      enabledComponents:\n        com.nuvio.tv.launcher.HomeEntry
         val odd = Tv(waits = "a='b; reboot")
         assertEquals(HomeSetup.End.DONE_SLOWER, HomeSetup.run(odd::shell))
         assertEquals("a='b; reboot", odd.waits)
-        assertEquals(HomeSetup.End.OTHER_TV, HomeSetup.undo(Tv(maker = "XGIMI")::shell))
     }
 
     @Test fun startsAnEmptyList() {
@@ -109,13 +112,31 @@ ${if (chosen) "      enabledComponents:\n        com.nuvio.tv.launcher.HomeEntry
     }
 
     @Test fun changesNothingWhenItShouldNot() {
-        for ((tv, end) in listOf(Tv(maker = "XGIMI") to HomeSetup.End.OTHER_TV, Tv(old = true) to HomeSetup.End.NO_APP, Tv(chosen = false) to HomeSetup.End.NOT_CHOSEN)) {
+        for ((tv, end) in listOf(Tv(old = true) to HomeSetup.End.NO_APP, Tv(chosen = false) to HomeSetup.End.NOT_CHOSEN)) {
             assertEquals(end, HomeSetup.run(tv::shell))
             assertEquals(emptyList(), tv.changes)
         }
         val odd = Tv(listed = "a/b'; reboot '")
         assertFailsWith<IOException> { HomeSetup.run(odd::shell) }
         assertEquals(emptyList(), odd.changes)
+    }
+
+    @Test fun liftsTheBlockOnOtherTvs() {
+        val tv = Tv(listed = "com.other/.Reader", maker = "XGIMI", sdk = 34)
+        assertEquals(HomeSetup.End.DONE, HomeSetup.run(tv::shell))
+        // First the block, or the TV takes the service off the list again. Nothing about alarms.
+        assertEquals(listOf(
+            "appops set com.nuvio.music.test ACCESS_RESTRICTED_SETTINGS allow",
+            "settings put secure enabled_accessibility_services 'com.other/.Reader:com.nuvio.music.test/$service'",
+            "settings put secure accessibility_enabled 1"
+        ), tv.changes)
+        assertTrue(tv.grants)
+        assertEquals(HomeSetup.End.UNDONE, HomeSetup.undo(tv::shell))
+        assertFalse(tv.grants)
+        assertEquals("com.other/.Reader", tv.listed)
+        assertEquals(HomeSetup.End.NOT_KEPT, HomeSetup.run(Tv(maker = "XGIMI", keeps = false)::shell))
+        assertEquals(HomeSetup.End.DONE, HomeSetup.run(Tv(maker = "XGIMI")::shell, only = "com.nuvio.music.test"))
+        assertEquals(HomeSetup.End.NO_APP, HomeSetup.run(Tv(maker = "XGIMI")::shell, only = "app.onetube.tv"))
     }
 
     @Test fun usesTheHelperWhereTheTvDropsTheChange() {

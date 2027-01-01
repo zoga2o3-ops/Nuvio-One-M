@@ -34,10 +34,12 @@ internal class TvSession(private val installId: String, private val model: Strin
     private var line: WebSocket? = null
     fun type(value: String) = digits.trySend(value)
     fun send(message: Msg) = line?.send(Wire.write(message)) == true
+    /** What only the page and its TV know, outside the shared messages. */
+    fun tell(text: String) = line?.send(text) == true
 
     suspend fun run(
         client: OkHttpClient, host: String, tv: Hello, key: String?,
-        save: (String) -> Unit, prompt: (Boolean) -> Unit, receive: (Msg) -> Unit
+        save: (String) -> Unit, prompt: (Boolean) -> Unit, told: (String) -> Unit = {}, receive: (Msg) -> Unit
     ) {
         val inbox = Channel<Msg>(64)
         val opened = CompletableDeferred<Unit>()
@@ -45,7 +47,8 @@ internal class TvSession(private val installId: String, private val model: Strin
         val socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { opened.complete(Unit) }
             override fun onMessage(webSocket: WebSocket, text: String) {
-                Wire.read(text)?.let { if (!inbox.trySend(it).isSuccess) webSocket.cancel() }
+                val message = Wire.read(text) ?: return told(text)
+                if (!inbox.trySend(message).isSuccess) webSocket.cancel()
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
