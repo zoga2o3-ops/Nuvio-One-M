@@ -772,6 +772,41 @@ object MusicPlayer {
         persistQueue()
     }
 
+    /**
+     * Loads a saved queue and playhead without starting playback, for switching to another account's
+     * queue. The first press of Play resolves and plays the current track from the saved position.
+     */
+    fun loadQueuePaused(
+        songs: List<Song>,
+        index: Int,
+        positionMs: Long,
+        durationMs: Long,
+        repeatMode: RepeatMode,
+        shuffle: Boolean,
+    ) {
+        ensureInitialized()
+        MusicSettings.init()
+        if (songs.isEmpty() || index !in songs.indices) return
+        val song = songs[index]
+        val duration = song.durationMillis().takeIf { it > 0L } ?: durationMs
+        val savedPosition = positionMs.coerceAtLeast(0L)
+        val resumeAt = if (duration > 0L && savedPosition >= duration - 3_000L) 0L else savedPosition
+        originalQueue = songs
+        resumeVideoId = song.videoId
+        resumePositionMs = resumeAt
+        endedSignaledFor = null
+        retriedFor = null
+        _state.value = MusicPlaybackState(
+            song = song,
+            queue = songs,
+            index = index,
+            positionMs = resumeAt,
+            durationMs = duration,
+            repeatMode = repeatMode,
+            shuffle = shuffle,
+        )
+    }
+
     fun markListened(videoId: String) {
         if (videoId.isBlank()) return
         listenVideoId = videoId

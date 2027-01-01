@@ -83,6 +83,8 @@ object MusicPlayer {
     private var listenPlayedMs = 0L
     private var listenRecorded = false
     private var lastListenTickMs = 0L
+    private var queueSlot: String? = null
+    private var lastQueueSaveAt = 0L
 
     private fun map(source: com.nuvio.app.music.MusicPlaybackState): State = State(
         song = source.song,
@@ -169,11 +171,44 @@ object MusicPlayer {
                 old.state.collect { source ->
                     _state.value = map(source)
                     runCatching { trackSideEffects(source) }
+                    maybePersistNextQueue()
                 }
             }
         }
         syncSettings()
         old.init()
+        runCatching {
+            val slot = MusicAccountData.slot.value
+            queueSlot = slot
+            val restored = MusicQueueStore.restore(app)
+            if (restored != null) {
+                old.loadQueuePaused(
+                    songs = restored.songs,
+                    index = restored.index,
+                    positionMs = restored.positionMs,
+                    durationMs = restored.durationMs,
+                    repeatMode = restored.repeatMode,
+                    shuffle = restored.shuffle,
+                )
+            } else {
+                // First run after the update: keep the queue the old build restored under this account.
+                val legacy = map(old.state.value)
+                if (legacy.queue.isNotEmpty() && legacy.index in legacy.queue.indices) {
+                    MusicQueueStore.save(app, legacy, slot)
+                }
+            }
+        }
+    }
+
+    private fun maybePersistNextQueue(force: Boolean = false) {
+        val app = context ?: return
+        val state = _state.value
+        if (state.queue.isEmpty() || state.index !in state.queue.indices) return
+        val now = musicElapsedRealtimeMs()
+        if (!force && now - lastQueueSaveAt < 5_000L) return
+        lastQueueSaveAt = now
+        val slot = queueSlot ?: MusicAccountData.slot.value.also { queueSlot = it }
+        runCatching { MusicQueueStore.save(app, state, slot) }
     }
 
     private fun trackSideEffects(source: com.nuvio.app.music.MusicPlaybackState) {
@@ -319,8 +354,32 @@ object MusicPlayer {
     fun audioPositionForVideo(videoId: String, videoPositionMs: Long): Long = old.audioPositionForVideo(videoId, videoPositionMs)
     fun stop() = old.stop()
     fun release() = old.release()
-    fun persistNow() = old.persistNow()
-    fun followAccount() = Unit
+    fun persistNow() {
+        old.persistNow()
+        maybePersistNextQueue(force = true)
+    }
+    fun followAccount() {
+        val app = context ?: musicAppContext()
+        val slot = MusicAccountData.slot.value
+        val previous = queueSlot ?: slot
+        if (previous == slot) {
+            queueSlot = slot
+            return
+        }
+        maybePersistNextQueue(force = true)
+        old.stop()
+        queueSlot = slot
+        lastQueueSaveAt = 0L
+        val restored = runCatching { MusicQueueStore.restore(app) }.getOrNull() ?: return
+        old.loadQueuePaused(
+            songs = restored.songs,
+            index = restored.index,
+            positionMs = restored.positionMs,
+            durationMs = restored.durationMs,
+            repeatMode = restored.repeatMode,
+            shuffle = restored.shuffle,
+        )
+    }
     fun markListened(videoId: String) {
         old.markListened(videoId)
         listenVideoId = videoId
