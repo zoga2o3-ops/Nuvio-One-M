@@ -155,10 +155,10 @@ object MusicPlayer {
     fun setShuffle(enabled: Boolean) = old.setShuffle(enabled)
     fun setAudioQuality(quality: MusicAudioQuality) {
         MusicSettings.setAudioQuality(quality)
-        old.setAudioQuality(quality)
+        old.setAudioQuality(oldAudioQuality(quality))
     }
     fun setBitPerfectUsbEnabled(enabled: Boolean) {
-        MusicSettings.setBitPerfectUsbEnabled(enabled)
+        MusicSettings.setBitPerfectUsb(enabled)
         old.setBitPerfectUsbEnabled(enabled)
     }
     fun setAutoplay(enabled: Boolean) {

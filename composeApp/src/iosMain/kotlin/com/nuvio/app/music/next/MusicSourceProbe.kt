@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.IO
 
 /** What the lookup for one song on one source has found so far. */
 internal enum class SourceStatus { CHECKING, AVAILABLE, MISSING }

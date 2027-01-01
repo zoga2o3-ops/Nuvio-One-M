@@ -1,12 +1,17 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package java.io
 
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
+import platform.posix.FILE
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSDate
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.timeIntervalSince1970
 import com.nuvio.app.music.next.Charset
 import com.nuvio.app.music.next.Charsets
@@ -18,16 +23,17 @@ import platform.posix.SEEK_SET
 import platform.posix.fclose
 import platform.posix.fflush
 import platform.posix.fgetc
+import platform.posix.fileno
 import platform.posix.fopen
 import platform.posix.fputc
 import platform.posix.fread
 import platform.posix.fseek
 import platform.posix.ftell
+import platform.posix.ftruncate
 import platform.posix.fwrite
 import platform.posix.remove
 import platform.posix.rename
 import platform.posix.rewind
-import platform.posix.truncate
 
 open class IOException(message: String? = null, cause: Throwable? = null) : Exception(message, cause)
 open class EOFException(message: String? = null) : IOException(message)
@@ -82,6 +88,8 @@ open class File {
     val parentFile: File? get() = parent?.let { File(it) }
     val absolutePath: String get() = path
     val canonicalPath: String get() = path
+    val canonicalFile: File get() = File(canonicalPath)
+    val absoluteFile: File get() = File(absolutePath)
     val isAbsolute: Boolean get() = path.startsWith("/")
 
     private fun attrs(): Map<Any?, *>? = runCatching {
@@ -209,6 +217,16 @@ open class File {
     companion object {
         val separator: String = "/"
         const val separatorChar: Char = '/'
+        fun createTempFile(prefix: String, suffix: String?, directory: File?): File {
+            val dir = directory ?: File(platform.Foundation.NSHomeDirectory().trimEnd('/') + "/tmp")
+            dir.mkdirs()
+            var attempt = 0
+            while (true) {
+                val candidate = File(dir, prefix + kotlin.random.Random.nextLong().toULong().toString(16) + attempt + (suffix ?: ".tmp"))
+                if (candidate.createNewFile()) return candidate
+                attempt++
+            }
+        }
     }
 }
 
@@ -534,7 +552,7 @@ class DataOutputStream(private val output: OutputStream) : Closeable {
 }
 
 class RandomAccessFile(private val file: File, mode: String) : Closeable {
-    private var handle: platform.posix.FILE? = null
+    private var handle: CPointer<FILE>? = null
     private var pointer: Long = 0L
     private var closed = false
     private val canWrite = mode.contains("w") || mode.contains("+")
@@ -546,7 +564,7 @@ class RandomAccessFile(private val file: File, mode: String) : Closeable {
         if (handle == null) throw IOException("Cannot open ${file.path}")
     }
 
-    private fun requireOpen(): platform.posix.FILE = handle ?: throw IOException("closed")
+    private fun requireOpen(): CPointer<FILE> = handle ?: throw IOException("closed")
 
     fun length(): Long {
         val f = requireOpen()
@@ -632,14 +650,9 @@ class RandomAccessFile(private val file: File, mode: String) : Closeable {
     fun setLength(length: Long) {
         val f = requireOpen()
         fflush(f)
-        fclose(f)
-        handle = null
-        truncate(file.path, length.convert())
-        val reopen = fopen(file.path, if (canWrite) "r+b" else "rb")
-        if (reopen == null) throw IOException("Cannot reopen ${file.path}")
-        handle = reopen
-        fseek(reopen, minOf(pointer, length), SEEK_SET)
+        if (ftruncate(fileno(f), length.convert()) != 0) throw IOException("Cannot resize ${file.path}")
         pointer = minOf(pointer, length)
+        fseek(f, pointer, SEEK_SET)
     }
 
     override fun close() {

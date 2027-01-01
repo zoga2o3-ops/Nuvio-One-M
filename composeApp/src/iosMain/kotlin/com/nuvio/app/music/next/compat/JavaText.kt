@@ -3,18 +3,16 @@
 package java.text
 
 import platform.Foundation.NSDate
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDateFormatterFullStyle
 import platform.Foundation.NSDateFormatterLongStyle
 import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSDateFormatterShortStyle
-import platform.Foundation.NSLocale
 import platform.Foundation.NSString
-import platform.Foundation.currentLocale
 import platform.Foundation.decomposedStringWithCanonicalMapping
 import platform.Foundation.precomposedStringWithCompatibilityMapping
-import platform.Foundation.stringFromDate
 import platform.Foundation.create
 import platform.Foundation.timeIntervalSince1970
 
@@ -55,7 +53,7 @@ open class DateFormat {
         const val LONG = 1
         const val FULL = 0
 
-        private fun style(value: Int): Long = when (value) {
+        private fun style(value: Int): ULong = when (value) {
             SHORT -> NSDateFormatterShortStyle
             MEDIUM -> NSDateFormatterMediumStyle
             LONG -> NSDateFormatterLongStyle

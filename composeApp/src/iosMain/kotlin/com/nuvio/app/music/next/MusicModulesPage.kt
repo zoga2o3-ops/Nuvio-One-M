@@ -72,6 +72,7 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.IO
 
 /** A line under the page's controls, read out when it changes: a resource and, when it has one, its argument. */
 private data class ModulesStatus(val res: StringResource, val arg: String? = null)

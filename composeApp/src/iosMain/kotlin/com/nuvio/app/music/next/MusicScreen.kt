@@ -77,8 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -264,7 +263,6 @@ private fun MusicScreenContent() {
     val openNuvioSidebar = LocalOpenSidebar.current
     val sidebarExpanded = LocalSidebarExpanded.current
     val openPlaylist = playlists.firstOrNull { it.id == openPlaylistId }
-    val view = LocalView.current
 
     /** Opens the video for [song], or returns to Now Playing when it has none. */
     fun showVideoFor(song: Song, startPositionMs: Long, keepMini: Boolean = false) {
@@ -357,10 +355,7 @@ private fun MusicScreenContent() {
     // awake while music is actually playing (or between tracks), while a party is waiting for
     // guests, and let it sleep again when playback stops or the Music section is left.
     val keepAwake = playback.isPlaying || playback.isBuffering || party.running
-    DisposableEffect(keepAwake) {
-        view.keepScreenOn = keepAwake
-        onDispose { view.keepScreenOn = false }
-    }
+    com.nuvio.app.music.KeepMusicScreenAwake(keepAwake)
 
     // Mobile playback keeps running in the background (the foreground service owns the
     // player). Leaving the Music tab, or the app, only saves the queue position.
@@ -1395,7 +1390,6 @@ private fun MusicOverlayDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
             dismissOnBackPress = false,
             dismissOnClickOutside = false
         )
@@ -1679,7 +1673,7 @@ private fun RowScope.MusicNavItems(
 private fun MusicBrand(modifier: Modifier = Modifier, compact: Boolean = false) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Image(
-            painter = painterResource(R.drawable.nuvio_one_icon),
+            painter = painterResource(Res.drawable.nuvio_one_icon),
             contentDescription = null,
             modifier = Modifier
                 .size(if (compact) 30.dp else 34.dp)

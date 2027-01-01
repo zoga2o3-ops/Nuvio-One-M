@@ -22,6 +22,13 @@ internal fun File.walkTopDown(): Sequence<File> = sequence {
     }
 }
 
+internal fun File.walkBottomUp(): Sequence<File> = sequence {
+    if (isDirectory) {
+        listFiles()?.forEach { yieldAll(it.walkBottomUp()) }
+    }
+    yield(this@walkBottomUp)
+}
+
 internal fun File.copyTo(target: File, overwrite: Boolean = false): File {
     if (target.exists && !overwrite) throw java.io.IOException("Target already exists: ${target.path}")
     target.parentFile?.mkdirs()

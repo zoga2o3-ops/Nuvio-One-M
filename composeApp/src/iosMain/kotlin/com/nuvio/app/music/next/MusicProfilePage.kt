@@ -69,6 +69,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.IO
 
 /** One day on the seven-day chart. [isToday] marks the last bar. */
 internal data class MusicDayBar(val day: Long, val ms: Long, val isToday: Boolean)

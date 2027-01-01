@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
+import kotlinx.coroutines.IO
 
 /** The top tabs of the Music section. Library and Settings join these in a later wave. */
 enum class MusicTab(val title: String) {
@@ -188,7 +189,7 @@ class MusicViewModel(
             // songs of the account that is active, before anything is asked of the account.
             runCatching { MusicAccountRepository.reconcile() }
             // Someone who only uses Music never opens Live TV, which is what starts the setup sync otherwise.
-            runCatching { com.nuvio.app.livetv.LiveTv.get(context).cloudSync }
+            runCatching { com.nuvio.app.livetv.iosapp.IosLiveTvSession.cloudSync }
         }
         // the library loads as Music opens, not only when its tab is first visited, so the Liked count is right on Home
         viewModelScope.launch {

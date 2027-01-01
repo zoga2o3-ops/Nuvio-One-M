@@ -22,6 +22,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.IO
 
 /** GitHub project and release links, and picking the module zip from a release. The parts without network are pure. */
 internal object MusicModuleGitHub {

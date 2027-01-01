@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.IO
 
 private enum class NavidromeSection { ALBUMS, PLAYLISTS }
 

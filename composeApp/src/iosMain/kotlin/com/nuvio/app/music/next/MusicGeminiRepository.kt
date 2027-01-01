@@ -9,6 +9,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
+import kotlinx.coroutines.IO
 
 data class GeminiAlbum(
     val id: String,

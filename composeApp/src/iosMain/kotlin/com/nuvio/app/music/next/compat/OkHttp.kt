@@ -1,5 +1,7 @@
 package okhttp3
 
+import kotlin.concurrent.Volatile
+
 import com.nuvio.app.music.next.Runnable
 import com.nuvio.app.music.next.Thread
 import com.nuvio.app.music.next.musicDecode
@@ -44,8 +46,7 @@ class Headers internal constructor(private val values: List<Pair<String, String>
     private fun find(name: String): List<String> =
         values.filter { it.first.equals(name, ignoreCase = true) }.map { it.second }
 
-    fun get(name: String): String? = find(name).firstOrNull()
-    operator fun get(name: String): String? = get(name)
+    operator fun get(name: String): String? = find(name).firstOrNull()
     fun values(name: String): List<String> = find(name)
     fun names(): Set<String> = values.map { it.first.lowercase() }.toSet()
     fun size(): Int = values.size
@@ -70,8 +71,8 @@ class HttpUrl private constructor(
     val encodedPath: String,
     private val queryParams: List<Pair<String, String>>,
     val fragment: String?,
-    private val username: String,
-    private val password: String,
+    val username: String,
+    val password: String,
 ) {
     val isHttps: Boolean get() = scheme.equals("https", ignoreCase = true)
     val encodedPathSegments: List<String> get() = encodedPath.split('/').filter { it.isNotEmpty() }.map { URLDecoder.decode(it, "UTF-8") }
@@ -135,7 +136,13 @@ class HttpUrl private constructor(
         fun encodedPath(path: String): Builder { this.encodedPath = if (path.startsWith("/")) path else "/$path"; return this }
         fun addPathSegment(segment: String): Builder {
             val base = this.encodedPath.trimEnd('/')
-            this.encodedPath = base + "/" + encSegment(segment)
+            this.encodedPath = (base + "/" + encSegment(segment)).ifEmpty { "/" }
+            return this
+        }
+        fun addPathSegments(pathSegments: String): Builder {
+            for (segment in pathSegments.split('/')) {
+                if (segment.isNotEmpty()) addPathSegment(segment)
+            }
             return this
         }
         fun addQueryParameter(name: String, value: String?): Builder {
@@ -282,11 +289,12 @@ abstract class RequestBody {
             override fun writeTo(sink: okio.BufferedSink) { sink.write(this@toRequestBody.encodeToByteArray()) }
             override fun bytes(): ByteArray = this@toRequestBody.encodeToByteArray()
         }
-        fun ByteArray.toRequestBody(contentType: MediaType? = null, offset: Int = 0, byteCount: Int = size): RequestBody = object : RequestBody() {
+        fun ByteArray.toRequestBody(contentType: MediaType? = null, offset: Int = 0, byteCount: Int = -1): RequestBody = object : RequestBody() {
+            private val count: Int get() = if (byteCount < 0) this@toRequestBody.size - offset else byteCount
             override fun contentType(): MediaType? = contentType
-            override fun contentLength(): Long = byteCount.toLong()
-            override fun writeTo(sink: okio.BufferedSink) { sink.write(this@toRequestBody, offset, byteCount) }
-            override fun bytes(): ByteArray = this@toRequestBody.copyOfRange(offset, offset + byteCount)
+            override fun contentLength(): Long = count.toLong()
+            override fun writeTo(sink: okio.BufferedSink) { sink.write(this@toRequestBody, offset, count) }
+            override fun bytes(): ByteArray = this@toRequestBody.copyOfRange(offset, offset + count)
         }
     }
 }
@@ -461,7 +469,7 @@ class OkHttpClient private constructor(
     fun newCall(request: Request): Call = Call(this, request)
 
     internal fun execute(request: Request, call: Call): Response {
-        if (call.isCanceled) throw IOException("Canceled")
+        if (call.isCanceled()) throw IOException("Canceled")
         val url = request.url
         val jarCookies = runCatching { cookieJar.loadForRequest(url) }.getOrDefault(emptyList())
         val ktorResponse: HttpResponse = runBlocking {
@@ -525,3 +533,6 @@ class OkHttpClient private constructor(
         return Cookie(name, value, domain, path, secure)
     }
 }
+
+fun String.toHttpUrl(): HttpUrl = HttpUrl.parseOrNull(this) ?: throw IllegalArgumentException("Invalid URL: $this")
+fun String.toHttpUrlOrNull(): HttpUrl? = HttpUrl.parseOrNull(this)

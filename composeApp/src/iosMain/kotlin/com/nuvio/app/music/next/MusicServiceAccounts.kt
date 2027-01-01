@@ -17,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.IO
 
 /** The streaming services whose libraries can be brought in by signing in on the service's own web player. */
 internal enum class MusicService(
@@ -181,7 +182,7 @@ private fun JSONObject.list(key: String): List<JSONObject> {
 
 private fun jwtClaims(token: String): JSONObject? = runCatching {
     val payload = token.split('.').getOrNull(1) ?: return null
-    JSONObject(String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)))
+    JSONObject(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP).decodeToString())
 }.getOrNull()
 
 /** Checks the tokens a sign-in captured against the service, and opens its library when they work. */

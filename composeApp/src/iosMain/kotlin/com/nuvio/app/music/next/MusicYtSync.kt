@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.IO
 
 internal enum class YtSyncStage { LIKES, PLAYLISTS, ALBUMS, ARTISTS, HISTORY, UPLOAD }
 

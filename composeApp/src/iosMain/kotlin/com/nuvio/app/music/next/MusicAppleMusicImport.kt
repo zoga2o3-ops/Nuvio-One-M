@@ -34,6 +34,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.IO
 
 /** One song read from a playlist page, before it is matched to a YouTube Music track. */
 internal data class LinkImportTrack(val title: String, val artist: String)

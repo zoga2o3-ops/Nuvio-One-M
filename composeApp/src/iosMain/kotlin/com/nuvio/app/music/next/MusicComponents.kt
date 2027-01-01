@@ -78,7 +78,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
+import org.jetbrains.compose.resources.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -123,18 +123,21 @@ internal object MusicPalette {
 }
 
 /** Schibsted Grotesk: the Music section's single sans family, close to the streaming apps. */
-private val MusicSansOwn = FontFamily(
-    Font(Res.font.schibsted_grotesk_regular, FontWeight.Normal),
-    Font(Res.font.schibsted_grotesk_medium, FontWeight.Medium),
-    Font(Res.font.schibsted_grotesk_semibold, FontWeight.SemiBold),
-    Font(Res.font.schibsted_grotesk_bold, FontWeight.Bold)
-)
+private val MusicSansOwn: FontFamily
+    @Composable get() = FontFamily(
+        Font(Res.font.schibsted_grotesk_regular, FontWeight.Normal),
+        Font(Res.font.schibsted_grotesk_medium, FontWeight.Medium),
+        Font(Res.font.schibsted_grotesk_semibold, FontWeight.SemiBold),
+        Font(Res.font.schibsted_grotesk_bold, FontWeight.Bold)
+    )
 
 /** The Music font in use: Schibsted Grotesk, or the font of a look module while one that brings a font is on. */
-internal val MusicSans: FontFamily get() = MusicLookCompose.font ?: MusicSansOwn
+internal val MusicSans: FontFamily
+    @Composable get() = MusicLookCompose.font ?: MusicSansOwn
 
 /** The display face is the same family, so headings and lyrics share one voice. */
-internal val MusicDisplay: FontFamily get() = MusicSans
+internal val MusicDisplay: FontFamily
+    @Composable get() = MusicSans
 
 private val MusicAuroraPairs = listOf(
     Color(0xFF7C3AED) to Color(0xFF22D3EE),

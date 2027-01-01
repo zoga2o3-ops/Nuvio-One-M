@@ -163,6 +163,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.IO
 
 /** Something that can be taken back for six seconds: what the bar says and what Undo does. */
 private class NpUndo(val message: String, val undo: () -> Unit)

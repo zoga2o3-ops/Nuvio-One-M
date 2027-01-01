@@ -146,10 +146,10 @@ class JSONObject() {
 
     fun toMap(): Map<String, Any?> = map.toMap()
 
-    internal fun toInt(value: Any, key: String): Int = toIntOrNull(value) ?: throw JSONException("Not an int: $key = $value")
-    internal fun toLong(value: Any, key: String): Long = toLongOrNull(value) ?: throw JSONException("Not a long: $key = $value")
-    internal fun toDouble(value: Any, key: String): Double = toDoubleOrNull(value) ?: throw JSONException("Not a double: $key = $value")
-    internal fun toBoolean(value: Any, key: String): Boolean = toBooleanOrNull(value) ?: throw JSONException("Not a boolean: $key = $value")
+    internal fun toInt(value: Any?, key: String): Int = toIntOrNull(value) ?: throw JSONException("Not an int: $key = $value")
+    internal fun toLong(value: Any?, key: String): Long = toLongOrNull(value) ?: throw JSONException("Not a long: $key = $value")
+    internal fun toDouble(value: Any?, key: String): Double = toDoubleOrNull(value) ?: throw JSONException("Not a double: $key = $value")
+    internal fun toBoolean(value: Any?, key: String): Boolean = toBooleanOrNull(value) ?: throw JSONException("Not a boolean: $key = $value")
 
     companion object {
         val NULL: Any = JsonNullSentinel

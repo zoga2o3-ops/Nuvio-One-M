@@ -55,7 +55,7 @@ internal fun MusicMissedSongsPage(
                         picking = null
                         scope.launch {
                             onPick(miss, song)
-                            Toast.makeText(context, String.format(addedText, song.title), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, musicStringFormat(null, addedText, song.title), Toast.LENGTH_SHORT).show()
                         }
                     },
                     onDismiss = { picking = null }

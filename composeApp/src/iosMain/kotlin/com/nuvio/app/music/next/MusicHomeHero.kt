@@ -66,6 +66,7 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
+import kotlinx.coroutines.IO
 
 /**
  * The banner at the top of Home: full-bleed artwork, soft and a little blurred, fading into black, with a

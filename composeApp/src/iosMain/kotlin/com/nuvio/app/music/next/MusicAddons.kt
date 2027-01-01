@@ -25,6 +25,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.IO
 
 /** One addon the listener pointed the Music section at. */
 data class MusicAddonConfig(
@@ -478,7 +479,7 @@ object MusicAddonRegistry {
         val configId = rest.substring(0, separator)
         val encoded = rest.substring(separator + 1)
         val trackId = runCatching {
-            String(
+            musicDecode(
                 Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING),
                 Charsets.UTF_8
             )

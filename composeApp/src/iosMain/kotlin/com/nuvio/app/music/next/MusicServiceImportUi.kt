@@ -235,7 +235,7 @@ internal fun MusicServiceProgressPage(service: MusicService, onClose: () -> Unit
                         picking = null
                         scope.launch {
                             MusicServiceSync.resolveMissed(context, service, miss, song)
-                            Toast.makeText(context, String.format(addedText, song.title), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, musicStringFormat(null, addedText, song.title), Toast.LENGTH_SHORT).show()
                         }
                     },
                     onDismiss = { picking = null }

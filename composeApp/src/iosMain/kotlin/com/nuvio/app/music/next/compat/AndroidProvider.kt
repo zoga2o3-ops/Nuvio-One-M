@@ -2,6 +2,13 @@ package android.provider
 
 import android.content.Context
 
+interface OpenableColumns {
+    companion object {
+        const val DISPLAY_NAME = "_display_name"
+        const val SIZE = "_size"
+    }
+}
+
 object Settings {
     const val ACTION_MANAGE_OVERLAY_PERMISSION = "android.settings.action.MANAGE_OVERLAY_PERMISSION"
     const val ACTION_APPLICATION_DETAILS_SETTINGS = "android.settings.APPLICATION_DETAILS_SETTINGS"

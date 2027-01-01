@@ -102,6 +102,7 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.IO
 
 /** The result of testing one source, kept until the page is left. */
 private data class SourceTestResult(

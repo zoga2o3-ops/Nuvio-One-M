@@ -15,12 +15,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import platform.UIKit.UISelectionFeedbackGenerator
 
-typealias MusicDownloadStatus = com.nuvio.app.music.MusicDownloadStatus
-typealias MusicDownloadItem = com.nuvio.app.music.MusicDownloadItem
-typealias MusicDownloadsState = com.nuvio.app.music.MusicDownloadsState
-typealias MusicExportResult = com.nuvio.app.music.MusicExportResult
-typealias MusicExportFormat = com.nuvio.app.music.MusicExportFormat
-typealias MusicExportUpdate = com.nuvio.app.music.MusicExportUpdate
+internal typealias MusicDownloadStatus = com.nuvio.app.music.MusicDownloadStatus
+internal typealias MusicDownloadItem = com.nuvio.app.music.MusicDownloadItem
+internal typealias MusicDownloadsState = com.nuvio.app.music.MusicDownloadsState
+internal typealias MusicExportResult = com.nuvio.app.music.MusicExportResult
+internal typealias MusicExportFormat = com.nuvio.app.music.MusicExportFormat
+internal typealias MusicExportUpdate = com.nuvio.app.music.MusicExportUpdate
 
 internal object LocalMusicRepository {
     private val delegate get() = com.nuvio.app.music.LocalMusicRepository
@@ -140,7 +140,9 @@ internal fun rememberTilt(enabled: Boolean): State<Offset> = remember { mutableS
 
 internal object MusicWebCheck {
     fun run(context: Context, pageUrl: String, tokenField: String, site: String = "Monochrome"): String? = null
-    fun challengeFor(context: Context): MonochromeChallenge = MonochromeChallenge { _, _ -> null }
+    fun challengeFor(context: Context): MonochromeChallenge = object : MonochromeChallenge {
+        override suspend fun token(pageUrl: String, tokenField: String): String? = null
+    }
     fun screenShowing(showing: Boolean) = Unit
 }
 

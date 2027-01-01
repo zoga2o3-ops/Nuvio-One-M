@@ -64,6 +64,7 @@ internal fun musicDecode(bytes: ByteArray, charset: Charset, offset: Int = 0, le
     else -> bytes.decodeToString(offset, offset + length)
 }
 
+fun String.toByteArray(): ByteArray = encodeToByteArray()
 fun String.toByteArray(charset: Charset): ByteArray = musicEncode(this, charset)
 fun ByteArray.toString(charset: Charset): String = musicDecode(this, charset)
 fun String.toByteArray(charset: String): ByteArray = musicEncode(this, Charset(charset))

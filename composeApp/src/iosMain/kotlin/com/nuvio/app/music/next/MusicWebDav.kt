@@ -15,6 +15,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.net.URI
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.IO
 
 /** One folder or audio file on a WebDAV server. */
 data class WebDavEntry(
@@ -170,7 +171,7 @@ object MusicWebDav {
     internal fun parseEntries(xml: String, baseUrl: String): List<WebDavEntry> {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-        parser.setInput(xml.reader())
+        parser.setInput(xml)
         val entries = mutableListOf<WebDavEntry>()
         var href: String? = null
         var name: String? = null

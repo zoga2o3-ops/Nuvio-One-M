@@ -2,23 +2,13 @@
 
 package java.util
 
-import com.nuvio.app.music.next.Runnable
 import com.nuvio.app.music.next.System
-import com.nuvio.app.music.next.Thread
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import platform.Foundation.NSLocale
-import platform.Foundation.currentLocale
-import platform.Foundation.languageCode
 import platform.Foundation.NSDate
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.NSUUID
-import platform.Foundation.UUIDString
-import platform.posix.usleep
+import platform.Foundation.NSTimeZone
+import platform.Foundation.localTimeZone
 import kotlin.io.encoding.Base64 as KotlinBase64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -35,9 +25,9 @@ class Locale private constructor(val language: String, private val tag: String) 
         val UK = Locale("en", "en-GB")
         val ENGLISH = Locale("en", "en")
         fun getDefault(): Locale {
-            val locale = NSLocale.currentLocale
-            val code = locale.languageCode ?: "en"
-            return Locale(code, code)
+            val languages = platform.Foundation.NSUserDefaults.standardUserDefaults.arrayForKey("AppleLanguages")
+            val tag = (languages?.firstOrNull() as? String)?.takeIf { it.isNotBlank() } ?: "en"
+            return Locale(tag.substringBefore('-'), tag)
         }
         fun forLanguageTag(tag: String): Locale {
             val clean = tag.trim().replace('_', '-')
@@ -62,120 +52,23 @@ class Date(private val millis: Long = System.currentTimeMillis()) {
     override fun toString(): String = millis.toString()
 }
 
+class TimeZone private constructor(private val idValue: String) {
+    fun getOffset(timeMs: Long): Int = NSTimeZone.localTimeZone.secondsFromGMTForDate(
+        NSDate.dateWithTimeIntervalSince1970(timeMs / 1000.0)
+    ).toInt() * 1000
+    fun getID(): String = idValue
+    fun getRawOffset(): Int = getOffset(0L)
+    companion object {
+        fun getDefault(): TimeZone = TimeZone(NSTimeZone.localTimeZone.name ?: "local")
+        fun getTimeZone(id: String): TimeZone = TimeZone(id)
+    }
+}
+
 object Collections {
     fun <K, V> synchronizedMap(map: MutableMap<K, V>): MutableMap<K, V> = map
     fun <T> synchronizedSet(set: MutableSet<T>): MutableSet<T> = set
     fun <T> synchronizedList(list: MutableList<T>): MutableList<T> = list
     fun <T> synchronizedCollection(list: MutableCollection<T>): MutableCollection<T> = list
-}
-
-class ConcurrentHashMap<K, V> : MutableMap<K, V> by LinkedHashMap() {
-    fun computeIfAbsent(key: K, mappingFunction: (K) -> V): V {
-        val existing = this[key]
-        if (existing != null) return existing
-        val value = mappingFunction(key)
-        this[key] = value
-        return value
-    }
-    fun putIfAbsent(key: K, value: V): V? {
-        val existing = this[key]
-        if (existing == null) this[key] = value
-        return existing
-    }
-    companion object {
-        fun <K> newKeySet(): MutableSet<K> = LinkedHashSet()
-    }
-}
-
-class CopyOnWriteArrayList<E> : MutableList<E> by ArrayList() {
-    fun addIfAbsent(element: E): Boolean = if (contains(element)) false else add(element)
-}
-
-object Executors {
-    fun newSingleThreadScheduledExecutor(threadFactory: ((Runnable) -> Thread)? = null): ScheduledExecutorService =
-        ScheduledExecutorService(threadFactory)
-}
-
-class ScheduledFuture<V>(private val job: Job) {
-    var isDone: Boolean = false
-        internal set
-    var isCancelled: Boolean = false
-        private set
-    fun cancel(mayInterruptIfRunning: Boolean): Boolean {
-        if (isDone || isCancelled) return false
-        isCancelled = true
-        job.cancel()
-        return true
-    }
-    fun get(): V? = null
-}
-
-class ScheduledExecutorService(private val threadFactory: ((Runnable) -> Thread)?) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    fun execute(command: Runnable) {
-        val thread = threadFactory?.invoke(command)
-        if (thread != null) thread.start() else scope.launch { command.run() }
-    }
-    fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> {
-        val futureRef = arrayOfNulls<ScheduledFuture<*>>(1)
-        val job = scope.launch {
-            delay(unit.toMillis(delay))
-            try {
-                command.run()
-            } finally {
-                futureRef[0]?.isDone = true
-            }
-        }
-        val future = ScheduledFuture<Any?>(job)
-        futureRef[0] = future
-        return future
-    }
-    fun shutdownNow(): MutableList<Runnable> = ArrayList()
-}
-
-enum class TimeUnit {
-    NANOSECONDS, MICROSECONDS, MILLISECONDS, SECONDS, MINUTES, HOURS, DAYS;
-    fun toMillis(duration: Long): Long = when (this) {
-        NANOSECONDS -> duration / 1_000_000L
-        MICROSECONDS -> duration / 1_000L
-        MILLISECONDS -> duration
-        SECONDS -> duration * 1_000L
-        MINUTES -> duration * 60_000L
-        HOURS -> duration * 3_600_000L
-        DAYS -> duration * 86_400_000L
-    }
-    fun toSeconds(duration: Long): Long = when (this) {
-        NANOSECONDS -> duration / 1_000_000_000L
-        MICROSECONDS -> duration / 1_000_000L
-        MILLISECONDS -> duration / 1_000L
-        SECONDS -> duration
-        MINUTES -> duration * 60L
-        HOURS -> duration * 3_600L
-        DAYS -> duration * 86_400L
-    }
-    fun sleep(timeout: Long) {
-        Thread.sleep(toMillis(timeout))
-    }
-}
-
-class CountDownLatch(count: Int) {
-    private var count = count
-    private val lock = Any()
-    fun countDown() = synchronized(lock) {
-        if (count > 0) count--
-    }
-    fun getCount(): Long = synchronized(lock) { count.toLong() }
-    fun await(): Unit {
-        while (getCount() > 0L) Thread.sleep(2)
-    }
-    fun await(timeout: Long, unit: TimeUnit): Boolean {
-        val deadline = System.currentTimeMillis() + unit.toMillis(timeout)
-        while (getCount() > 0L) {
-            if (System.currentTimeMillis() >= deadline) return false
-            Thread.sleep(2)
-        }
-        return true
-    }
 }
 
 object Base64 {
@@ -206,7 +99,7 @@ object Base64 {
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    fun encode(input: ByteArray, flags: Int): String = encodeToString(input, flags)
+    fun encode(input: ByteArray, flags: Int): ByteArray = encodeToString(input, flags).encodeToByteArray()
 
     fun getEncoder(): Encoder = Encoder()
     fun getUrlEncoder(): Encoder = Encoder()
@@ -224,6 +117,7 @@ object Base64 {
     class Decoder {
         @OptIn(ExperimentalEncodingApi::class)
         fun decode(input: String): ByteArray = KotlinBase64.Default.decode(input)
+        @OptIn(ExperimentalEncodingApi::class)
         fun decode(input: ByteArray): ByteArray = decode(input.decodeToString())
     }
 
@@ -234,4 +128,3 @@ object Base64 {
         fun decode(input: String): ByteArray = KotlinBase64.UrlSafe.decode(input)
     }
 }
-

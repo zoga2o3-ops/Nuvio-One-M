@@ -35,7 +35,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -373,10 +372,8 @@ private fun MoodDetail(
 ) {
     val mood = state.selected ?: return
     val backFocus = remember { FocusRequester() }
-    val view = LocalView.current
     LaunchedEffect(mood.browseId) {
-        // Only a remote or keyboard needs focus placed for it; on a touch screen it would draw a ring.
-        if (!view.isInTouchMode) runCatching { backFocus.requestFocus() }
+        // iOS is touch/pointer driven; no focus ring is requested here.
     }
     LazyColumn(
         modifier = modifier.fillMaxSize(),

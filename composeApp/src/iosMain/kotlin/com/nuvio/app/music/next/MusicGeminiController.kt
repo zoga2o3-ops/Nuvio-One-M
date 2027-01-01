@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
+import kotlinx.coroutines.IO
 
 data class MusicGeminiUiState(
     val profileId: Int = -1,

@@ -27,6 +27,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
+import kotlinx.coroutines.IO
 
 /**
  * The signed-in Last.fm account. The app key and shared secret that sign requests come from the

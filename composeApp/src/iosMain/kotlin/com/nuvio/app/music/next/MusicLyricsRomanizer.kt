@@ -290,7 +290,7 @@ internal object HangulReading {
     private fun addJong(out: StringBuilder, jong: Int): Boolean {
         val last = out.lastOrNull() ?: return false
         if (last !in '가'..'힣' || (last.code - 0xAC00) % 28 != 0) return false
-        out.setCharAt(out.lastIndex, last + jong)
+        out[out.lastIndex] = last + jong
         return true
     }
 

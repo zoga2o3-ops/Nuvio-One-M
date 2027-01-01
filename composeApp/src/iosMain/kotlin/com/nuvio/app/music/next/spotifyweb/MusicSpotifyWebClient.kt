@@ -41,6 +41,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.IO
 
 @Serializable
 internal data class SpotifyTrack(

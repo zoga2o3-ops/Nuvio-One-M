@@ -938,7 +938,7 @@ object MusicMixItPlanner {
         val sec = durationMs / 1000f
         val rounded = sec.roundToInt()
         return if (abs(sec - rounded) < 0.15f) "${rounded}s"
-        else String.format(Locale.US, "%.1fs", sec)
+        else musicStringFormat(Locale.US, "%.1fs", sec)
     }
 }
 

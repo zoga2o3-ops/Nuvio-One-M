@@ -4,6 +4,7 @@ import com.nuvio.app.music.engine.data.model.Song
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.IO
 
 /**
  * The artist's own picture for a song, for the row that opens the artist. A followed artist already has one saved;

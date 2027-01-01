@@ -27,6 +27,7 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.IO
 
 /** The sample rate AutoEq designs its filters for. */
 private const val DesignSampleRateHz = 48_000.0

@@ -33,6 +33,8 @@ internal sealed interface MusicRecognitionOutcome {
 
 internal class SpotifyLoginActivity
 
+internal typealias MusicBuildConfig = com.nuvio.app.music.MusicBuildConfig
+
 internal object MusicPartyService {
     fun start(context: Context) = Unit
     fun stop(context: Context) = Unit

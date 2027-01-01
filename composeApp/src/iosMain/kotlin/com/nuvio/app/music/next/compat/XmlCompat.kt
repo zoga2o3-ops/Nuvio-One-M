@@ -25,7 +25,7 @@ interface XmlPullParser {
 }
 
 internal class SimpleXmlPullParser : XmlPullParser {
-    private enum class Token(val type: Int, val name: String, val text: String, val selfClosing: Boolean = false)
+    private enum class Token(val type: Int, val tagName: String, val text: String, val selfClosing: Boolean = false)
 
     private val tokens = ArrayList<Token>()
     private var index = 0
@@ -37,6 +37,7 @@ internal class SimpleXmlPullParser : XmlPullParser {
         val text = when (reader) {
             is StringReader -> reader.readAll()
             is java.io.BufferedReader -> reader.readText()
+            is String -> reader
             else -> reader?.toString().orEmpty()
         }
         tokens.clear()
@@ -114,7 +115,7 @@ internal class SimpleXmlPullParser : XmlPullParser {
         if (pending != null) {
             pendingEnd = null
             currentEvent = XmlPullParser.END_TAG
-            currentName = pending.name
+            currentName = pending.tagName
             currentText = null
             attributes = emptyMap()
             return currentEvent
@@ -129,7 +130,7 @@ internal class SimpleXmlPullParser : XmlPullParser {
         }
         val token = tokens[index]
         currentEvent = token.type
-        currentName = token.name
+        currentName = token.tagName
         currentText = token.text
         attributes = if (token.type == XmlPullParser.START_TAG) parseAttrs("") else emptyMap()
         if (token.type == XmlPullParser.START_TAG && token.selfClosing) {

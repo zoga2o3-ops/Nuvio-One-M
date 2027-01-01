@@ -259,7 +259,7 @@ internal object MusicModuleZip {
         var total = 0L
         ZipInputStream(input.buffered()).use { zip ->
             while (true) {
-                val entry = zip.nextEntry ?: break
+                val entry = zip.nextEntry() ?: break
                 entries++
                 if (entries > MusicModuleSecurity.MAX_ENTRIES) throw Refused(MusicModuleProblem.ZIP_TOO_BIG)
                 val path = when (val check = MusicModuleSecurity.checkEntryName(entry.name, entry.isDirectory)) {

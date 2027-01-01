@@ -107,7 +107,7 @@ internal fun decodeHtmlEntities(text: String): String {
 }
 
 private fun codePointString(codePoint: Int): String? =
-    if (Character.isValidCodePoint(codePoint)) String(Character.toChars(codePoint)) else null
+    if (Character.isValidCodePoint(codePoint)) Character.toChars(codePoint).concatToString() else null
 
 /**
  * Imports a public Tidal playlist by reading the song list from its public share page. No Tidal

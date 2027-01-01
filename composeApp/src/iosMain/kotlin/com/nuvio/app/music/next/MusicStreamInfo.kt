@@ -252,7 +252,7 @@ internal fun pickState(
  * A picked source that had nothing for [videoId]; [lossless] is true when that source is one for lossless files.
  * [fallbackLabel] names the source the song played from instead, when another lossless source had it.
  */
-internal data class SourceMiss(
+data class SourceMiss(
     val videoId: String,
     val providerId: String,
     val label: String,

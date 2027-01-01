@@ -23,6 +23,7 @@ import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
+import kotlinx.coroutines.IO
 
 // ---------------------------------------------------------------------------------------------------------------
 // Catalog types. The store screens build on these and on [MusicModuleCatalogs]; nothing here installs anything.

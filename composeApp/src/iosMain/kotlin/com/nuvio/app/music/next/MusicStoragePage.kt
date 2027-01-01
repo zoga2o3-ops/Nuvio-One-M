@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.IO
 
 /** What Music keeps on the phone, one entry per kind of data. */
 internal enum class MusicStorageKind(val clearable: Boolean) {
@@ -243,7 +245,7 @@ private class MusicStorageSnapshot(
 )
 
 private fun measureMusicStorage(context: Context): MusicStorageSnapshot {
-    val covers = runCatching { SingletonImageLoader.get(context).diskCache?.size ?: 0L }.getOrDefault(0L)
+    val covers = runCatching { SingletonImageLoader.get(PlatformContext.INSTANCE).diskCache?.size ?: 0L }.getOrDefault(0L)
     val others = mapOf(
         MusicStorageKind.COVERS to covers,
         MusicStorageKind.ANALYSIS to MusicStorageMath.directoryBytes(MusicStoragePaths.analysis(context)),
@@ -269,7 +271,7 @@ private fun measureMusicStorage(context: Context): MusicStorageSnapshot {
  */
 private fun clearMusicStorage(context: Context, kind: MusicStorageKind): Long = when (kind) {
     MusicStorageKind.COVERS -> runCatching {
-        val loader = SingletonImageLoader.get(context)
+        val loader = SingletonImageLoader.get(PlatformContext.INSTANCE)
         val before = loader.diskCache?.size ?: 0L
         loader.memoryCache?.clear()
         loader.diskCache?.clear()

@@ -12,6 +12,7 @@ import okhttp3.Request
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.IO
 
 /** Looks for a larger catalogue cover when the YouTube Music thumbnail is visibly soft. */
 internal object MusicArtworkResolver {

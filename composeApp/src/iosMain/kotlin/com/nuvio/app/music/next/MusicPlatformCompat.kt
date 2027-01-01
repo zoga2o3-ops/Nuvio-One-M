@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package com.nuvio.app.music.next
 
 import kotlinx.coroutines.CoroutineScope
@@ -5,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import platform.Foundation.NSDate
+import platform.Foundation.NSRecursiveLock
 import platform.Foundation.timeIntervalSince1970
 import platform.posix.usleep
 import kotlin.math.abs
@@ -19,9 +22,26 @@ import kotlin.time.TimeSource
     AnnotationTarget.CONSTRUCTOR,
 )
 @Retention(AnnotationRetention.SOURCE)
-internal annotation class Synchronized
+annotation class Synchronized
 
-internal object System {
+@PublishedApi
+internal val musicCompatGlobalLock = NSRecursiveLock()
+
+/** Kotlin/Native has no JVM `synchronized`; this reentrant global monitor keeps the ported code's locking valid. */
+inline fun <R> synchronized(@Suppress("UNUSED_PARAMETER") lock: Any, block: () -> R): R {
+    musicCompatGlobalLock.lock()
+    try {
+        return block()
+    } finally {
+        musicCompatGlobalLock.unlock()
+    }
+}
+
+fun musicAppContext(): android.content.Context = android.content.musicAppContext()
+
+class InterruptedException(message: String? = null) : Exception(message)
+
+object System {
     fun currentTimeMillis(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
     fun nanoTime(): Long = elapsedClock.elapsedNow().inWholeNanoseconds
 }
@@ -31,11 +51,11 @@ private val elapsedClock = TimeSource.Monotonic.markNow()
 internal fun musicCurrentTimeMillis(): Long = System.currentTimeMillis()
 internal fun musicElapsedRealtimeMs(): Long = elapsedClock.elapsedNow().inWholeMilliseconds
 
-internal fun interface Runnable {
+fun interface Runnable {
     fun run()
 }
 
-internal class Thread(private val runnable: Runnable?, val name: String = "") {
+class Thread(private val runnable: Runnable?, val name: String = "") {
     var isDaemon: Boolean = false
     val stackTrace: String get() = ""
     fun start() {
@@ -55,21 +75,90 @@ internal class Thread(private val runnable: Runnable?, val name: String = "") {
     }
 }
 
-internal class JavaClass(val simpleName: String)
+fun thread(start: Boolean = true, isDaemon: Boolean = false, name: String? = null, block: () -> Unit): Thread {
+    val worker = Thread({ block() }, name ?: "")
+    worker.isDaemon = isDaemon
+    if (start) worker.start()
+    return worker
+}
+
+internal fun <K, V> MutableMap<K, V>.putIfAbsent(key: K, value: V): V? {
+    val existing = this[key]
+    if (existing == null) this[key] = value
+    return existing
+}
+
+internal fun <K : Comparable<K>, V> Map<K, V>.toSortedMap(): Map<K, V> =
+    entries.sortedBy { it.key }.associate { it.key to it.value }
+
+class JavaClass(val simpleName: String)
 
 internal val Any.javaClass: JavaClass
     get() = JavaClass(this::class.simpleName ?: "Object")
 
-internal fun String.format(vararg args: Any?): String = musicStringFormat(null, this, args)
+internal fun String.lowercase(locale: java.util.Locale): String = lowercase()
+internal fun String.uppercase(locale: java.util.Locale): String = uppercase()
 
-internal fun String.format(locale: java.util.Locale?, vararg args: Any?): String = musicStringFormat(locale, this, args)
+internal object Math {
+    fun floorMod(x: Int, y: Int): Int {
+        val mod = x % y
+        return if (mod < 0) mod + y else mod
+    }
+    fun floorMod(x: Long, y: Long): Long {
+        val mod = x % y
+        return if (mod < 0L) mod + y else mod
+    }
+    fun floorDiv(x: Long, y: Long): Long {
+        val q = x / y
+        return if ((x xor y) < 0 && q * y != x) q - 1 else q
+    }
+    fun floorDiv(x: Int, y: Int): Int {
+        val q = x / y
+        return if ((x xor y) < 0 && q * y != x) q - 1 else q
+    }
+    fun round(value: Double): Long = kotlin.math.round(value).toLong()
+    fun round(value: Float): Int = kotlin.math.round(value).toInt()
+    fun abs(value: Int): Int = kotlin.math.abs(value)
+    fun abs(value: Long): Long = kotlin.math.abs(value)
+    fun abs(value: Double): Double = kotlin.math.abs(value)
+    fun abs(value: Float): Float = kotlin.math.abs(value)
+    fun min(a: Int, b: Int): Int = kotlin.math.min(a, b)
+    fun max(a: Int, b: Int): Int = kotlin.math.max(a, b)
+    fun sqrt(value: Double): Double = kotlin.math.sqrt(value)
+    fun toRadians(degrees: Double): Double = degrees * kotlin.math.PI / 180.0
+    fun toDegrees(radians: Double): Double = radians * 180.0 / kotlin.math.PI
+}
 
-internal fun String.Companion.format(format: String, vararg args: Any?): String = musicStringFormat(null, format, args)
+internal object Character {
+    enum class UnicodeScript {
+        LATIN, GREEK, CYRILLIC, HAN, HANGUL, ARABIC, HEBREW, OTHER;
+        companion object {
+            fun of(codePoint: Int): UnicodeScript = when {
+                codePoint in 0x0041..0x024F || codePoint in 0x1E00..0x1EFF -> LATIN
+                codePoint in 0x0370..0x03FF -> GREEK
+                codePoint in 0x0400..0x052F -> CYRILLIC
+                codePoint in 0x4E00..0x9FFF -> HAN
+                codePoint in 0xAC00..0xD7AF -> HANGUL
+                codePoint in 0x0600..0x06FF -> ARABIC
+                codePoint in 0x0590..0x05FF -> HEBREW
+                else -> OTHER
+            }
+        }
+    }
+    fun isValidCodePoint(codePoint: Int): Boolean = codePoint in 0..0x10FFFF && codePoint !in 0xD800..0xDFFF
+    fun toChars(codePoint: Int): CharArray = Character_codePointToChars(codePoint).toCharArray()
+    private fun Character_codePointToChars(codePoint: Int): String {
+        if (codePoint <= 0xFFFF) return codePoint.toChar().toString()
+        val v = codePoint - 0x10000
+        return charArrayOf((0xD800 + (v shr 10)).toChar(), (0xDC00 + (v and 0x3FF)).toChar()).concatToString()
+    }
+}
 
-internal fun String.Companion.format(locale: java.util.Locale?, format: String, vararg args: Any?): String =
-    musicStringFormat(locale, format, args)
+internal fun String.format(vararg args: Any?): String = musicStringFormat(null, this, *args)
 
-private fun musicStringFormat(locale: java.util.Locale?, pattern: String, args: Array<out Any?>): String {
+internal fun String.format(locale: java.util.Locale?, vararg args: Any?): String = musicStringFormat(locale, this, *args)
+
+internal fun musicStringFormat(locale: java.util.Locale?, pattern: String, vararg args: Any?): String {
     val out = StringBuilder()
     var i = 0
     var arg = 0

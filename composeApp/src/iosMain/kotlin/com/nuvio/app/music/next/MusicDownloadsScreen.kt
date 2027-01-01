@@ -61,7 +61,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -92,7 +91,6 @@ internal fun MusicDownloadsScreen(
     embedded: Boolean = false,
 ) {
     val context = musicAppContext()
-    val view = LocalView.current
     val downloads by MusicDownloads.state.collectAsState()
     val playback by MusicPlayer.state.collectAsState()
     val closeFocus = remember { FocusRequester() }
@@ -123,7 +121,7 @@ internal fun MusicDownloadsScreen(
         MusicDownloads.init(context)
         withFrameNanos { }
         // Only a remote or keyboard needs focus placed for it; on a touch screen it would draw a ring.
-        if (!embedded && !view.isInTouchMode) runCatching { closeFocus.requestFocus() }
+        if (!embedded && false) runCatching { closeFocus.requestFocus() }
     }
 
     BackHandler(enabled = !embedded, onBack = onClose)
@@ -692,8 +690,8 @@ internal fun formatDownloadBytes(bytes: Long): String {
         index++
     }
     return if (index <= 1) {
-        String.format(Locale.US, "%.0f %s", value, units[index])
+        musicStringFormat(Locale.US, "%.0f %s", value, units[index])
     } else {
-        String.format(Locale.US, "%.1f %s", value, units[index])
+        musicStringFormat(Locale.US, "%.1f %s", value, units[index])
     }
 }

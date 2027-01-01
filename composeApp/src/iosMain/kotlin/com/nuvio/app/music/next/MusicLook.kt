@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.IO
 
 /**
  * What look modules change that Compose reads directly: the accent, the corner scale and the font. They are snapshot

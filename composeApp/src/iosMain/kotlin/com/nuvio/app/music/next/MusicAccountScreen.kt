@@ -63,8 +63,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.music.openYouTubeActivatePage
 import com.nuvio.app.youtube.YouTubeAccountState
-import com.nuvio.app.youtube.YouTubeSignInReturn
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -166,7 +166,6 @@ private fun SignInCodePanel(
     onRetry: () -> Unit,
     firstActionFocus: FocusRequester
 ) {
-    val context = musicAppContext()
     val clipboard = LocalClipboardManager.current
     val link = account.activateLink
     val code = account.code.orEmpty()
@@ -215,7 +214,7 @@ private fun SignInCodePanel(
         }
         SrcPill(
             label = stringResource(Res.string.music_ui_open_youtube),
-            onClick = { link?.let { YouTubeSignInReturn.openActivatePage(context, it) } },
+            onClick = { link?.let { openYouTubeActivatePage(it) } },
             icon = Icons.Default.PlayArrow,
             style = SrcPillStyle.Main,
             enabled = link != null,

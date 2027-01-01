@@ -44,7 +44,8 @@ class CRC32 {
         crc = c
     }
     fun update(value: Int) { update(byteArrayOf(value.toByte())) }
-    fun getValue(): Long = crc xor 0xFFFFFFFFL
+    val value: Long get() = crc xor 0xFFFFFFFFL
+    fun getValue(): Long = value
     fun reset() { crc = 0xFFFFFFFFL }
 }
 
@@ -177,7 +178,7 @@ class ZipEntry(val name: String) {
     fun setTime(time: Long) { this.time = time }
 }
 
-class ZipInputStream(private val input: InputStream) : java.io.Closeable {
+class ZipInputStream(private val input: InputStream) : InputStream() {
     private data class EntryData(val entry: ZipEntry, val bytes: ByteArray)
     private val entries: List<EntryData>
     private var index = -1
@@ -196,8 +197,8 @@ class ZipInputStream(private val input: InputStream) : java.io.Closeable {
         return data.entry
     }
 
-    fun read(): Int = current?.read() ?: -1
-    fun read(b: ByteArray, off: Int, len: Int): Int = current?.read(b, off, len) ?: -1
+    override fun read(): Int = current?.read() ?: -1
+    override fun read(b: ByteArray, off: Int, len: Int): Int = current?.read(b, off, len) ?: -1
     fun closeEntry() { current = null }
     override fun close() = input.close()
 
@@ -277,7 +278,7 @@ class ZipOutputStream(private val out: OutputStream) : OutputStream() {
 
     override fun write(b: Int) = current.write(b)
     override fun write(b: ByteArray, off: Int, len: Int) = current.write(b, off, len)
-    override fun finish() {
+    fun finish() {
         closeEntry()
         writeArchive()
     }

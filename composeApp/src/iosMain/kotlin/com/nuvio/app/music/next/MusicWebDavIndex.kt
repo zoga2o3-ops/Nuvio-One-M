@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.IO
 
 /** What the search index of the WebDAV server looks like right now. */
 internal data class WebDavIndexState(

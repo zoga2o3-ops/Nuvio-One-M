@@ -23,6 +23,7 @@ import platform.Foundation.NSUserDomainMask
 import platform.UIKit.UIApplication
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIScreen
+import com.nuvio.app.music.next.synchronized
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
@@ -306,13 +307,20 @@ class Intent {
     fun getIntExtra(key: String, defaultValue: Int): Int = extras[key] as? Int ?: defaultValue
 
     companion object {
+        const val ACTION_VIEW = "android.intent.action.VIEW"
+        const val ACTION_SEND = "android.intent.action.SEND"
+        const val EXTRA_TEXT = "android.intent.extra.TEXT"
         const val FLAG_ACTIVITY_NEW_TASK = 0x10000000
         const val FLAG_ACTIVITY_CLEAR_TOP = 0x04000000
+        fun createChooser(target: Intent, title: CharSequence?): Intent = target
     }
 }
 
 class ClipData private constructor(private val items: List<Item>) {
-    class Item(val text: String?)
+    class Item(val text: String?) {
+        fun coerceToText(context: Context): CharSequence? = text
+        fun getText(): CharSequence? = text
+    }
     val itemCount: Int get() = items.size
     fun getItemAt(index: Int): Item = items.getOrElse(index) { Item(null) }
     companion object {
@@ -342,6 +350,7 @@ interface ComponentCallbacks {
 open class Context internal constructor() {
     val applicationContext: Context get() = this
     val filesDir: File get() = musicFilesDir()
+    val noBackupFilesDir: File get() = File(filesDir, "no_backup").also { it.mkdirs() }
     val cacheDir: File get() = musicCacheDir()
     val packageName: String get() = NSBundle.mainBundle.bundleIdentifier ?: "com.nuvio.app"
     val resources: Resources get() = Resources()

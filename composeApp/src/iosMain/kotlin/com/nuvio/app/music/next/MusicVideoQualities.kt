@@ -3,6 +3,7 @@ package com.nuvio.app.music.next
 import com.nuvio.app.core.youtube.YtPlayerClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.IO
 
 /** The part of one format that decides whether its picture height can be played here. */
 internal data class VideoFormatShape(
@@ -32,7 +33,7 @@ suspend fun availableVideoHeights(videoId: String): List<Int> = withContext(Disp
             VideoFormatShape(
                 mimeType = format.mimeType,
                 height = height,
-                isOtf = format.isOtf,
+                isOtf = false,
                 isSabr = false,
             )
         }

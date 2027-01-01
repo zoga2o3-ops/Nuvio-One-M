@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package java.net
 
 import platform.Foundation.NSData
@@ -58,10 +60,14 @@ class URI(raw: String) {
     var host: String? = null
     var port: Int = -1
     var path: String = ""
+    val rawPath: String get() = path
     var query: String? = null
+    val rawQuery: String? get() = query
     var fragment: String? = null
+    val rawFragment: String? get() = fragment
     var userInfo: String? = null
     var rawAuthority: String? = null
+    val authority: String? get() = rawAuthority
 
     init {
         val colon = raw.indexOf(':')

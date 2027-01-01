@@ -15,11 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.nuvio.app.livetv.LiveTv
+import com.nuvio.app.livetv.iosapp.IosLiveTvSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.IO
 
 /** What the Sync page shows, whichever way this device syncs: the Nuvio account, or else Google Drive. */
 internal class MusicSyncStatus(
@@ -33,10 +34,8 @@ internal class MusicSyncStatus(
 
 @Composable
 internal fun rememberMusicSyncStatus(): MusicSyncStatus {
-    val context = musicAppContext()
-    val live = remember(context) { LiveTv.get(context) }
-    val cloud by live.cloudSync.state.collectAsState()
-    val drive by live.driveSync.state.collectAsState()
+    val cloud by IosLiveTvSession.cloudSync.state.collectAsState()
+    val drive by IosLiveTvSession.driveSync.state.collectAsState()
     val account = cloud.signedIn && cloud.enabled
     return MusicSyncStatus(
         on = account || drive.connected,
@@ -63,7 +62,7 @@ internal fun musicSyncSummary(status: MusicSyncStatus = rememberMusicSyncStatus(
 @Composable
 internal fun MusicSyncSettingsPage() {
     val context = musicAppContext()
-    val live = remember(context) { LiveTv.get(context) }
+    val live = IosLiveTvSession
     val scope = rememberCoroutineScope()
     val status = rememberMusicSyncStatus()
     val cloud by live.cloudSync.state.collectAsState()

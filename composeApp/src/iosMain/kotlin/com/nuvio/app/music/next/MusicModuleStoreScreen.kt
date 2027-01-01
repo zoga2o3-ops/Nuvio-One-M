@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.IO
 
 private const val SHEET_UPDATES = "updates"
 private const val SHEET_SOURCES = "sources"
@@ -62,7 +63,6 @@ internal fun MusicModuleStoreOverlay(onClose: () -> Unit) {
         onDismissRequest = onClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
             dismissOnBackPress = false,
             dismissOnClickOutside = false
         )

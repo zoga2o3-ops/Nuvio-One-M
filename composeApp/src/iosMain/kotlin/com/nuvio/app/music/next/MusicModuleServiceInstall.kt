@@ -144,7 +144,7 @@ internal object MusicModuleServiceInstall {
             ZipInputStream(file.inputStream().buffered()).use { zip ->
                 var entries = 0
                 while (true) {
-                    val entry = zip.nextEntry ?: break
+                    val entry = zip.nextEntry() ?: break
                     if (++entries > MusicModuleSecurity.MAX_ENTRIES) return null
                     val name = entry.name
                     val atRoot = name == "manifest.json"

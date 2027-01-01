@@ -34,6 +34,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.IO
 
 /** Which service translates the lyrics. Google needs no key; the rest use the listener's own key. */
 internal enum class LyricsTranslationProvider(

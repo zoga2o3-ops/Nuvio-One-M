@@ -12,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.IO
 
 /**
  * What can be written back to a signed-in streaming account: liking a song and adding one to a playlist. Songs found
@@ -56,7 +57,7 @@ private object WriterHttp {
 }
 
 private fun lengthText(seconds: Long): String? =
-    if (seconds <= 0L) null else String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    if (seconds <= 0L) null else musicStringFormat(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
 private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 

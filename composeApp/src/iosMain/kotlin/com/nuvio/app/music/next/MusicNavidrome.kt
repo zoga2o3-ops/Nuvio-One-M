@@ -17,6 +17,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
+import kotlinx.coroutines.IO
 
 data class NavidromeConfig(
     val url: String = "",

@@ -8,13 +8,13 @@ import java.time.format.TextStyle
 import java.time.temporal.TemporalField
 import com.nuvio.app.music.next.System
 import platform.Foundation.NSDate
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTimeZone
 import platform.Foundation.localTimeZone
-import platform.Foundation.secondsFromGMTForDate
 import platform.Foundation.timeIntervalSince1970
 
 internal fun musicDaysFromCivil(y: Int, m: Int, d: Int): Long {
@@ -172,7 +172,7 @@ enum class DayOfWeek {
     fun getDisplayName(style: TextStyle, locale: java.util.Locale? = java.util.Locale.getDefault()): String {
         val fmt = NSDateFormatter().apply {
             if (locale != null && locale.toLanguageTag().isNotEmpty()) {
-                setLocale(NSLocale(localeIdentifier = locale.toLanguageTag().replace('-', '_')))
+                this.locale = NSLocale(localeIdentifier = locale.toLanguageTag().replace('-', '_'))
             }
             dateFormat = if (style == TextStyle.FULL) "EEEE" else "EEE"
         }
