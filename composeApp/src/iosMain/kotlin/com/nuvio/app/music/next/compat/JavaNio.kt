@@ -9,6 +9,18 @@ enum class ByteOrder {
 
 class ShortBuffer internal constructor(private val bytes: ByteArray, private val order: ByteOrder) {
     private var index = 0
+    fun remaining(): Int = bytes.size / 2 - index
+    fun get(): Short {
+        val at = index * 2
+        if (at + 1 >= bytes.size) return 0
+        val value = if (order == ByteOrder.LITTLE_ENDIAN) {
+            (((bytes[at + 1].toInt() and 0xFF) shl 8) or (bytes[at].toInt() and 0xFF)).toShort()
+        } else {
+            (((bytes[at].toInt() and 0xFF) shl 8) or (bytes[at + 1].toInt() and 0xFF)).toShort()
+        }
+        index++
+        return value
+    }
     fun get(dst: ShortArray): ShortBuffer {
         for (i in dst.indices) {
             val at = index * 2
