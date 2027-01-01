@@ -2,6 +2,7 @@ package com.nuvio.app.music.next
 
 /** Minimal charset wrapper for the JVM-style text helpers used by the portable Music code. */
 class Charset(val name: String) {
+    fun name(): String = name
     override fun toString(): String = name
     override fun equals(other: Any?): Boolean = other is Charset && other.name == name
     override fun hashCode(): Int = name.hashCode()

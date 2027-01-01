@@ -301,7 +301,7 @@ abstract class RequestBody {
 
 class FormBody private constructor(private val fields: List<Pair<String, String>>) : RequestBody() {
     override fun contentType(): MediaType = MediaType("application/x-www-form-urlencoded")
-    override fun contentLength(): Long = encoded().size
+    override fun contentLength(): Long = encoded().encodeToByteArray().size.toLong()
     override fun writeTo(sink: okio.BufferedSink) { sink.write(encoded().encodeToByteArray()) }
     override fun bytes(): ByteArray = encoded().encodeToByteArray()
     private fun encoded(): String = fields.joinToString("&") {

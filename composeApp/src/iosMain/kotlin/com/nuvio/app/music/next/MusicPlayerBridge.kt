@@ -2,8 +2,11 @@ package com.nuvio.app.music.next
 
 import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
+import com.nuvio.app.music.engine.data.model.durationMillis
+import com.nuvio.app.music.engine.data.model.isSameTrackAs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +74,15 @@ object MusicPlayer {
     private var transitionPreviewJob: Job? = null
     val isPlayingNow: Boolean get() = old.isPlayingNow
 
+    // Listening/recents tracking runs here because the new screens read the next Music stores while audio is still
+    // played by the existing AVPlayer engine.
+    private var notedSongId: String? = null
+    private var listenSong: Song? = null
+    private var listenVideoId: String? = null
+    private var listenPlayedMs = 0L
+    private var listenRecorded = false
+    private var lastListenTickMs = 0L
+
     private fun map(source: com.nuvio.app.music.MusicPlaybackState): State = State(
         song = source.song,
         queue = source.queue,
@@ -103,6 +115,15 @@ object MusicPlayer {
         runCatching { com.nuvio.app.music.MusicEqualizerPreset.valueOf(value.name) }
             .getOrDefault(com.nuvio.app.music.MusicEqualizerPreset.OFF)
 
+    private fun applyOldFade() {
+        val seconds = when (MusicSettings.transitionMode.value) {
+            MusicTransitionMode.FADE -> MusicSettings.crossfadeSeconds.value
+            MusicTransitionMode.CROSSMIX -> MusicSettings.crossmixLengthSeconds.value.takeIf { it > 0 } ?: 6
+            else -> 0
+        }
+        runCatching { old.setFadeSeconds(seconds.coerceIn(0, 15)) }
+    }
+
     private fun syncSettings() {
         if (syncing) return
         syncing = true
@@ -111,7 +132,9 @@ object MusicPlayer {
         scope.launch { MusicSettings.autoplay.collect { old.setAutoplay(it) } }
         scope.launch { MusicSettings.skipSilence.collect { old.setSkipSilence(it) } }
         scope.launch { MusicSettings.playbackSpeed.collect { runCatching { old.setPlaybackSpeed(it) } } }
-        scope.launch { MusicSettings.fadeSeconds.collect { old.setFadeSeconds(it) } }
+        scope.launch { MusicSettings.transitionMode.collect { applyOldFade() } }
+        scope.launch { MusicSettings.crossfadeSeconds.collect { applyOldFade() } }
+        scope.launch { MusicSettings.crossmixLengthSeconds.collect { applyOldFade() } }
         scope.launch { MusicSettings.equalizerPreset.collect { old.setEqualizerPreset(oldEqualizer(it)) } }
         scope.launch { MusicSettings.bitPerfectUsb.collect { old.setBitPerfectUsbEnabled(it) } }
         scope.launch { MusicSettings.preferAddonSources.collect { runCatching { com.nuvio.app.music.MusicSettings.setPreferAddonSources(it) } } }
@@ -121,18 +144,90 @@ object MusicPlayer {
     }
 
     fun init(context: Context) {
-        this.context = context.applicationContext
+        val app = context.applicationContext
+        this.context = app
+        runCatching { MusicLibrary.init(app) }
+        runCatching { MusicListeningStore.init(app) }
+        runCatching { MusicTasteSignals.init(app) }
+        runCatching { MusicAddonRegistry.init(app) }
+        runCatching { MusicModuleHost.init(app) }
+        runCatching { MusicStreamResolver.init(app) }
+        runCatching { MusicScrobbler.init(app) }
+        runCatching { MusicDiscordPresence.start() }
         if (!observing) {
             observing = true
-            scope.launch { old.state.collect { _state.value = map(it) } }
+            scope.launch {
+                old.state.collect { source ->
+                    _state.value = map(source)
+                    runCatching { trackSideEffects(source) }
+                }
+            }
         }
         syncSettings()
         old.init()
     }
 
+    private fun trackSideEffects(source: com.nuvio.app.music.MusicPlaybackState) {
+        val song = source.song
+        if (song == null) {
+            notedSongId = null
+            listenSong = null
+            listenVideoId = null
+            listenPlayedMs = 0L
+            listenRecorded = false
+            lastListenTickMs = 0L
+            return
+        }
+        val now = musicElapsedRealtimeMs()
+        val left = listenSong
+        if (left != null && listenVideoId == left.videoId && left.videoId != song.videoId && !left.isSameTrackAs(song)) {
+            runCatching { MusicTasteSignals.onTrackLeft(left, listenPlayedMs, left.durationMillis()) }
+        }
+        if (listenVideoId != song.videoId) {
+            listenSong = song
+            listenVideoId = song.videoId
+            listenPlayedMs = 0L
+            listenRecorded = false
+            lastListenTickMs = 0L
+        }
+        if (!source.isPlaying) {
+            lastListenTickMs = 0L
+            return
+        }
+        if (notedSongId != song.videoId) {
+            notedSongId = song.videoId
+            runCatching { MusicLibrary.recordPlayed(song) }
+        }
+        if (lastListenTickMs > 0L) {
+            val heard = (now - lastListenTickMs).coerceIn(0L, 2_000L)
+            if (heard > 0L) {
+                listenPlayedMs += heard
+                runCatching { MusicListeningStore.recordListenedTime(heard, song.videoId) }
+            }
+        }
+        lastListenTickMs = now
+        if (!listenRecorded) {
+            val duration = source.durationMs.takeIf { it > 0L } ?: song.durationMillis()
+            val threshold = if (duration > 0L) minOf(30_000L, duration / 2) else 30_000L
+            if (listenPlayedMs >= threshold) {
+                listenRecorded = true
+                runCatching { MusicListeningStore.record(song) }
+            }
+        }
+    }
+
     fun setFastProgress(enabled: Boolean) = old.setFastProgress(enabled)
     fun refreshSignalPath() = old.refreshSignalPath()
-    fun forceStreamProvider(providerId: String) { forcedProvider = providerId }
+    fun forceStreamProvider(providerId: String) {
+        forcedProvider = providerId
+        val current = _state.value
+        val song = current.song ?: return
+        if (current.index !in current.queue.indices) return
+        MusicStreamResolver.forceProvider(song.videoId, providerId)
+        val positionMs = old.state.value.positionMs.coerceAtLeast(0L)
+        // Reload the current queue item from the same spot through the picked source.
+        old.jumpTo(current.index, positionMs)
+    }
     fun playQueue(songs: List<Song>, startIndex: Int = 0) = old.playQueue(songs, startIndex)
     fun toggle() = old.toggle()
     fun onBluetoothAudioConnected() = Unit
@@ -145,9 +240,9 @@ object MusicPlayer {
     fun jumpTo(index: Int, startPositionMs: Long = 0L) = old.jumpTo(index, startPositionMs)
     fun selectPaused(index: Int) = old.selectPaused(index)
     fun enqueue(song: Song): QueueAddResult = old.enqueue(song)
-    fun playNext(song: Song): QueueAddResult = old.enqueue(song)
+    fun playNext(song: Song): QueueAddResult = old.playNext(song)
     fun removeUpcoming(videoId: String): Boolean = old.removeUpcoming(videoId)
-    fun moveUpcoming(from: Int, to: Int): Boolean = false
+    fun moveUpcoming(from: Int, to: Int): Boolean = old.moveUpcoming(from, to)
     fun clearUpcoming() = old.clearUpcoming()
     fun seekTo(positionMs: Long) = old.seekTo(positionMs)
     fun setRepeatMode(mode: RepeatMode) = old.setRepeatMode(mode)
@@ -217,7 +312,14 @@ object MusicPlayer {
     fun release() = old.release()
     fun persistNow() = old.persistNow()
     fun followAccount() = Unit
-    fun markListened(videoId: String) = old.markListened(videoId)
+    fun markListened(videoId: String) {
+        old.markListened(videoId)
+        listenVideoId = videoId
+        listenPlayedMs = 0L
+        listenRecorded = true
+        lastListenTickMs = 0L
+        notedSongId = videoId
+    }
     internal fun livePositionMs(): Long = old.state.value.positionMs
     internal fun mixItAnalysisFor(song: Song): MusicCrossmixTrackAnalysis? = null
 }

@@ -174,6 +174,19 @@ object TrackMatcher {
      * What an upload may be the video of, surest first: its title and channel as they are, then the act and song its
      * title names. A channel is not always the act ("Artist fans", a label), and a title can print the song in quotes.
      */
+    /** Whether the title is written the way videos are: "Artist - Song", or with a note such as "(Lyric Video)". */
+    fun readsAsVideo(song: Song): Boolean =
+        VIDEO_NOTE.containsMatchIn(song.title) ||
+            UPLOAD_QUOTED.find(song.title)?.let { sharesArtist(it.groupValues[1], song.artist) } == true ||
+            UPLOAD_DASH.find(song.title)?.let { sharesArtist(song.title.substring(0, it.range.first), song.artist) } == true
+
+    private val UPLOAD_DASH = Regex("""\s[-\u2013\u2014]\s""")
+    private val UPLOAD_QUOTED = Regex("""^(.+?)\s["'\u201C\u2018](.+?)["'\u201D\u2019](?=\s|$)(.*)$""")
+    private val VIDEO_NOTE = Regex(
+        """\b(official|lyrics?|music)\s+(\w+\s+)?(video|audio|visuali[sz]er|mv|m/v)\b|[(\[](audio|video|lyrics?|visuali[sz]er|mv|m/v)[)\]]""",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun songsNamedBy(upload: Song): List<Target> {
         val asIs = targetOf(upload)
         fun named(act: String, title: String): Target? =

@@ -358,7 +358,7 @@ object MusicMonochrome {
         saveServers()
         downSince.remove(url)
         rateLimitedUntil.remove(url)
-        misses.keys.removeIf { it.startsWith("$url|") }
+        misses.keys.toList().filter { it.startsWith("$url|") }.forEach { misses.remove(it) }
     }
 
     // ---- lookup ----------------------------------------------------------------------------------

@@ -93,10 +93,18 @@ internal fun MusicIntegrationsScreen(
     val lastFmRejected = stringResource(Res.string.music_src_lastfm_failed_body)
     val lastFmSignedOutText = stringResource(Res.string.music_ui_signed_out_of_last_fm)
 
-    val spotifyLogin = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
+    val spotifyLogin = com.nuvio.app.music.rememberMusicSpotifyLoginLauncher { connected ->
+        if (connected) {
+            runCatching {
+                val oldSession = com.nuvio.app.music.MusicSpotifyWebSession
+                oldSession.init()
+                val cookie = oldSession.cookie()
+                if (cookie.isNotBlank()) {
+                    MusicSpotifyWebSession.save(context, cookie, oldSession.state.value.accountName)
+                    MusicSpotifyWebSync.reset()
+                    MusicSpotifyWebSync.sync(context)
+                }
+            }
             spotifyMessage = spotifyConnectedText
         }
     }
@@ -125,7 +133,7 @@ internal fun MusicIntegrationsScreen(
     }
 
     val signInSpotify: () -> Unit = {
-        spotifyLogin.launch(android.content.Intent(context, SpotifyLoginActivity::class))
+        spotifyLogin()
     }
     val syncSpotify: () -> Unit = {
         spotifyMessage = null

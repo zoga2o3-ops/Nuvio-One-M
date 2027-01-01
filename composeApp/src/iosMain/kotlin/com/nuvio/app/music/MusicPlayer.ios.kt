@@ -43,6 +43,7 @@ import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSURL
 import kotlin.math.min
 import kotlin.time.TimeSource
+import com.nuvio.app.music.next.resolvedMimeType
 
 /**
  * The Music section's iOS player: one AVPlayer fed by the shared queue.
@@ -121,7 +122,6 @@ object MusicPlayer {
         MusicDownloads.init()
         MusicScrobbler.init()
         MusicWebDav.init()
-        MusicAddonRegistry.init()
         MusicNavidrome.init()
         MusicNavidromeSync.init()
         avPlayer = AVPlayer()
@@ -370,7 +370,7 @@ object MusicPlayer {
                 val seed = current.song
                 if (MusicSettings.autoplay.value && seed != null &&
                     seed.localUri == null && seed.videoId.isNotBlank() &&
-                    !MusicAddonRegistry.isAddonTrack(seed.videoId) &&
+                    !com.nuvio.app.music.next.MusicAddonRegistry.isAddonTrack(seed.videoId) &&
                     !MusicDownloads.isDownloaded(seed.videoId)
                 ) {
                     _state.update { it.copy(isBuffering = true) }
@@ -471,6 +471,53 @@ object MusicPlayer {
         originalQueue = if (originalQueue.isEmpty()) queue else originalQueue + song
         persistQueue()
         return QueueAddResult.ADDED
+    }
+
+    /**
+     * Puts a song right after the one that is playing. A copy of it already further down the queue moves up, and
+     * with nothing queued the song just starts.
+     */
+    fun playNext(song: Song): QueueAddResult {
+        if (song.videoId.isBlank()) return QueueAddResult.INVALID
+        ensureInitialized()
+        MusicSettings.init()
+        if (song.isDisliked()) return QueueAddResult.INVALID
+        val current = _state.value
+        if (current.queue.isEmpty() || current.index !in current.queue.indices) {
+            playQueue(listOf(song), 0)
+            return QueueAddResult.STARTED
+        }
+        val playing = current.queue[current.index]
+        if (playing.videoId == song.videoId) return QueueAddResult.ALREADY_QUEUED
+        val without = current.queue.filter { it.videoId != song.videoId }
+        val at = without.indexOfFirst { it.videoId == playing.videoId }
+        if (at < 0) return QueueAddResult.INVALID
+        val queue = without.toMutableList().apply { add(at + 1, song) }
+        _state.update { it.copy(queue = queue, index = at) }
+        originalQueue = if (originalQueue.isEmpty()) queue else originalQueue.filter { it.videoId != song.videoId } + song
+        persistQueue()
+        prefetchNext()
+        return QueueAddResult.ADDED
+    }
+
+    /**
+     * Moves an upcoming track to another place in the queue. Both positions count from the first
+     * upcoming track, the same order [MusicPlaybackState.upNext] lists them in. The playing track stays put.
+     */
+    fun moveUpcoming(from: Int, to: Int): Boolean {
+        val current = _state.value
+        val base = current.index + 1
+        val a = base + from
+        val b = base + to
+        if (from < 0 || to < 0 || a == b || a !in current.queue.indices || b !in current.queue.indices) {
+            return false
+        }
+        val queue = current.queue.toMutableList().apply { add(b, removeAt(a)) }
+        _state.update { it.copy(queue = queue) }
+        if (originalQueue == current.queue) originalQueue = queue
+        persistQueue()
+        prefetchNext()
+        return true
     }
 
     fun removeUpcoming(videoId: String): Boolean {
@@ -605,7 +652,7 @@ object MusicPlayer {
     }
 
     fun startRadio(seed: Song) {
-        if (seed.videoId.isBlank() || MusicAddonRegistry.isAddonTrack(seed.videoId)) return
+        if (seed.videoId.isBlank() || com.nuvio.app.music.next.MusicAddonRegistry.isAddonTrack(seed.videoId)) return
         scope.launch {
             val result = withContext(musicIoDispatcher) {
                 YtMusicRepository.radio(seed.videoId)
@@ -641,7 +688,7 @@ object MusicPlayer {
             song.videoId.startsWith("local:") ||
             song.videoId.startsWith("webdav:") ||
             song.videoId.startsWith("navidrome:") ||
-            MusicAddonRegistry.isAddonTrack(song.videoId) ||
+            com.nuvio.app.music.next.MusicAddonRegistry.isAddonTrack(song.videoId) ||
             MusicDownloads.isDownloaded(song.videoId)
         ) {
             return
@@ -797,6 +844,16 @@ object MusicPlayer {
             result.fold(
                 onSuccess = { stream ->
                     if (_state.value.song?.videoId != song.videoId) return@fold
+                    runCatching {
+                        com.nuvio.app.music.next.MusicStreamResolver.noteResolved(
+                            videoId = song.videoId,
+                            url = stream.url,
+                            headers = stream.headers,
+                            mimeType = stream.mimeType,
+                            sourceName = stream.sourceName,
+                            audioOnly = stream.mimeType?.startsWith("video/") != true,
+                        )
+                    }
                     InAppLogger.info(
                         "Music/Player",
                         "resolved videoId=${song.videoId} source=${sourceLabel(song, stream).orEmpty()} " +
@@ -917,7 +974,7 @@ object MusicPlayer {
             id.startsWith("webdav:") -> "WebDAV"
             id.startsWith("navidrome:") -> "Navidrome"
             id.startsWith("local:") || song.localUri != null -> null
-            MusicAddonRegistry.isAddonTrack(id) -> MusicAddonRegistry.sourceName(id) ?: "Addon"
+            com.nuvio.app.music.next.MusicAddonRegistry.isAddonTrack(id) -> com.nuvio.app.music.next.MusicAddonRegistry.sourceName(id) ?: "Addon"
             else -> "YouTube"
         }
     }
@@ -937,7 +994,7 @@ object MusicPlayer {
                     }
                 }.getOrDefault(localUri)
                 val headers = if (song.videoId.startsWith("webdav:")) {
-                    runCatching { MusicWebDav.headersFor(url) }.getOrDefault(emptyMap())
+                    runCatching { com.nuvio.app.music.next.MusicWebDav.headersFor(url) }.getOrDefault(emptyMap())
                 } else {
                     emptyMap()
                 }
@@ -946,17 +1003,48 @@ object MusicPlayer {
                     ResolvedIosStream(url = url, headers = headers, sourceName = null)
                 )
             }
-            if (MusicAddonRegistry.isAddonTrack(song.videoId)) {
+            if (com.nuvio.app.music.next.MusicAddonRegistry.isAddonTrack(song.videoId)) {
                 return@withContext runCatching {
-                    val stream = MusicAddonRegistry.resolveStream(song.videoId).getOrThrow()
+                    val stream = com.nuvio.app.music.next.MusicAddonRegistry.resolveStream(song.videoId).getOrThrow()
                     activeSourceBypassesQualityCeiling = true
                     ResolvedIosStream(
                         url = stream.url,
                         headers = emptyMap(),
                         mimeType = stream.resolvedMimeType(),
-                        sourceName = stream.sourceName ?: MusicAddonRegistry.sourceName(song.videoId)
+                        sourceName = stream.sourceName ?: com.nuvio.app.music.next.MusicAddonRegistry.sourceName(song.videoId)
                     )
                 }
+            }
+            // A source the listener picked for this song (or sticks from an earlier pick) is asked first.
+            val forced = runCatching { com.nuvio.app.music.next.MusicStreamResolver.resolveForced(song) }.getOrNull()
+            if (forced != null) {
+                activeSourceBypassesQualityCeiling = forced.sourceName != null
+                return@withContext Result.success(
+                    ResolvedIosStream(
+                        url = forced.url,
+                        headers = forced.headers,
+                        mimeType = forced.mimeType,
+                        sourceName = forced.sourceName,
+                    )
+                )
+            }
+            // Source modules that asked to go first play before the lossless source, add-ons and YouTube.
+            val firstModule = runCatching {
+                com.nuvio.app.music.next.MusicModuleSources.resolve(
+                    song,
+                    com.nuvio.app.music.next.MusicModuleSources.FIRST,
+                )
+            }.getOrNull()
+            if (firstModule != null) {
+                activeSourceBypassesQualityCeiling = true
+                return@withContext Result.success(
+                    ResolvedIosStream(
+                        url = firstModule.url,
+                        headers = firstModule.headers,
+                        mimeType = firstModule.mimeType,
+                        sourceName = firstModule.sourceName,
+                    )
+                )
             }
             val fromYouTube: suspend () -> Result<ResolvedIosStream> = {
                 runCatching {
@@ -975,9 +1063,9 @@ object MusicPlayer {
                     )
                 }
             }
-            if (MusicSettings.preferAddonSources.value && !song.isVideo) {
+            val primary = if (MusicSettings.preferAddonSources.value && !song.isVideo) {
                 coroutineScope {
-                    val addon = async { runCatching { MusicAddonRegistry.substitute(song) }.getOrNull() }
+                    val addon = async { runCatching { com.nuvio.app.music.next.MusicAddonRegistry.substitute(song) }.getOrNull() }
                     val youtube = async { fromYouTube() }
                     val substitute = withTimeoutOrNull(6_000L) { addon.await() }
                     if (substitute != null) {
@@ -998,6 +1086,26 @@ object MusicPlayer {
                 }
             } else {
                 fromYouTube()
+            }
+            if (primary.isSuccess) return@withContext primary
+            val fallbackModule = runCatching {
+                com.nuvio.app.music.next.MusicModuleSources.resolve(
+                    song,
+                    com.nuvio.app.music.next.MusicModuleSources.WITH_ADDONS_OR_FALLBACK,
+                )
+            }.getOrNull()
+            if (fallbackModule != null) {
+                activeSourceBypassesQualityCeiling = true
+                Result.success(
+                    ResolvedIosStream(
+                        url = fallbackModule.url,
+                        headers = fallbackModule.headers,
+                        mimeType = fallbackModule.mimeType,
+                        sourceName = fallbackModule.sourceName,
+                    )
+                )
+            } else {
+                primary
             }
         }
 
@@ -1066,7 +1174,7 @@ object MusicPlayer {
             ?: (if (current.repeatMode == RepeatMode.ALL) current.queue.firstOrNull() else null)
             ?: return
         if (next.localUri != null || MusicDownloads.isDownloaded(next.videoId)) return
-        if (MusicAddonRegistry.isAddonTrack(next.videoId)) return
+        if (com.nuvio.app.music.next.MusicAddonRegistry.isAddonTrack(next.videoId)) return
         prefetchJob?.cancel()
         prefetchJob = scope.launch(musicIoDispatcher) {
             runCatching { YtPlayerClient.audioStreams(next.videoId) }
@@ -1098,7 +1206,7 @@ object MusicPlayer {
         )
         if (song != null && retriedFor != song.videoId &&
             song.localUri == null && !MusicDownloads.isDownloaded(song.videoId) &&
-            !MusicAddonRegistry.isAddonTrack(song.videoId)
+            !com.nuvio.app.music.next.MusicAddonRegistry.isAddonTrack(song.videoId)
         ) {
             retriedFor = song.videoId
             InAppLogger.info("Music/Player", "retrying once videoId=${song.videoId} play=$play")

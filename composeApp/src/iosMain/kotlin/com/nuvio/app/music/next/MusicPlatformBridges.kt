@@ -154,11 +154,4 @@ internal object MusicRecognitionService {
     suspend fun recognize(context: Context): MusicRecognitionOutcome = MusicRecognitionOutcome.MicUnavailable
 }
 
-@Composable
-internal fun MusicServiceSignInSheet(
-    service: MusicService,
-    onSignedIn: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    androidx.compose.runtime.LaunchedEffect(service) { onDismiss() }
-}
+

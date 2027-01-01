@@ -25,7 +25,7 @@ interface XmlPullParser {
 }
 
 internal class SimpleXmlPullParser : XmlPullParser {
-    private enum class Token(val type: Int, val tagName: String, val text: String, val selfClosing: Boolean = false)
+    private class Token(val type: Int, val tagName: String, val text: String, val selfClosing: Boolean = false)
 
     private val tokens = ArrayList<Token>()
     private var index = 0

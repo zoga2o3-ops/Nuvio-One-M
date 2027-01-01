@@ -25,6 +25,12 @@ class ConcurrentHashMap<K, V> : MutableMap<K, V> by LinkedHashMap<K, V>() {
         if (existing == null) this[key] = value
         return existing
     }
+    fun remove(key: K, value: V): Boolean {
+        val existing = this[key]
+        if (existing != value) return false
+        this.remove(key)
+        return true
+    }
     fun compute(key: K, remappingFunction: (K, V?) -> V?): V? {
         val next = remappingFunction(key, this[key])
         if (next == null) this.remove(key) else this[key] = next

@@ -39,6 +39,7 @@ internal data class YouTubeTvItem(
     val isVideo: Boolean = false,
     val contentType: String? = null,
     val contentId: String? = null,
+    val setVideoId: String? = null,
 )
 
 internal data class YouTubeTvPage(
@@ -113,6 +114,7 @@ internal fun YouTubeTvItem.toSong(): Song? {
         durationText = durationText?.takeIf { it.isNotBlank() },
         artistId = channelId?.takeIf { it.isNotBlank() },
         isVideo = isVideo,
+        setVideoId = setVideoId?.takeIf { it.isNotBlank() },
     )
 }
 
@@ -552,6 +554,7 @@ internal object YouTubeTvMusicParser {
             channelId = channelId?.takeIf { it.isNotBlank() },
             durationText = (v.o("lengthText")).ytText(),
             isVideo = true,
+            setVideoId = v.s("setVideoId")?.takeIf { it.isNotBlank() },
         )
     }
 

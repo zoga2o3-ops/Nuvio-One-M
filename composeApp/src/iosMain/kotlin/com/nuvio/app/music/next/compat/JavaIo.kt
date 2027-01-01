@@ -1,7 +1,5 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-
 package java.io
 
 import kotlinx.cinterop.CPointer
@@ -97,6 +95,7 @@ open class File {
     }.getOrNull()
 
     val exists: Boolean get() = runCatching { NSFileManager.defaultManager.fileExistsAtPath(path) }.getOrDefault(false)
+    fun exists(): Boolean = exists
     val isDirectory: Boolean get() = (attrs()?.get("NSFileType") as? String) == "NSFileTypeDirectory"
     val isFile: Boolean get() = (attrs()?.get("NSFileType") as? String) == "NSFileTypeRegular"
     val canRead: Boolean get() = exists

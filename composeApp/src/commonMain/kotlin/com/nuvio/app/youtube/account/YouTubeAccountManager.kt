@@ -389,6 +389,46 @@ object YouTubeAccountManager {
         }
     }
 
+    /** Removes one saved account (or brand channel) without touching the others. */
+    fun removeAccount(id: Int, onDone: () -> Unit = {}) {
+        ensureInitialized()
+        scope.launch {
+            runCatching {
+                val session = YouTubeAuthStore.loadSession()
+                val target = session.accounts.firstOrNull { it.id == id }
+                if (target != null) {
+                    val remaining = session.accounts.filterNot { it.id == id }
+                    val nextSelected = if (target.selected) {
+                        remaining.firstOrNull { it.refreshToken.isNotBlank() } ?: remaining.firstOrNull()
+                    } else {
+                        remaining.firstOrNull { it.selected }
+                    }
+                    val updated = YouTubeAuthStore.updateSession { s ->
+                        val accounts = s.accounts.filterNot { it.id == id }.map { it.copy(selected = it.id == nextSelected?.id) }
+                        val keepToken = s.accessTokenAccountId != id
+                        s.copy(
+                            accounts = accounts,
+                            accessToken = if (keepToken) s.accessToken else null,
+                            accessExpiresAtMs = if (keepToken) s.accessExpiresAtMs else 0L,
+                            accessTokenAccountId = if (keepToken) s.accessTokenAccountId else null,
+                        )
+                    }
+                    val linked = nextSelected?.let { runCatching { YouTubeAuthStore.saveLinkedAccount(it) }.getOrNull() }
+                    if (nextSelected == null) runCatching { YouTubeAuthStore.clearLinkedAccount() }
+                    _state.value = buildState(
+                        session = updated,
+                        linked = linked ?: if (nextSelected == null) null else YouTubeAuthStore.loadLinkedAccount(),
+                        checked = true,
+                        code = null,
+                        error = null,
+                    )
+                    pushProfileSync()
+                }
+            }
+            onDone()
+        }
+    }
+
     fun signOut(onDone: () -> Unit = {}) {
         ensureInitialized()
         scope.launch {

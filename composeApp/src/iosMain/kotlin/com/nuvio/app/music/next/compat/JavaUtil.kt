@@ -110,7 +110,7 @@ object Base64 {
         @OptIn(ExperimentalEncodingApi::class)
         fun encodeToString(input: ByteArray): String = KotlinBase64.Default.encode(input)
         @OptIn(ExperimentalEncodingApi::class)
-        fun encode(input: ByteArray): ByteArray = KotlinBase64.Default.encode(input)
+        fun encode(input: ByteArray): ByteArray = KotlinBase64.Default.encode(input).encodeToByteArray()
         fun withoutPadding(): Encoder = this
     }
 
