@@ -51,3 +51,11 @@ internal fun InputStream.copyTo(out: OutputStream, bufferSize: Int = 8192): Long
 }
 
 internal fun File.reader(): StringReader = StringReader(readText())
+
+internal inline fun <T : java.io.Closeable?, R> T.use(block: (T) -> R): R {
+    try {
+        return block(this)
+    } finally {
+        runCatching { this?.close() }
+    }
+}

@@ -51,15 +51,14 @@ internal const val StreamRetryResetMs = 20_000L
  * Errors that usually pass: the network dropped, a request timed out, the server hiccuped. A refused link (403) is
  * handled on its own, and a file that cannot be decoded or a track that does not exist will not get better by waiting.
  */
-internal fun isTransientPlaybackError(errorCode: Int): Boolean = when (errorCode) {
-    androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-    androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-    androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-    androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT,
-    androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-    androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> true
-    else -> false
-}
+internal fun isTransientPlaybackError(errorCode: Int): Boolean = errorCode in setOf(
+    1004, // behind live window
+    2000, // IO unspecified
+    2001, // network connection failed
+    2002, // timeout
+    2003, // bad HTTP status
+    2004, // network connection timeout
+)
 
 /** Waits 1, 2, 4, then 8 seconds between tries; [attempt] counts from 1. */
 internal fun streamRetryDelayMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 3)

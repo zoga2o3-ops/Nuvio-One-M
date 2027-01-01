@@ -248,10 +248,9 @@ internal fun MusicProfilePage(
             runCatching {
                 MusicAccountRepository.init(context)
                 if (MusicAccountRepository.isSignedIn()) {
-                    val account = com.nuvio.app.youtube.YouTubeAccountScopes
-                        .accounts(context, com.nuvio.app.youtube.AccountScope.MUSIC).firstOrNull { it.isSelected }
-                    val name = account?.name?.takeIf { it.isNotBlank() }
-                        ?: account?.email?.takeIf { it.isNotBlank() }
+                    val account = com.nuvio.app.youtube.account.YouTubeAccountManager.state.value
+                    val name = account.accountName?.takeIf { it.isNotBlank() }
+                        ?: account.accounts.firstOrNull { it.selected }?.name?.takeIf { it.isNotBlank() }
                     ProfileIdentity(name, true)
                 } else {
                     ProfileIdentity(null, false)

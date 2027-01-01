@@ -7,10 +7,11 @@ import com.nuvio.app.music.engine.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /** Looks for a larger catalogue cover when the YouTube Music thumbnail is visibly soft. */
 internal object MusicArtworkResolver {
@@ -95,18 +96,20 @@ internal object MusicArtworkResolver {
         return null
     }
 
+    private val http by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.SECONDS)
+            .build()
+    }
+
     private fun getJson(url: String): JSONObject {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 3_000
-        connection.readTimeout = 3_000
-        connection.setRequestProperty("User-Agent", "NuvioOne/1.0 (Android)")
-        return try {
-            if (connection.responseCode !in 200..299) error("Artwork lookup returned ${connection.responseCode}")
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val request = Request.Builder().url(url).header("User-Agent", "NuvioOne/1.0 (iOS)").build()
+        return http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("Artwork lookup returned ${response.code}")
+            val body = response.body?.string().orEmpty()
             require(body.length <= 1_000_000) { "Artwork response too large" }
             JSONObject(body)
-        } finally {
-            connection.disconnect()
         }
     }
 

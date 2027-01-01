@@ -4,6 +4,8 @@ import com.nuvio.app.music.next.Thread
 import com.nuvio.app.music.next.Charsets
 import com.nuvio.app.music.next.toByteArray
 import com.nuvio.app.music.next.format
+import com.nuvio.app.music.next.toString
+import com.nuvio.app.music.next.use
 import com.nuvio.app.music.next.javaClass
 
 import java.net.URLEncoder

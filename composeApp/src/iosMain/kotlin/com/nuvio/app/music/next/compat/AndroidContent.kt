@@ -304,6 +304,11 @@ class Intent {
     fun getStringExtra(key: String): String? = extras[key] as? String
     fun getBooleanExtra(key: String, defaultValue: Boolean): Boolean = extras[key] as? Boolean ?: defaultValue
     fun getIntExtra(key: String, defaultValue: Int): Int = extras[key] as? Int ?: defaultValue
+
+    companion object {
+        const val FLAG_ACTIVITY_NEW_TASK = 0x10000000
+        const val FLAG_ACTIVITY_CLEAR_TOP = 0x04000000
+    }
 }
 
 class ClipData private constructor(private val items: List<Item>) {

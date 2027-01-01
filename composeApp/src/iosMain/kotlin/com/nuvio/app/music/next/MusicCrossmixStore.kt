@@ -27,10 +27,7 @@ import java.security.MessageDigest
  * is asked for, which saves it with a key.
  */
 class MusicCrossmixStore(private val directory: File) {
-    private val memory = object : LinkedHashMap<String, MusicCrossmixTrackAnalysis>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MusicCrossmixTrackAnalysis>?): Boolean =
-            size > MaxInMemory
-    }
+    private val memory = LinkedHashMap<String, MusicCrossmixTrackAnalysis>()
 
     /** at most two songs are read at once, so the playing song and the next one never queue behind a long decode */
     private val slots = Semaphore(MaxConcurrentReads)
@@ -118,7 +115,14 @@ class MusicCrossmixStore(private val directory: File) {
     }
 
     private fun remember(key: String, analysis: MusicCrossmixTrackAnalysis) {
-        synchronized(memory) { memory[key] = analysis }
+        synchronized(memory) {
+            memory.remove(key)
+            memory[key] = analysis
+            while (memory.size > MaxInMemory) {
+                val eldest = memory.keys.firstOrNull() ?: break
+                memory.remove(eldest)
+            }
+        }
     }
 
     private fun fileFor(key: String): File {

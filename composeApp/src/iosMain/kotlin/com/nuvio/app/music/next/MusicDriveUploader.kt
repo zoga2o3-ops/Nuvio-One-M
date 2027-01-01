@@ -21,7 +21,6 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
-import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -435,12 +434,12 @@ object MusicDriveUploader {
             override fun contentType() = mime.toMediaType()
             override fun contentLength() = uploadLength
             override fun writeTo(sink: BufferedSink) {
-                if (temp != null) {
-                    FileInputStream(temp).source().use { sink.writeAll(it) }
+                val bytes = if (temp != null) {
+                    FileInputStream(temp).readBytes()
                 } else {
-                    openStream(app, track)?.source()?.use { sink.writeAll(it) }
-                        ?: error("can't open file")
+                    openStream(app, track)?.readBytes() ?: error("can't open file")
                 }
+                sink.write(bytes)
             }
         }
         val response = executeRaw(

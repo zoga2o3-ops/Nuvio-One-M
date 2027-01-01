@@ -458,6 +458,40 @@ object YtMusicRepository {
     }
 
     /**
+     * The song that [upload], a liked video, is the video of. Null when the upload is the song itself or no song surely
+     * matches; a failure when YouTube did not answer, which says nothing about the upload.
+     */
+    suspend fun songOfUpload(upload: Song): Result<Song?> = try {
+        val asked = upload.copy(isVideo = true, artist = InnertubeParser.stripHandles(upload.artist) ?: upload.artist)
+        val page = Innertube.next(asked.videoId)
+        val pair = InnertubeParser.parseVersionPair(page, asked.videoId, wantAudio = true)
+        when {
+            InnertubeParser.parseUploadType(page, asked.videoId) == TrackMatcher.AUDIO_ONLY_UPLOAD -> Result.success(null)
+            pair != null -> Result.success(pair.song)
+            else -> Result.success(searchSongOf(asked))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private suspend fun searchSongOf(upload: Song): Song? {
+        val asked = HashSet<String>()
+        for (target in TrackMatcher.songsNamedBy(upload)) {
+            val query = TrackMatcher.queries(target).firstOrNull() ?: continue
+            if (!asked.add(query)) continue
+            val candidates = search(query, SearchFilter.SONGS).getOrThrow()
+                .filterIsInstance<SearchResult.Track>()
+                .map { it.song }
+            TrackMatcher.bestOfficialAudioForVideo(candidates, target)
+                ?.takeIf { !it.isVideo && it.videoId != upload.videoId }
+                ?.let { return it }
+        }
+        return null
+    }
+
+    /**
      * The inverse of [resolveAudio]: finds the video/music-video version of an
      * audio-only track, used when switching back from audio to video.
      * Resolves an audio-only track to its video version.
@@ -641,6 +675,13 @@ object YtMusicRepository {
             InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
         }
 
+    /** The songs YouTube Music files as related to [videoId]: closer to that one song than its radio is. */
+    suspend fun relatedSongs(videoId: String): Result<List<Song>> = call("related:$videoId") {
+        InnertubeParser.parseRelatedBrowseId(Innertube.next(videoId))
+            ?.let { InnertubeParser.parseRelatedSongs(Innertube.browse(it)) }
+            .orEmpty()
+    }
+
     /**
      * The page of the artist called exactly [name], or null when there is none.
      *
@@ -674,6 +715,10 @@ object YtMusicRepository {
      * queue often don't — and the credits in the player have to lead somewhere
      * either way. A track's own watch queue entry always names both.
      */
+    /** The `OLAK5uy_.` playlist behind an album's page, or null when the page names none. */
+    suspend fun albumPlaylistId(browseId: String): Result<String?> =
+        call("album-playlist:$browseId") { InnertubeParser.parseAlbumPlaylistId(Innertube.browse(browseId)) }
+
     suspend fun trackLinks(videoId: String): Result<Song> = call("links:$videoId") {
         InnertubeParser.parseWatchQueue(Innertube.next(videoId))
             .firstOrNull { it.videoId == videoId }

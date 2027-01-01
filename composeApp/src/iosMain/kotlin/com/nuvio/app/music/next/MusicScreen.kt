@@ -505,22 +505,6 @@ private fun MusicScreenContent() {
     // video is let go so it can turn, and the app's own setting is put back when Music is left.
     val phoneScreen = isPhoneScreen()
     val videoFullScreen = musicVideo != null && !musicVideoMinimized
-    val hostActivity = musicAppContext().let { context ->
-        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-            .filterIsInstance<android.app.Activity>()
-            .firstOrNull()
-    }
-    androidx.compose.runtime.DisposableEffect(hostActivity, phoneScreen, videoFullScreen) {
-        val owner = Any()
-        val wanted = musicRequestedOrientation(phoneScreen, videoFullScreen)
-        if (hostActivity != null && wanted != null) {
-            com.nuvio.app.features.player.OrientationClaims.claim(hostActivity, owner, wanted)
-        }
-        onDispose {
-            if (hostActivity != null) com.nuvio.app.features.player.OrientationClaims.release(hostActivity, owner)
-        }
-    }
-
     // Re-anchor focus to the selected top tab whenever the tab changes or an overlay closes.
     // Without this, tapping a tab (which does not move focus) or closing Integrations leaves
     // the remote with no focused control, and the next D-pad press lands somewhere random.
@@ -1944,7 +1928,3 @@ private fun browseTypeOf(browseId: String): BrowseType = when {
         browseId.startsWith("OLAK5uy") -> BrowseType.PLAYLIST
     else -> BrowseType.OTHER
 }
-
-/** The orientation Music asks the activity for: upright on a phone, except while a music video is open full screen. */
-internal fun musicRequestedOrientation(phone: Boolean, videoFullScreen: Boolean): Int? =
-    if (phone && !videoFullScreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else null

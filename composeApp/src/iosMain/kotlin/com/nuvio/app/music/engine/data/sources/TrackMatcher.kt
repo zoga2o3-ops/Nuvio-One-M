@@ -38,6 +38,7 @@ import com.nuvio.app.music.engine.data.platformNormalizeNfkc
  * rules a candidate out however well its title reads.
  */
 object TrackMatcher {
+    const val AUDIO_ONLY_UPLOAD = "MUSIC_VIDEO_TYPE_ATV"
 
     /** The recording being looked for, as much of it as the queue knows. */
     data class Target(
@@ -168,6 +169,26 @@ object TrackMatcher {
             .firstOrNull()
             ?.first
     }
+
+    /**
+     * What an upload may be the video of, surest first: its title and channel as they are, then the act and song its
+     * title names. A channel is not always the act ("Artist fans", a label), and a title can print the song in quotes.
+     */
+    fun songsNamedBy(upload: Song): List<Target> {
+        val asIs = targetOf(upload)
+        fun named(act: String, title: String): Target? =
+            if (act.isBlank() || title.isBlank()) null else asIs.copy(title = title.trim(), artist = "${act.trim()}, ${upload.artist}")
+        val dashed = UPLOAD_DASH.find(upload.title)?.let { dash ->
+            named(upload.title.substring(0, dash.range.first), upload.title.substring(dash.range.last + 1))
+        }
+        val quoted = UPLOAD_QUOTED.find(upload.title)?.let { match ->
+            named(match.groupValues[1], "${match.groupValues[2]} (${match.groupValues[3].filterNot { it in "()[]" }})")
+        }
+        return listOfNotNull(asIs, dashed, quoted).distinct()
+    }
+
+    private val UPLOAD_DASH = Regex("""\s[-\u2013\u2014]\s""")
+    private val UPLOAD_QUOTED = Regex("""^(.+?)\s["'\u201C\u2018](.+?)["'\u201D\u2019](?=\s|$)(.*)$""")
 
     /**
      * Every candidate that really is [target], most confident first.
