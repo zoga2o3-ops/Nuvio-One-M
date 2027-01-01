@@ -1,6 +1,9 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 /** Minimal charset wrapper for the JVM-style text helpers used by the portable Music code. */
+@HideFromSwift
 class Charset(val name: String) {
     fun name(): String = name
     override fun toString(): String = name
@@ -8,6 +11,7 @@ class Charset(val name: String) {
     override fun hashCode(): Int = name.hashCode()
 }
 
+@HideFromSwift
 object Charsets {
     val UTF_8 = Charset("UTF-8")
     val ISO_8859_1 = Charset("ISO-8859-1")
@@ -65,8 +69,13 @@ internal fun musicDecode(bytes: ByteArray, charset: Charset, offset: Int = 0, le
     else -> bytes.decodeToString(offset, offset + length)
 }
 
+@HideFromSwift
 fun String.toByteArray(): ByteArray = encodeToByteArray()
+@HideFromSwift
 fun String.toByteArray(charset: Charset): ByteArray = musicEncode(this, charset)
+@HideFromSwift
 fun ByteArray.toString(charset: Charset): String = musicDecode(this, charset)
+@HideFromSwift
 fun String.toByteArray(charset: String): ByteArray = musicEncode(this, Charset(charset))
+@HideFromSwift
 fun ByteArray.toString(charset: String): String = musicDecode(this, Charset(charset))

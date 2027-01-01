@@ -2,6 +2,8 @@
 
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,12 +24,14 @@ import kotlin.time.TimeSource
     AnnotationTarget.CONSTRUCTOR,
 )
 @Retention(AnnotationRetention.SOURCE)
+@HideFromSwift
 annotation class Synchronized
 
 @PublishedApi
 internal val musicCompatGlobalLock = NSRecursiveLock()
 
 /** Kotlin/Native has no JVM `synchronized`; this reentrant global monitor keeps the ported code's locking valid. */
+@HideFromSwift
 inline fun <R> synchronized(@Suppress("UNUSED_PARAMETER") lock: Any, block: () -> R): R {
     musicCompatGlobalLock.lock()
     try {
@@ -37,10 +41,13 @@ inline fun <R> synchronized(@Suppress("UNUSED_PARAMETER") lock: Any, block: () -
     }
 }
 
+@HideFromSwift
 fun musicAppContext(): android.content.Context = android.content.musicAppContext()
 
+@HideFromSwift
 class InterruptedException(message: String? = null) : Exception(message)
 
+@HideFromSwift
 object System {
     fun currentTimeMillis(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
     fun nanoTime(): Long = elapsedClock.elapsedNow().inWholeNanoseconds
@@ -51,10 +58,12 @@ private val elapsedClock = TimeSource.Monotonic.markNow()
 internal fun musicCurrentTimeMillis(): Long = System.currentTimeMillis()
 internal fun musicElapsedRealtimeMs(): Long = elapsedClock.elapsedNow().inWholeMilliseconds
 
+@HideFromSwift
 fun interface Runnable {
     fun run()
 }
 
+@HideFromSwift
 class Thread(private val runnable: Runnable?, val name: String = "") {
     var isDaemon: Boolean = false
     val stackTrace: String get() = ""
@@ -75,6 +84,7 @@ class Thread(private val runnable: Runnable?, val name: String = "") {
     }
 }
 
+@HideFromSwift
 fun thread(start: Boolean = true, isDaemon: Boolean = false, name: String? = null, block: () -> Unit): Thread {
     val worker = Thread({ block() }, name ?: "")
     worker.isDaemon = isDaemon
@@ -91,6 +101,7 @@ internal fun <K, V> MutableMap<K, V>.putIfAbsent(key: K, value: V): V? {
 internal fun <K : Comparable<K>, V> Map<K, V>.toSortedMap(): Map<K, V> =
     entries.sortedBy { it.key }.associate { it.key to it.value }
 
+@HideFromSwift
 class JavaClass(val simpleName: String)
 
 internal val Any.javaClass: JavaClass
