@@ -147,7 +147,7 @@ class JSONObject() {
     fun toMap(): Map<String, Any?> = map.toMap()
 
     companion object {
-        val NULL: Any = JsonNullSentinel
+        internal val NULL: Any = JsonNullSentinel
         fun numberToString(number: Number): String = number.toString()
         internal fun toInt(value: Any?, key: String): Int = toIntOrNull(value) ?: throw JSONException("Not an int: $key = $value")
         internal fun toLong(value: Any?, key: String): Long = toLongOrNull(value) ?: throw JSONException("Not a long: $key = $value")

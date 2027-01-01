@@ -8,7 +8,7 @@ import com.nuvio.app.music.next.Charsets
 import com.nuvio.app.music.next.musicDecode
 import com.nuvio.app.music.next.musicEncode
 
-object Log {
+internal object Log {
     const val VERBOSE = 2
     const val DEBUG = 3
     const val INFO = 4
