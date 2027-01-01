@@ -146,6 +146,14 @@ object MusicPlayer {
     fun init(context: Context) {
         val app = context.applicationContext
         this.context = app
+        runCatching {
+            MusicSettings.init(app)
+            // iOS exports into the Files-visible Documents/MusicExports folder; seed the folder gate so the
+            // shared Downloads screen does not wait for an Android SAF folder picker that iOS does not have.
+            if (MusicSettings.exportTreeUri.value == null) {
+                MusicSettings.setExportTreeUri("Documents/MusicExports")
+            }
+        }
         runCatching { MusicLibrary.init(app) }
         runCatching { MusicListeningStore.init(app) }
         runCatching { MusicTasteSignals.init(app) }

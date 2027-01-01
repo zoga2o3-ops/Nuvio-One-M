@@ -560,6 +560,7 @@ object MusicSettings {
         val store = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = store
+        migrateLegacySettings(store)
         _chosenAudioQuality.value = runCatching {
             MusicAudioQuality.valueOf(store.getString(KEY_QUALITY, null).orEmpty())
         }.getOrDefault(MusicAudioQuality.HIGH)
@@ -674,6 +675,44 @@ object MusicSettings {
             _dataSaverEnabled.value,
         )
         if (reapplyToPlayer && qualityChanged) applyQualityToPlayer()
+    }
+
+    /** Copies the player preferences saved by the previous iOS Music build into the new store once. */
+    private fun migrateLegacySettings(store: SharedPreferences) {
+        if (store.getBoolean("legacy_music_migrated", false)) return
+        runCatching {
+            val legacy = com.nuvio.app.music.MusicPrefs
+            val legacyName = "nuvio_music_settings"
+            val editor = store.edit()
+            fun copyString(key: String) {
+                if (store.contains(key)) return
+                legacy.getString(legacyName, key)?.takeIf { it.isNotBlank() }?.let { editor.putString(key, it) }
+            }
+            fun copyBool(key: String, default: Boolean) {
+                if (store.contains(key)) return
+                editor.putBoolean(key, legacy.getBoolean(legacyName, key, default))
+            }
+            fun copyInt(key: String, default: Int) {
+                if (store.contains(key)) return
+                editor.putInt(key, legacy.getInt(legacyName, key, default))
+            }
+            copyString(KEY_QUALITY)
+            copyString(KEY_EQUALIZER)
+            copyString(KEY_DOWNLOAD_QUALITY)
+            copyString(KEY_EXPORT_TREE_URI)
+            copyBool(KEY_AUTOPLAY, true)
+            copyBool(KEY_SKIP_SILENCE, false)
+            copyBool(KEY_WIFI_ONLY_DOWNLOADS, true)
+            copyBool(KEY_PREFER_ADDON_SOURCES, true)
+            copyBool(KEY_BIT_PERFECT_USB, false)
+            copyBool(KEY_FILTER_EXPLICIT, false)
+            copyBool(KEY_FILTER_EXPLICIT_LYRICS, false)
+            copyInt(KEY_FADE, 0)
+            if (!store.contains(KEY_SPEED)) {
+                editor.putFloat(KEY_SPEED, legacy.getFloat(legacyName, KEY_SPEED, 1.0f))
+            }
+            editor.putBoolean("legacy_music_migrated", true).apply()
+        }
     }
 
     /** Hands the quality in use to the player, on the main thread. */

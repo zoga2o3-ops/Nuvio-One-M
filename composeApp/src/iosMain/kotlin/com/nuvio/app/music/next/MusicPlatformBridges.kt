@@ -138,20 +138,6 @@ internal object MusicTilt {
 @Composable
 internal fun rememberTilt(enabled: Boolean): State<Offset> = remember { mutableStateOf(Offset.Zero) }
 
-internal object MusicWebCheck {
-    fun run(context: Context, pageUrl: String, tokenField: String, site: String = "Monochrome"): String? = null
-    fun challengeFor(context: Context): MonochromeChallenge = object : MonochromeChallenge {
-        override suspend fun token(pageUrl: String, tokenField: String): String? = null
-    }
-    fun screenShowing(showing: Boolean) = Unit
-}
 
-@Composable
-internal fun MusicWebCheckCard() = Unit
-
-internal object MusicRecognitionService {
-    fun hasRecordPermission(context: Context): Boolean = true
-    suspend fun recognize(context: Context): MusicRecognitionOutcome = MusicRecognitionOutcome.MicUnavailable
-}
 
 

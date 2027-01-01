@@ -451,6 +451,7 @@ object MusicAddonRegistry {
         MusicLosslessOutput.init(app)
         if (loaded) return
         prefs = MusicSecurePreferences.open(app, SECURE_PREFS, PLAIN_PREFS, LEGACY_PREFS)
+        migrateLegacyAddons(prefs)
         loaded = true
         load()
     }
@@ -764,6 +765,19 @@ object MusicAddonRegistry {
 
     private fun clientFor(config: MusicAddonConfig): MusicAddonClient =
         clients.getOrPut(config.id) { MusicAddonClient(config.baseUrl, config.quality) }
+
+    /** Moves the add-ons configured by the previous iOS Music build into the new store once. */
+    private fun migrateLegacyAddons(store: SharedPreferences) {
+        if (store.getBoolean("legacy_addons_migrated", false)) return
+        runCatching {
+            if (!store.contains(KEY_CONFIGS)) {
+                com.nuvio.app.music.MusicPrefs.getString(SECURE_PREFS, KEY_CONFIGS)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { store.edit().putString(KEY_CONFIGS, it).apply() }
+            }
+            store.edit().putBoolean("legacy_addons_migrated", true).apply()
+        }
+    }
 
     private fun load() {
         val store = prefs ?: return

@@ -208,6 +208,7 @@ object MusicLibrary {
         prefs = store
         MusicAccountData.init(context)
         slot = MusicAccountData.slot.value
+        migrateLegacyLibrary(store)
         MusicServicePush.init(context)
         MusicLikedVersions.init(context)
         _liked.value = decode(store.getString(KEY_LIKED, null), emptyList<StoredSong>())
@@ -217,6 +218,36 @@ object MusicLibrary {
             val importedSongs = filled.filter { it.imported }.flatMap { p -> p.songs.map { it.toSong() } }
             addLikedSongs(importedSongs)
             store.edit().putBoolean(KEY_IMPORTS_LIKED, true).apply()
+        }
+    }
+
+    /**
+     * One-time move of the liked songs, playlists and recents saved by the previous iOS Music build
+     * (which kept them in the legacy MusicPrefs namespace) into the new store.
+     */
+    private fun migrateLegacyLibrary(store: SharedPreferences) {
+        if (store.getBoolean("legacy_music_migrated", false)) return
+        runCatching {
+            val legacy = com.nuvio.app.music.MusicPrefs
+            val editor = store.edit()
+            if (!store.contains(KEY_LIKED)) {
+                legacy.getString("nuvio_music_library", KEY_LIKED)?.takeIf { it.isNotBlank() }?.let {
+                    editor.putString(KEY_LIKED, it)
+                }
+            }
+            val recentsKey = keyOf(KEY_RECENTS)
+            if (!store.contains(recentsKey)) {
+                legacy.getString("nuvio_music_library", KEY_RECENTS)?.takeIf { it.isNotBlank() }?.let {
+                    editor.putString(recentsKey, it)
+                }
+            }
+            val playlistsKey = keyOf(KEY_PLAYLISTS)
+            if (!store.contains(playlistsKey)) {
+                legacy.getString("nuvio_music_library", KEY_PLAYLISTS)?.takeIf { it.isNotBlank() }?.let {
+                    editor.putString(playlistsKey, it)
+                }
+            }
+            editor.putBoolean("legacy_music_migrated", true).apply()
         }
     }
 

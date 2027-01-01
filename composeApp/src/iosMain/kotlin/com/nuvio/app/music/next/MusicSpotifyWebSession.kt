@@ -33,8 +33,21 @@ object MusicSpotifyWebSession {
             PREFS_PLAIN
         )
         prefs = store
-        val cookie = store.getString(KEY_COOKIE, null).orEmpty()
-        val name = store.getString(KEY_NAME, null).orEmpty()
+        var cookie = store.getString(KEY_COOKIE, null).orEmpty()
+        var name = store.getString(KEY_NAME, null).orEmpty()
+        if (cookie.isBlank()) {
+            runCatching {
+                val legacy = com.nuvio.app.music.MusicSpotifyWebSession
+                legacy.init()
+                val oldCookie = legacy.cookie()
+                if (oldCookie.isNotBlank()) {
+                    val oldName = legacy.state.value.accountName.orEmpty()
+                    store.edit().putString(KEY_COOKIE, oldCookie).putString(KEY_NAME, oldName).apply()
+                    cookie = oldCookie
+                    name = oldName
+                }
+            }
+        }
         _state.value = SpotifyWebSessionState(
             connected = cookie.isNotBlank(),
             accountName = name.takeIf { it.isNotBlank() }
