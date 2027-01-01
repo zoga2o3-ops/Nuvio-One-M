@@ -40,14 +40,35 @@ internal object MusicStreamCache {
     fun cacheDir(context: Context): File =
         File(context.applicationContext.cacheDir, DIR_NAME).apply { mkdirs() }
 
-    private fun fileFor(context: Context, videoId: String): File {
+    private fun baseName(videoId: String): String {
         val safe = videoId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(48).ifEmpty { "track" }
-        return File(cacheDir(context), "${safe}_${videoId.hashCode().toUInt().toString(16)}.audio")
+        return "${safe}_${videoId.hashCode().toUInt().toString(16)}"
     }
 
+    private fun extensionFor(mimeType: String?): String {
+        val mime = mimeType?.lowercase().orEmpty()
+        return when {
+            mime.contains("mpeg") || mime.contains("mp3") -> ".mp3"
+            mime.contains("webm") -> ".webm"
+            mime.contains("flac") -> ".flac"
+            mime.contains("ogg") || mime.contains("opus") -> ".ogg"
+            mime.contains("wav") -> ".wav"
+            mime.contains("aac") -> ".aac"
+            else -> ".m4a"
+        }
+    }
+
+    private fun fileFor(context: Context, videoId: String, mimeType: String?): File =
+        File(cacheDir(context), baseName(videoId) + extensionFor(mimeType))
+
     fun cachedPath(videoId: String): String? {
-        val file = fileFor(musicAppContext(), videoId)
-        return if (file.exists() && file.length() > 0L) file.absolutePath else null
+        val dir = cacheDir(musicAppContext())
+        val prefix = baseName(videoId) + "."
+        val file = dir.listFiles()
+            ?.filter { it.name.startsWith(prefix) && !it.name.endsWith(".tmp") && it.exists() && it.length() > 0L }
+            ?.firstOrNull()
+            ?: return null
+        return file.absolutePath
     }
 
     fun isCacheable(mimeType: String?, url: String): Boolean {
@@ -73,7 +94,7 @@ internal object MusicStreamCache {
         if (!isCacheable(mimeType, url)) return
         if (runCatching { com.nuvio.app.music.MusicDownloads.isDownloaded(videoId) }.getOrDefault(false)) return
         val context = musicAppContext()
-        if (fileFor(context, videoId).exists()) return
+        if (cachedPath(videoId) != null) return
         synchronized(active) {
             if (active[videoId] == true) return
             active[videoId] = true
@@ -83,7 +104,7 @@ internal object MusicStreamCache {
                 // let the playing stream start first
                 delay(1_500L)
                 gate.withLock {
-                    if (fileFor(context, videoId).exists()) return@withLock
+                    if (cachedPath(videoId) != null) return@withLock
                     val builder = Request.Builder().url(url)
                     headers.forEach { (name, value) -> builder.header(name, value) }
                     val request = builder.build()
@@ -95,7 +116,7 @@ internal object MusicStreamCache {
                             body
                         }
                     }.getOrNull() ?: return@withLock
-                    val target = fileFor(context, videoId)
+                    val target = fileFor(context, videoId, mimeType)
                     val temp = File(target.parentFile, target.name + ".tmp")
                     runCatching {
                         temp.writeBytes(bytes)
