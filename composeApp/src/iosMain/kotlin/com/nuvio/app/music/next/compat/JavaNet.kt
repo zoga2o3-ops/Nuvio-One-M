@@ -2,6 +2,8 @@
 
 package java.net
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import platform.Foundation.NSData
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLSession
@@ -9,6 +11,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import com.nuvio.app.music.next.musicDecode
 
+@HideFromSwift
 object URLEncoder {
     fun encode(value: String, charset: String): String {
         val bytes = value.encodeToByteArray()
@@ -25,6 +28,7 @@ object URLEncoder {
     private const val HEX = "0123456789ABCDEF"
 }
 
+@HideFromSwift
 object URLDecoder {
     fun decode(value: String, charset: String): String {
         val out = ArrayList<Byte>(value.length)
@@ -54,6 +58,7 @@ object URLDecoder {
     }
 }
 
+@HideFromSwift
 class URI(raw: String) {
     val raw: String = raw
     var scheme: String? = null
@@ -136,6 +141,7 @@ class URI(raw: String) {
     override fun toString(): String = raw
 }
 
+@HideFromSwift
 class URL(val spec: String) {
     val uri = URI(spec)
     val protocol: String get() = uri.scheme ?: ""
@@ -145,6 +151,7 @@ class URL(val spec: String) {
     fun openStream(): java.io.InputStream = throw java.io.IOException("Network streams are not implemented by java.net.URL")
 }
 
+@HideFromSwift
 open class URLConnection(val url: URL) {
     var connectTimeout: Int = 0
     var readTimeout: Int = 0
@@ -167,6 +174,7 @@ open class URLConnection(val url: URL) {
     }
 }
 
+@HideFromSwift
 class HttpURLConnection(url: URL) : URLConnection(url) {
     var responseCode: Int = 0
     var requestMethod: String = "GET"
@@ -175,6 +183,7 @@ class HttpURLConnection(url: URL) : URLConnection(url) {
     override fun getInputStream(): java.io.InputStream = throw java.io.IOException("not connected")
 }
 
+@HideFromSwift
 open class InetAddress internal constructor(val hostAddress: String, val address: ByteArray) {
     val isAnyLocalAddress: Boolean get() = hostAddress == "0.0.0.0" || hostAddress == "::"
     val isLoopbackAddress: Boolean get() = hostAddress.startsWith("127.") || hostAddress == "::1" || hostAddress == "localhost"
@@ -205,9 +214,12 @@ open class InetAddress internal constructor(val hostAddress: String, val address
     }
 }
 
+@HideFromSwift
 class Inet4Address(host: String, bytes: ByteArray) : InetAddress(host, bytes)
+@HideFromSwift
 class Inet6Address(host: String, bytes: ByteArray) : InetAddress(host, bytes)
 
+@HideFromSwift
 class NetworkInterface private constructor(
     val name: String,
     val inetAddresses: List<InetAddress>,

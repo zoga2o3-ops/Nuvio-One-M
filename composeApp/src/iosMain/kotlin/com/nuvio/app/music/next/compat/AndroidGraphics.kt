@@ -1,7 +1,10 @@
 package android.graphics
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import java.io.File
 
+@HideFromSwift
 class Typeface private constructor() {
     companion object {
         val DEFAULT: Typeface = Typeface()

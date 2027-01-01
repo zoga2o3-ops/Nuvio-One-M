@@ -2,6 +2,8 @@
 
 package java.text
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import platform.Foundation.NSDate
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.NSDateFormatter
@@ -16,6 +18,7 @@ import platform.Foundation.precomposedStringWithCompatibilityMapping
 import platform.Foundation.create
 import platform.Foundation.timeIntervalSince1970
 
+@HideFromSwift
 object Normalizer {
     enum class Form { NFC, NFD, NFKC, NFKD }
     fun normalize(text: String, form: Form): String = when (form) {
@@ -24,6 +27,7 @@ object Normalizer {
     }
 }
 
+@HideFromSwift
 open class SimpleDateFormat(
     private val pattern: String,
     private val locale: java.util.Locale? = null,
@@ -37,6 +41,7 @@ open class SimpleDateFormat(
     }
 }
 
+@HideFromSwift
 open class DateFormat {
     private val formatter: NSDateFormatter
 

@@ -2,6 +2,8 @@
 
 package android.util
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.music.next.Charset
 import com.nuvio.app.music.next.Charsets
@@ -32,6 +34,7 @@ internal object Log {
     fun getStackTraceString(tr: Throwable): String = tr.stackTraceToString()
 }
 
+@HideFromSwift
 object Base64 {
     const val DEFAULT = 0
     const val NO_PADDING = 1

@@ -1,12 +1,16 @@
 package java.time.temporal
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import java.time.LocalDate
 import java.time.musicDaysFromCivil
 
+@HideFromSwift
 interface TemporalField {
     fun getFrom(date: LocalDate): Long
 }
 
+@HideFromSwift
 object IsoFields {
     val WEEK_BASED_YEAR: TemporalField = object : TemporalField {
         override fun getFrom(date: LocalDate): Long = isoWeek(date).first.toLong()

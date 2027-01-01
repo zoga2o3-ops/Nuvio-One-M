@@ -1,5 +1,8 @@
 package android.text.format
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
+@HideFromSwift
 object DateUtils {
     const val SECOND_IN_MILLIS = 1_000L
     const val MINUTE_IN_MILLIS = 60_000L
@@ -27,6 +30,7 @@ object DateUtils {
     }
 }
 
+@HideFromSwift
 object DateFormat {
     fun getBestDateTimePattern(locale: java.util.Locale?, skeleton: String): String =
         if (skeleton.contains('j', ignoreCase = true)) "HH:mm" else skeleton

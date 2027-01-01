@@ -1,5 +1,8 @@
 package android.media
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
+@HideFromSwift
 class AudioManager {
     fun getStreamMaxVolume(streamType: Int): Int = 15
     fun getStreamVolume(streamType: Int): Int = 10

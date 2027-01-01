@@ -1,5 +1,7 @@
 package org.json
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -10,6 +12,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
+@HideFromSwift
 class JSONException(message: String? = null) : Exception(message)
 
 private object JsonNullSentinel {
@@ -40,6 +43,7 @@ private fun fromElement(element: JsonElement): Any? = when (element) {
     }
 }
 
+@HideFromSwift
 class JSONObject() {
     internal val map: LinkedHashMap<String, Any?> = LinkedHashMap()
 
@@ -180,6 +184,7 @@ class JSONObject() {
     }
 }
 
+@HideFromSwift
 class JSONArray() {
     internal val list: MutableList<Any?> = ArrayList()
 

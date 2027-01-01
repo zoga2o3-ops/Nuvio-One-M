@@ -1,3 +1,3 @@
 package android.content.pm
 
-typealias PackageManager = android.content.PackageManager
+internal typealias PackageManager = android.content.PackageManager

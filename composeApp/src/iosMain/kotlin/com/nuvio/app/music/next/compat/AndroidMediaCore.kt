@@ -1,5 +1,8 @@
 package android
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
+@HideFromSwift
 object Manifest {
     object permission {
         const val READ_MEDIA_AUDIO = "android.permission.READ_MEDIA_AUDIO"

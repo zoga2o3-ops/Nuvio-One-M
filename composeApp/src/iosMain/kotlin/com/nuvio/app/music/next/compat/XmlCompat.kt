@@ -1,7 +1,10 @@
 package org.xmlpull.v1
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import java.io.StringReader
 
+@HideFromSwift
 interface XmlPullParser {
     fun setFeature(name: String, state: Boolean)
     fun setInput(reader: Any?)

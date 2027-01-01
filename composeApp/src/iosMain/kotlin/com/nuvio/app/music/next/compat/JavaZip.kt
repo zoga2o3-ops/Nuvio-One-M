@@ -2,6 +2,8 @@
 
 package java.util.zip
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -29,8 +31,10 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 
+@HideFromSwift
 class ZipException(message: String? = null) : java.io.IOException(message)
 
+@HideFromSwift
 class CRC32 {
     private var crc = 0xFFFFFFFFL
     fun update(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset) {
@@ -133,6 +137,7 @@ internal fun zlibDeflate(data: ByteArray, windowBits: Int, level: Int = Z_DEFAUL
     return out.copyOf(total)
 }
 
+@HideFromSwift
 class GZIPOutputStream(out: OutputStream, private val bufferSize: Int = 8192) : OutputStream() {
     private val sink = out
     private val collected = ByteArrayOutputStream()
@@ -150,6 +155,7 @@ class GZIPOutputStream(out: OutputStream, private val bufferSize: Int = 8192) : 
     }
 }
 
+@HideFromSwift
 class GZIPInputStream(private val input: InputStream) : InputStream() {
     private val data: ByteArray = run {
         val raw = input.readBytes()
@@ -168,6 +174,7 @@ class GZIPInputStream(private val input: InputStream) : InputStream() {
     override fun close() = input.close()
 }
 
+@HideFromSwift
 class ZipEntry(val name: String) {
     var size: Long = 0
     var compressedSize: Long = 0
@@ -178,6 +185,7 @@ class ZipEntry(val name: String) {
     fun setTime(time: Long) { this.time = time }
 }
 
+@HideFromSwift
 class ZipInputStream(private val input: InputStream) : InputStream() {
     private data class EntryData(val entry: ZipEntry, val bytes: ByteArray)
     private val entries: List<EntryData>
@@ -254,6 +262,7 @@ class ZipInputStream(private val input: InputStream) : InputStream() {
     }
 }
 
+@HideFromSwift
 class ZipOutputStream(private val out: OutputStream) : OutputStream() {
     private class Pending(val name: String, val bytes: ByteArray, val crc: Long)
     private val pending = ArrayList<Pending>()
@@ -325,6 +334,7 @@ class ZipOutputStream(private val out: OutputStream) : OutputStream() {
     private var currentOffset = 0
 }
 
+@HideFromSwift
 object Deflater {
     const val BEST_COMPRESSION = 9
     const val BEST_SPEED = 1

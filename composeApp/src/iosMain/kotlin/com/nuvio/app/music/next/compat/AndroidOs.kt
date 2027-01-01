@@ -2,6 +2,8 @@
 
 package android.os
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import com.nuvio.app.music.next.Runnable
 import com.nuvio.app.music.next.Thread
 import com.nuvio.app.music.next.musicElapsedRealtimeMs
@@ -14,6 +16,7 @@ import kotlinx.coroutines.launch
 import platform.Foundation.NSFileManager
 import platform.UIKit.UIDevice
 
+@HideFromSwift
 object Build {
     object VERSION {
         const val SDK_INT = 34
@@ -42,6 +45,7 @@ object Build {
     val SUPPORTED_ABIS: Array<String> = arrayOf("arm64")
 }
 
+@HideFromSwift
 object SystemClock {
     fun elapsedRealtime(): Long = musicElapsedRealtimeMs()
     fun uptimeMillis(): Long = musicElapsedRealtimeMs()
@@ -49,6 +53,7 @@ object SystemClock {
     fun sleep(millis: Long) = Thread.sleep(millis)
 }
 
+@HideFromSwift
 class Looper private constructor(val thread: Thread) {
     companion object {
         private val main = Looper(Thread(null, "main"))
@@ -57,6 +62,7 @@ class Looper private constructor(val thread: Thread) {
     }
 }
 
+@HideFromSwift
 class Handler(private val looper: Looper = Looper.getMainLooper()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val jobs = HashMap<Runnable, Job>()
@@ -85,6 +91,7 @@ class Handler(private val looper: Looper = Looper.getMainLooper()) {
     }
 }
 
+@HideFromSwift
 object Process {
     const val THREAD_PRIORITY_BACKGROUND = 10
     const val THREAD_PRIORITY_DEFAULT = 0
@@ -97,6 +104,7 @@ object Process {
     fun killProcess(pid: Int) = Unit
 }
 
+@HideFromSwift
 object Environment {
     const val DIRECTORY_MUSIC = "Music"
     const val DIRECTORY_DOWNLOADS = "Download"
@@ -107,6 +115,7 @@ object Environment {
     fun getExternalStorageState(): String = "mounted"
 }
 
+@HideFromSwift
 class StatFs(private val path: String) {
     private fun attr(key: String): Long = runCatching {
         val attrs = NSFileManager.defaultManager.attributesOfFileSystemForPath(path, error = null)

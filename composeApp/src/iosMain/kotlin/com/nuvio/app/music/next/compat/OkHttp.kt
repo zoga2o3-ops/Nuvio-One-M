@@ -1,5 +1,7 @@
 package okhttp3
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 
 import com.nuvio.app.music.next.Runnable
@@ -33,6 +35,7 @@ import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+@HideFromSwift
 class MediaType internal constructor(val value: String) {
     override fun toString(): String = value
     override fun equals(other: Any?): Boolean = other is MediaType && other.value == value
@@ -42,6 +45,7 @@ class MediaType internal constructor(val value: String) {
     }
 }
 
+@HideFromSwift
 class Headers internal constructor(private val values: List<Pair<String, String>>) {
     private fun find(name: String): List<String> =
         values.filter { it.first.equals(name, ignoreCase = true) }.map { it.second }
@@ -64,6 +68,7 @@ class Headers internal constructor(private val values: List<Pair<String, String>
     }
 }
 
+@HideFromSwift
 class HttpUrl private constructor(
     val scheme: String,
     val host: String,
@@ -227,6 +232,7 @@ class HttpUrl private constructor(
     }
 }
 
+@HideFromSwift
 interface CookieJar {
     fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>)
     fun loadForRequest(url: HttpUrl): List<Cookie>
@@ -238,6 +244,7 @@ interface CookieJar {
     }
 }
 
+@HideFromSwift
 class Cookie(
     val name: String,
     val value: String,
@@ -253,6 +260,7 @@ class Cookie(
     }
 }
 
+@HideFromSwift
 interface Dns {
     fun lookup(hostname: String): List<InetAddress>
     companion object {
@@ -262,14 +270,18 @@ interface Dns {
     }
 }
 
+@HideFromSwift
 enum class Protocol { HTTP_1_0, HTTP_1_1, HTTP_2, SPDY_3, QUIC, H2_PRIOR_KNOWLEDGE }
 
+@HideFromSwift
 class ConnectionPool(maxIdleConnections: Int = 5, keepAliveDuration: Long = 5, timeUnit: TimeUnit = TimeUnit.MINUTES)
+@HideFromSwift
 class Dispatcher {
     var maxRequests: Int = 64
     var maxRequestsPerHost: Int = 5
 }
 
+@HideFromSwift
 object Credentials {
     fun basic(username: String, password: String): String {
         val encoded = musicEncode("$username:$password", Charsets.UTF_8)
@@ -277,6 +289,7 @@ object Credentials {
     }
 }
 
+@HideFromSwift
 abstract class RequestBody {
     abstract fun contentType(): MediaType?
     open fun contentLength(): Long = -1L
@@ -299,6 +312,7 @@ abstract class RequestBody {
     }
 }
 
+@HideFromSwift
 class FormBody private constructor(private val fields: List<Pair<String, String>>) : RequestBody() {
     override fun contentType(): MediaType = MediaType("application/x-www-form-urlencoded")
     override fun contentLength(): Long = encoded().encodeToByteArray().size.toLong()
@@ -315,6 +329,7 @@ class FormBody private constructor(private val fields: List<Pair<String, String>
     }
 }
 
+@HideFromSwift
 class Request internal constructor(
     val url: HttpUrl,
     val method: String,
@@ -357,6 +372,7 @@ class Request internal constructor(
     }
 }
 
+@HideFromSwift
 class ResponseBody internal constructor(
     private val bytes: ByteArray,
     private val contentType: MediaType?,
@@ -368,6 +384,7 @@ class ResponseBody internal constructor(
     fun contentType(): MediaType? = contentType
 }
 
+@HideFromSwift
 class Response internal constructor(
     val request: Request,
     val code: Int,
@@ -380,6 +397,7 @@ class Response internal constructor(
     override fun close() {}
 }
 
+@HideFromSwift
 interface Interceptor {
     fun intercept(chain: Chain): Response
     interface Chain {
@@ -388,6 +406,7 @@ interface Interceptor {
     }
 }
 
+@HideFromSwift
 class Call internal constructor(
     private val client: OkHttpClient,
     private val request: Request,
@@ -412,11 +431,13 @@ class Call internal constructor(
     }
 }
 
+@HideFromSwift
 interface Callback {
     fun onFailure(call: Call, e: IOException)
     fun onResponse(call: Call, response: Response)
 }
 
+@HideFromSwift
 class OkHttpClient private constructor(
     internal val connectTimeoutMs: Long,
     internal val readTimeoutMs: Long,
@@ -534,5 +555,7 @@ class OkHttpClient private constructor(
     }
 }
 
+@HideFromSwift
 fun String.toHttpUrl(): HttpUrl = HttpUrl.parseOrNull(this) ?: throw IllegalArgumentException("Invalid URL: $this")
+@HideFromSwift
 fun String.toHttpUrlOrNull(): HttpUrl? = HttpUrl.parseOrNull(this)

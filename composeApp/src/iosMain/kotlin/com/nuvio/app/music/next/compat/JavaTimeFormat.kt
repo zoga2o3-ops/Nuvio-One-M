@@ -2,6 +2,8 @@
 
 package java.time.format
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -12,9 +14,12 @@ import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSLocale
 import platform.Foundation.dateWithTimeIntervalSince1970
 
+@HideFromSwift
 enum class FormatStyle { FULL, LONG, MEDIUM, SHORT }
+@HideFromSwift
 enum class TextStyle { FULL, FULL_STANDALONE, SHORT, SHORT_STANDALONE, NARROW, NARROW_STANDALONE }
 
+@HideFromSwift
 class DateTimeFormatter private constructor(
     private val pattern: String?,
     private val localizedDateStyle: FormatStyle?,

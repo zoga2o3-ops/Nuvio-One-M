@@ -1,5 +1,8 @@
 package java.util.concurrent.atomic
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
+@HideFromSwift
 class AtomicBoolean(initial: Boolean = false) {
     private var value = initial
     fun get(): Boolean = value
@@ -13,6 +16,7 @@ class AtomicBoolean(initial: Boolean = false) {
     override fun toString(): String = value.toString()
 }
 
+@HideFromSwift
 class AtomicInteger(initial: Int = 0) {
     private var value = initial
     fun get(): Int = value
@@ -32,6 +36,7 @@ class AtomicInteger(initial: Int = 0) {
     override fun toString(): String = value.toString()
 }
 
+@HideFromSwift
 class AtomicLong(initial: Long = 0L) {
     private var value = initial
     fun get(): Long = value
@@ -51,6 +56,7 @@ class AtomicLong(initial: Long = 0L) {
     override fun toString(): String = value.toString()
 }
 
+@HideFromSwift
 class AtomicReference<T>(private var value: T? = null) {
     fun get(): T? = value
     fun set(newValue: T?) { value = newValue }
@@ -62,6 +68,7 @@ class AtomicReference<T>(private var value: T? = null) {
     fun getAndSet(newValue: T?): T? { val old = value; value = newValue; return old }
 }
 
+@HideFromSwift
 class AtomicReferenceArray<T>(private val array: Array<T?>) {
     constructor(length: Int) : this(arrayOfNulls(length))
     fun length(): Int = array.size

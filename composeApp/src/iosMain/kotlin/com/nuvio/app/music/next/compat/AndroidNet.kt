@@ -1,8 +1,11 @@
 package android.net
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import java.net.URI
 import java.net.URLDecoder
 
+@HideFromSwift
 class Uri private constructor(private val raw: String) {
     val scheme: String?
     val host: String?
@@ -89,8 +92,10 @@ class Uri private constructor(private val raw: String) {
     }
 }
 
+@HideFromSwift
 class Network
 
+@HideFromSwift
 class NetworkCapabilities {
     var metered: Boolean = false
     var cellular: Boolean = false
@@ -112,6 +117,7 @@ class NetworkCapabilities {
     }
 }
 
+@HideFromSwift
 class ConnectivityManager(context: android.content.Context) {
     private val network = Network()
     val activeNetwork: Network get() = network

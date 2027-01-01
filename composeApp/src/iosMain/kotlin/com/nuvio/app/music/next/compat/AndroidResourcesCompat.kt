@@ -2,9 +2,12 @@
 
 package android.content.res
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlinx.cinterop.useContents
 import platform.UIKit.UIScreen
 
+@HideFromSwift
 class Configuration {
     val screenWidthDp: Int
         get() = UIScreen.mainScreen.bounds.useContents { size.width.toInt() }

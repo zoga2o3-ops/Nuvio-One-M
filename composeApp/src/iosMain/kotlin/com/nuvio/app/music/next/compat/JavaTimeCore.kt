@@ -2,6 +2,8 @@
 
 package java.time
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
@@ -43,6 +45,7 @@ private fun civilFromDays(epochDay: Long): CivilDate {
     return CivilDate(y, m, d)
 }
 
+@HideFromSwift
 class Instant private constructor(val epochMillis: Long) {
     fun toEpochMilli(): Long = epochMillis
     fun toEpochSecond(): Long = musicFloorDiv(epochMillis, 1000L)
@@ -55,10 +58,12 @@ class Instant private constructor(val epochMillis: Long) {
     }
 }
 
+@HideFromSwift
 class ZoneOffset(val totalSeconds: Int) {
     val totalSecondsValue: Int get() = totalSeconds
 }
 
+@HideFromSwift
 class ZoneRules(private val zone: ZoneId) {
     fun getOffset(instant: Instant): ZoneOffset {
         val seconds = NSTimeZone.localTimeZone.secondsFromGMTForDate(
@@ -69,6 +74,7 @@ class ZoneRules(private val zone: ZoneId) {
     fun getOffset(instant: Instant, unused: ZoneId): ZoneOffset = getOffset(instant)
 }
 
+@HideFromSwift
 class ZoneId private constructor(val id: String) {
     val rules: ZoneRules get() = ZoneRules(this)
     override fun toString(): String = id
@@ -79,6 +85,7 @@ class ZoneId private constructor(val id: String) {
     }
 }
 
+@HideFromSwift
 class LocalDate private constructor(val epochDay: Long) {
     val year: Int get() = civilFromDays(epochDay).year
     val monthValue: Int get() = civilFromDays(epochDay).month
@@ -129,6 +136,7 @@ class LocalDate private constructor(val epochDay: Long) {
     }
 }
 
+@HideFromSwift
 class LocalTime private constructor(val hour: Int, val minute: Int, val second: Int = 0) {
     fun format(formatter: DateTimeFormatter?): String = formatter?.format(this)
         ?: (hour.toString().padStart(2, '0') + ":" + minute.toString().padStart(2, '0'))
@@ -143,6 +151,7 @@ class LocalTime private constructor(val hour: Int, val minute: Int, val second: 
     }
 }
 
+@HideFromSwift
 class ZonedDateTime private constructor(val instant: Instant, val zone: ZoneId) {
     constructor(epochMillis: Long, zone: ZoneId) : this(Instant.ofEpochMilli(epochMillis), zone)
 
@@ -166,6 +175,7 @@ class ZonedDateTime private constructor(val instant: Instant, val zone: ZoneId) 
     }
 }
 
+@HideFromSwift
 enum class DayOfWeek {
     MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY;
 

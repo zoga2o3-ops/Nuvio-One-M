@@ -1,7 +1,10 @@
 package android.widget
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 
+@HideFromSwift
 class Toast private constructor() {
     fun show() {}
     companion object {

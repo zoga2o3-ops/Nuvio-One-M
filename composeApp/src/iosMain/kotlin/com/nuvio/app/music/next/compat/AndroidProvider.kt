@@ -1,7 +1,10 @@
 package android.provider
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 
+@HideFromSwift
 interface OpenableColumns {
     companion object {
         const val DISPLAY_NAME = "_display_name"
@@ -9,6 +12,7 @@ interface OpenableColumns {
     }
 }
 
+@HideFromSwift
 object Settings {
     const val ACTION_MANAGE_OVERLAY_PERMISSION = "android.settings.action.MANAGE_OVERLAY_PERMISSION"
     const val ACTION_APPLICATION_DETAILS_SETTINGS = "android.settings.APPLICATION_DETAILS_SETTINGS"

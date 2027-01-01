@@ -2,6 +2,8 @@
 
 package javax.crypto
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import com.nuvio.app.features.plugins.cryptointerop.CCHmac
 import com.nuvio.app.features.plugins.cryptointerop.kCCHmacAlgMD5
 import com.nuvio.app.features.plugins.cryptointerop.kCCHmacAlgSHA1
@@ -11,6 +13,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 
+@HideFromSwift
 class Mac private constructor(private val algorithm: String) {
     private var key: ByteArray = ByteArray(0)
     fun init(key: javax.crypto.spec.SecretKeySpec) {

@@ -2,6 +2,8 @@
 
 package java.security
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import com.nuvio.app.features.plugins.cryptointerop.CC_MD5
 import com.nuvio.app.features.plugins.cryptointerop.CC_MD5_DIGEST_LENGTH
 import com.nuvio.app.features.plugins.cryptointerop.CC_SHA1
@@ -13,6 +15,7 @@ import kotlinx.cinterop.refTo
 import kotlinx.cinterop.usePinned
 import java.io.ByteArrayOutputStream
 
+@HideFromSwift
 class MessageDigest private constructor(private val algorithm: String) {
     private val buffer = ByteArrayOutputStream()
     private var finalized = false
@@ -60,8 +63,10 @@ class MessageDigest private constructor(private val algorithm: String) {
     }
 }
 
+@HideFromSwift
 class NoSuchAlgorithmException(message: String? = null) : Exception(message)
 
+@HideFromSwift
 class SecureRandom {
     fun nextBytes(bytes: ByteArray) {
         val random = kotlin.random.Random.nextBytes(bytes.size)
@@ -71,6 +76,7 @@ class SecureRandom {
     fun nextInt(bound: Int): Int = kotlin.random.Random.nextInt(bound)
 }
 
+@HideFromSwift
 class KeyFactory private constructor(private val algorithm: String) {
     fun generatePublic(spec: java.security.spec.X509EncodedKeySpec): PublicKey = PublicKey(spec.encoded, algorithm)
     companion object {
@@ -78,8 +84,10 @@ class KeyFactory private constructor(private val algorithm: String) {
     }
 }
 
+@HideFromSwift
 class PublicKey(val encoded: ByteArray, val algorithm: String)
 
+@HideFromSwift
 class Signature private constructor(private val algorithm: String) {
     private val data = ByteArrayOutputStream()
     private var key: PublicKey? = null

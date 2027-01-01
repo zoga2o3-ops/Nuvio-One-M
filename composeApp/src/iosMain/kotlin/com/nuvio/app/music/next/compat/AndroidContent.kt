@@ -2,6 +2,8 @@
 
 package android.content
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Uri
@@ -84,6 +86,7 @@ private fun decodePref(raw: String): Any? = when {
     else -> raw
 }
 
+@HideFromSwift
 interface SharedPreferences {
     fun getAll(): Map<String, *>
     val all: Map<String, *> get() = getAll()
@@ -206,6 +209,7 @@ private val prefsByName = HashMap<String, IosSharedPreferences>()
 internal fun iosSharedPreferences(name: String): SharedPreferences =
     synchronized(prefsByName) { prefsByName.getOrPut(name) { IosSharedPreferences(name) } }
 
+@HideFromSwift
 class DisplayMetrics {
     val widthPixels: Int
         get() = (UIScreen.mainScreen.bounds.useContents { size.width } * UIScreen.mainScreen.scale).toInt().coerceAtLeast(1)
@@ -216,6 +220,7 @@ class DisplayMetrics {
     val widthPixelsCompat: Int get() = widthPixels
 }
 
+@HideFromSwift
 class Resources {
     val displayMetrics: DisplayMetrics = DisplayMetrics()
     fun getString(id: Int): String = ""
@@ -223,6 +228,7 @@ class Resources {
     fun getDimension(id: Int): Float = 0f
 }
 
+@HideFromSwift
 class AssetManager(private val context: Context) {
     fun open(fileName: String): InputStream {
         val bundle = NSBundle.mainBundle
@@ -236,6 +242,7 @@ class AssetManager(private val context: Context) {
     }
 }
 
+@HideFromSwift
 class Cursor(private val values: List<Map<String, String>>) : java.io.Closeable {
     private var index = -1
     fun moveToFirst(): Boolean { index = 0; return values.isNotEmpty() }
@@ -248,11 +255,13 @@ class Cursor(private val values: List<Map<String, String>>) : java.io.Closeable 
     override fun close() {}
 }
 
+@HideFromSwift
 class AssetFileDescriptor(private val lengthValue: Long) : java.io.Closeable {
     val length: Long get() = lengthValue
     override fun close() {}
 }
 
+@HideFromSwift
 class ContentResolver(private val context: Context) {
     fun openInputStream(uri: Uri): InputStream? {
         val path = uri.path ?: return null
@@ -273,6 +282,7 @@ class ContentResolver(private val context: Context) {
     }
 }
 
+@HideFromSwift
 class PackageManager {
     fun hasSystemFeature(name: String): Boolean = false
     fun getPackageInfo(packageName: String, flags: Int): Any? = null
@@ -282,6 +292,7 @@ class PackageManager {
     }
 }
 
+@HideFromSwift
 class Intent {
     var action: String? = null
     var data: Uri? = null
@@ -316,6 +327,7 @@ class Intent {
     }
 }
 
+@HideFromSwift
 class ClipData private constructor(private val items: List<Item>) {
     class Item(val text: String?) {
         fun coerceToText(context: Context): CharSequence? = text
@@ -329,6 +341,7 @@ class ClipData private constructor(private val items: List<Item>) {
     }
 }
 
+@HideFromSwift
 class ClipboardManager {
     val primaryClip: ClipData?
         get() = UIPasteboard.generalPasteboard.string?.let {
@@ -342,11 +355,13 @@ class ClipboardManager {
     }
 }
 
+@HideFromSwift
 interface ComponentCallbacks {
     fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
     fun onLowMemory() {}
 }
 
+@HideFromSwift
 open class Context internal constructor() {
     val applicationContext: Context get() = this
     val filesDir: File get() = musicFilesDir()
@@ -410,7 +425,9 @@ open class Context internal constructor() {
     }
 }
 
+@HideFromSwift
 class IntentFilter
 
+@HideFromSwift
 fun musicAppContext(): Context = Context.instance
 

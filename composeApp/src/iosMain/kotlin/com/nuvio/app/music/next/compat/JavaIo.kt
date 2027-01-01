@@ -2,6 +2,8 @@
 
 package java.io
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
@@ -33,8 +35,11 @@ import platform.posix.remove
 import platform.posix.rename
 import platform.posix.rewind
 
+@HideFromSwift
 open class IOException(message: String? = null, cause: Throwable? = null) : Exception(message, cause)
+@HideFromSwift
 open class EOFException(message: String? = null) : IOException(message)
+@HideFromSwift
 open class InterruptedIOException(message: String? = null) : IOException(message)
 
 private fun normalizePath(raw: String): String {
@@ -56,10 +61,12 @@ private fun normalizePath(raw: String): String {
     return s
 }
 
+@HideFromSwift
 fun interface FileFilter {
     fun accept(pathname: File): Boolean
 }
 
+@HideFromSwift
 open class File {
     val path: String
 
@@ -229,6 +236,7 @@ open class File {
     }
 }
 
+@HideFromSwift
 open class InputStream : Closeable {
     open fun read(): Int = -1
     open fun read(b: ByteArray, off: Int = 0, len: Int = b.size - off): Int {
@@ -279,10 +287,12 @@ open class InputStream : Closeable {
     fun bufferedReader(charset: Charset = Charsets.UTF_8): BufferedReader = BufferedReader(this, charset)
 }
 
+@HideFromSwift
 interface Closeable {
     fun close()
 }
 
+@HideFromSwift
 open class OutputStream : Closeable {
     open fun write(b: Int) {}
     open fun write(b: ByteArray, off: Int = 0, len: Int = b.size - off) {
@@ -294,6 +304,7 @@ open class OutputStream : Closeable {
     fun bufferedWriter(charset: Charset = Charsets.UTF_8): BufferedWriter = BufferedWriter(this, charset)
 }
 
+@HideFromSwift
 class ByteArrayInputStream(private val data: ByteArray, private val offset: Int = 0, private val length: Int = data.size - offset) : InputStream() {
     private var pos = offset
     private val end = offset + length
@@ -316,6 +327,7 @@ class ByteArrayInputStream(private val data: ByteArray, private val offset: Int 
     fun reset() { pos = markPos }
 }
 
+@HideFromSwift
 class ByteArrayOutputStream(initial: Int = 32) : OutputStream() {
     private var buffer = ByteArray(initial.coerceAtLeast(1))
     private var count = 0
@@ -343,6 +355,7 @@ class ByteArrayOutputStream(initial: Int = 32) : OutputStream() {
     fun writeTo(out: OutputStream) { out.write(buffer, 0, count) }
 }
 
+@HideFromSwift
 class BufferedInputStream(private val input: InputStream, private val size: Int = 8192) : InputStream() {
     private val buffer = ByteArray(size)
     private var pos = 0
@@ -384,6 +397,7 @@ class BufferedInputStream(private val input: InputStream, private val size: Int 
     override fun close() = input.close()
 }
 
+@HideFromSwift
 class BufferedOutputStream(private val output: OutputStream, size: Int = 8192) : OutputStream() {
     private val buffer = ByteArray(size.coerceAtLeast(1))
     private var count = 0
@@ -414,6 +428,7 @@ class BufferedOutputStream(private val output: OutputStream, size: Int = 8192) :
     }
 }
 
+@HideFromSwift
 class FileInputStream(file: File) : InputStream() {
     private val inner = ByteArrayInputStream(file.readBytes())
     override fun read(): Int = inner.read()
@@ -422,6 +437,7 @@ class FileInputStream(file: File) : InputStream() {
     override fun skip(n: Long): Long = inner.skip(n)
 }
 
+@HideFromSwift
 class FileOutputStream(file: File, append: Boolean = false) : OutputStream() {
     private val file = file
     private val append = append
@@ -433,6 +449,7 @@ class FileOutputStream(file: File, append: Boolean = false) : OutputStream() {
     }
 }
 
+@HideFromSwift
 class BufferedReader(private val input: InputStream, private val charset: Charset = Charsets.UTF_8) : Closeable {
     private val text: String by lazy {
         var line: String? = null
@@ -458,6 +475,7 @@ class BufferedReader(private val input: InputStream, private val charset: Charse
     override fun close() = input.close()
 }
 
+@HideFromSwift
 class BufferedWriter(private val output: OutputStream, private val charset: Charset = Charsets.UTF_8) : Closeable {
     private val builder = StringBuilder()
     fun write(text: String) { builder.append(text) }
@@ -469,6 +487,7 @@ class BufferedWriter(private val output: OutputStream, private val charset: Char
     }
 }
 
+@HideFromSwift
 class StringReader(private val text: String) : Closeable {
     private var pos = 0
     fun read(): Int = if (pos >= text.length) -1 else text[pos++].code
@@ -483,6 +502,7 @@ class StringReader(private val text: String) : Closeable {
     override fun close() {}
 }
 
+@HideFromSwift
 class DataInputStream(private val input: InputStream) : Closeable {
     private fun readByteOrThrow(): Int {
         val value = input.read()
@@ -519,6 +539,7 @@ class DataInputStream(private val input: InputStream) : Closeable {
     override fun close() = input.close()
 }
 
+@HideFromSwift
 class DataOutputStream(private val output: OutputStream) : Closeable {
     fun writeBoolean(value: Boolean) = output.write(if (value) 1 else 0)
     fun writeByte(value: Int) = output.write(value)
@@ -550,6 +571,7 @@ class DataOutputStream(private val output: OutputStream) : Closeable {
     override fun close() = output.close()
 }
 
+@HideFromSwift
 class RandomAccessFile(private val file: File, mode: String) : Closeable {
     private var handle: CPointer<FILE>? = null
     private var pointer: Long = 0L
@@ -662,6 +684,7 @@ class RandomAccessFile(private val file: File, mode: String) : Closeable {
     }
 }
 
+@HideFromSwift
 class PipedOutputStream(private var sink: PipedInputStream? = null) : OutputStream() {
     private val buffer = ByteArrayOutputStream()
     fun connect(input: PipedInputStream) { sink = input; input.connect(this) }
@@ -672,6 +695,7 @@ class PipedOutputStream(private var sink: PipedInputStream? = null) : OutputStre
     }
 }
 
+@HideFromSwift
 class PipedInputStream(private val size: Int = 8192) : InputStream() {
     private var source: PipedOutputStream? = null
     private var data: ByteArray = ByteArray(0)

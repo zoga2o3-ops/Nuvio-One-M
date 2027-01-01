@@ -2,6 +2,8 @@
 
 package java.util.concurrent
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import com.nuvio.app.music.next.Runnable
 import com.nuvio.app.music.next.System
 import com.nuvio.app.music.next.Thread
@@ -12,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@HideFromSwift
 class ConcurrentHashMap<K, V> : MutableMap<K, V> by LinkedHashMap<K, V>() {
     fun computeIfAbsent(key: K, mappingFunction: (K) -> V): V {
         val existing = this[key]
@@ -46,10 +49,12 @@ class ConcurrentHashMap<K, V> : MutableMap<K, V> by LinkedHashMap<K, V>() {
     }
 }
 
+@HideFromSwift
 class CopyOnWriteArrayList<E> : MutableList<E> by ArrayList<E>() {
     fun addIfAbsent(element: E): Boolean = if (contains(element)) false else add(element)
 }
 
+@HideFromSwift
 object Executors {
     fun newSingleThreadScheduledExecutor(threadFactory: ((Runnable) -> Thread)? = null): ScheduledExecutorService =
         ScheduledExecutorService(threadFactory)
@@ -58,6 +63,7 @@ object Executors {
     fun newFixedThreadPool(threads: Int): ScheduledExecutorService = ScheduledExecutorService(null)
 }
 
+@HideFromSwift
 class ScheduledFuture<V>(private val job: Job) {
     var isDone: Boolean = false
         internal set
@@ -72,6 +78,7 @@ class ScheduledFuture<V>(private val job: Job) {
     fun get(): V? = null
 }
 
+@HideFromSwift
 class ScheduledExecutorService(private val threadFactory: ((Runnable) -> Thread)? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     fun execute(command: Runnable) {
@@ -100,6 +107,7 @@ class ScheduledExecutorService(private val threadFactory: ((Runnable) -> Thread)
     fun shutdownNow(): MutableList<Runnable> = ArrayList()
 }
 
+@HideFromSwift
 enum class TimeUnit {
     NANOSECONDS, MICROSECONDS, MILLISECONDS, SECONDS, MINUTES, HOURS, DAYS;
     fun toMillis(duration: Long): Long = when (this) {
@@ -125,6 +133,7 @@ enum class TimeUnit {
     }
 }
 
+@HideFromSwift
 class CountDownLatch(count: Int) {
     private var count = count
     private val lock = Any()

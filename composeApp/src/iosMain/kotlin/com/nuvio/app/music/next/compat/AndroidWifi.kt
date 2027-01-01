@@ -1,5 +1,8 @@
 package android.net.wifi
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
+@HideFromSwift
 class WifiManager {
     class WifiInfo {
         val ipAddress: Int = 0

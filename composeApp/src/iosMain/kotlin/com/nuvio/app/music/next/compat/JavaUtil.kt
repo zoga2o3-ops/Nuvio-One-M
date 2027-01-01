@@ -2,6 +2,8 @@
 
 package java.util
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import com.nuvio.app.music.next.System
 import platform.Foundation.NSDate
 import platform.Foundation.dateWithTimeIntervalSince1970
@@ -12,6 +14,7 @@ import platform.Foundation.localTimeZone
 import kotlin.io.encoding.Base64 as KotlinBase64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
+@HideFromSwift
 class Locale private constructor(val language: String, private val tag: String) {
     val languageTag: String get() = tag
     fun toLanguageTag(): String = tag
@@ -36,6 +39,7 @@ class Locale private constructor(val language: String, private val tag: String) 
     }
 }
 
+@HideFromSwift
 class UUID private constructor(private val value: String) {
     override fun toString(): String = value
     override fun equals(other: Any?): Boolean = other is UUID && other.value == value
@@ -46,12 +50,14 @@ class UUID private constructor(private val value: String) {
     }
 }
 
+@HideFromSwift
 class Date(private val millis: Long = System.currentTimeMillis()) {
     fun getTime(): Long = millis
     fun toInstant(): java.time.Instant = java.time.Instant.ofEpochMilli(millis)
     override fun toString(): String = millis.toString()
 }
 
+@HideFromSwift
 class TimeZone private constructor(private val idValue: String) {
     fun getOffset(timeMs: Long): Int = NSTimeZone.localTimeZone.secondsFromGMTForDate(
         NSDate.dateWithTimeIntervalSince1970(timeMs / 1000.0)
@@ -64,6 +70,7 @@ class TimeZone private constructor(private val idValue: String) {
     }
 }
 
+@HideFromSwift
 object Collections {
     fun <K, V> synchronizedMap(map: MutableMap<K, V>): MutableMap<K, V> = map
     fun <T> synchronizedSet(set: MutableSet<T>): MutableSet<T> = set
@@ -71,6 +78,7 @@ object Collections {
     fun <T> synchronizedCollection(list: MutableCollection<T>): MutableCollection<T> = list
 }
 
+@HideFromSwift
 object Base64 {
     const val DEFAULT = 0
     const val NO_PADDING = 1

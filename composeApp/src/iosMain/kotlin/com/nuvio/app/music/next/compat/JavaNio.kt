@@ -1,5 +1,8 @@
 package java.nio
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
+@HideFromSwift
 enum class ByteOrder {
     BIG_ENDIAN, LITTLE_ENDIAN;
     companion object {
@@ -7,6 +10,7 @@ enum class ByteOrder {
     }
 }
 
+@HideFromSwift
 class ShortBuffer internal constructor(private val bytes: ByteArray, private val order: ByteOrder) {
     private var index = 0
     fun remaining(): Int = bytes.size / 2 - index
@@ -36,6 +40,7 @@ class ShortBuffer internal constructor(private val bytes: ByteArray, private val
     }
 }
 
+@HideFromSwift
 class ByteBuffer private constructor(private val bytes: ByteArray) {
     private var order: ByteOrder = ByteOrder.BIG_ENDIAN
     private var position: Int = 0
