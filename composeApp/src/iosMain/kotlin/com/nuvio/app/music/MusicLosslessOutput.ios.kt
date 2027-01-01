@@ -33,17 +33,18 @@ internal fun ensureLosslessOutputWatcher() {
 
 internal fun currentLosslessOutputState(): MusicLosslessOutput.State {
     val session = AVAudioSession.sharedInstance()
-    val outputs = runCatching { session.currentRoute.outputs }.getOrDefault(emptyList())
-    for (raw in outputs) {
-        val output = raw as? AVAudioSessionPortDescription ?: continue
-        val port = output.portType
-        when (port) {
-            "USBAudio" -> return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.USB)
-            "HDMI", "DisplayPort" -> return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.HDMI)
-            "Headphones", "LineOut", "AVB", "FireWire" ->
-                return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.WIRED)
-            "AirPlay", "CarAudio" ->
-                return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.DOCK)
+    val outputs = runCatching { session.currentRoute.outputs }.getOrNull()
+    if (outputs != null) {
+        for (raw in outputs) {
+            val port = (raw as? AVAudioSessionPortDescription)?.portType ?: continue
+            when (port) {
+                "USBAudio" -> return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.USB)
+                "HDMI", "DisplayPort" -> return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.HDMI)
+                "Headphones", "LineOut", "AVB", "FireWire" ->
+                    return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.WIRED)
+                "AirPlay", "CarAudio" ->
+                    return MusicLosslessOutput.State(capable = true, via = MusicLosslessOutput.Kind.DOCK)
+            }
         }
     }
     return MusicLosslessOutput.State(capable = false, via = null)
