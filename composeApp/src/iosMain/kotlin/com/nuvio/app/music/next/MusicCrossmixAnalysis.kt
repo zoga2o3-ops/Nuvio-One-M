@@ -741,16 +741,4 @@ internal object MusicCrossmixBars {
     private val SpreadFloors = floatArrayOf(1f, 0.02f, 150f, 0.02f)
 }
 
-/** Decodes a song's audio to mono samples at [MusicCrossmixSampleRate] and feeds them to an analyzer. */
-/** iOS placeholder decoder: crossmix planning still consumes cached/analysed tracks; live decoding comes next. */
-internal object MusicCrossmixDecoder {
-    const val MaxTrackUs = 15 * 60_000_000L
-    class Outcome(val reachedEnd: Boolean, val lastPresentationUs: Long, val durationUs: Long)
-    fun decodeInto(
-        context: android.content.Context,
-        uri: android.net.Uri,
-        headers: Map<String, String>,
-        analyzer: MusicCrossmixAnalyzer,
-        deadlineMs: Long,
-    ): Outcome = Outcome(false, 0L, 0L)
-}
+

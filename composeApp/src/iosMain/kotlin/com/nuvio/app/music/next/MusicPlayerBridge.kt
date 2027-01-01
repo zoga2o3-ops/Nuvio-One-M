@@ -4,6 +4,7 @@ import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
 import com.nuvio.app.music.engine.data.model.durationMillis
 import com.nuvio.app.music.engine.data.model.isSameTrackAs
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -329,5 +330,37 @@ object MusicPlayer {
         notedSongId = videoId
     }
     internal fun livePositionMs(): Long = old.state.value.positionMs
-    internal fun mixItAnalysisFor(song: Song): MusicCrossmixTrackAnalysis? = null
+
+    private var crossmixStore: MusicCrossmixStore? = null
+    private val crossmixJobs = HashMap<String, Job>()
+
+    internal fun mixItAnalysisFor(song: Song): MusicCrossmixTrackAnalysis? {
+        val app = context ?: musicAppContext()
+        val store = crossmixStore ?: MusicCrossmixStore(File(app.cacheDir, "crossmix-analysis")).also { crossmixStore = it }
+        store.inMemory(song.videoId)?.let { return it }
+        if (song.localUri == null && song.localPath == null && !MusicSettings.crossmixEnabled.value && !MusicMixItStore.involves(song.videoId)) {
+            return null
+        }
+        synchronized(crossmixJobs) {
+            crossmixJobs.values.removeAll { !it.isActive }
+            if (crossmixJobs[song.videoId]?.isActive == true) return null
+            crossmixJobs[song.videoId] = scope.launch(Dispatchers.IO) {
+                val local = song.localUri?.takeIf { it.isNotBlank() }
+                    ?: song.localPath?.takeIf { it.isNotBlank() }?.let { "file://$it" }
+                val uri: android.net.Uri
+                val headers: Map<String, String>
+                if (local != null) {
+                    uri = android.net.Uri.parse(local)
+                    headers = emptyMap()
+                } else {
+                    val stream = runCatching { MusicStreamResolver.resolve(song.videoId, withVideo = false) }.getOrNull()
+                        ?: return@launch
+                    uri = android.net.Uri.parse(stream.url)
+                    headers = stream.headers
+                }
+                runCatching { store.analyze(song.videoId, app, uri, headers) }
+            }
+        }
+        return null
+    }
 }

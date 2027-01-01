@@ -4,35 +4,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import com.nuvio.app.music.engine.data.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * Songs that could play offline from a stream cache. The iOS audio player streams through AVPlayer
+ * without a persistent media cache, so there are no cached streamed songs beyond Downloads.
+ */
 internal object MusicCachedSongs {
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs.asStateFlow()
     fun refresh() = Unit
 }
-
-@Composable
-internal fun MusicMotionArtBackdrop(
-    song: Song?,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-) = Unit
-
-@Composable
-internal fun MusicVideoBackdrop(
-    video: Song?,
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-    onShowingChange: (Boolean) -> Unit,
-    publishFrames: Boolean,
-    fadeTop: Dp,
-    fadeBottom: Dp,
-) = Unit
 
 @Composable
 internal fun MusicVideoModeScreen(onClose: () -> Unit) {

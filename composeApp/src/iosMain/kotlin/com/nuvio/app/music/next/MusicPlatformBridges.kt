@@ -128,16 +128,6 @@ internal class MusicHaptics {
 @Composable
 internal fun rememberMusicHaptics(): MusicHaptics = remember { MusicHaptics() }
 
-internal object MusicTilt {
-    const val FULL_TILT = 0.24f
-    fun capableByDefault(context: Context): Boolean = false
-    fun powerSaving(context: Context): Boolean = false
-    fun relative(fast: Float, slow: Float): Float = ((fast - slow) / FULL_TILT).coerceIn(-1f, 1f)
-}
-
-@Composable
-internal fun rememberTilt(enabled: Boolean): State<Offset> = remember { mutableStateOf(Offset.Zero) }
-
 
 
 
