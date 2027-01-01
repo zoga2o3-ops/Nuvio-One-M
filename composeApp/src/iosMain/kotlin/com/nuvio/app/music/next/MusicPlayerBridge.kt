@@ -1,7 +1,13 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package com.nuvio.app.music.next
 
 import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
+import platform.AVFAudio.AVAudioSession
+import platform.AVFAudio.AVAudioSessionPortDescription
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
 import com.nuvio.app.music.engine.data.model.durationMillis
 import com.nuvio.app.music.engine.data.model.isSameTrackAs
 import java.io.File
@@ -85,6 +91,9 @@ object MusicPlayer {
     private var lastListenTickMs = 0L
     private var queueSlot: String? = null
     private var lastQueueSaveAt = 0L
+    private var lastPlayingAtMs: Long? = null
+    private var bluetoothObserver: Any? = null
+    private var lastRouteBluetooth = false
 
     private fun map(source: com.nuvio.app.music.MusicPlaybackState): State = State(
         song = source.song,
@@ -169,12 +178,15 @@ object MusicPlayer {
             observing = true
             scope.launch {
                 old.state.collect { source ->
+                    val wasPlaying = _state.value.isPlaying
                     _state.value = map(source)
+                    if (source.isPlaying != wasPlaying) lastPlayingAtMs = musicCurrentTimeMillis()
                     runCatching { trackSideEffects(source) }
                     maybePersistNextQueue()
                 }
             }
         }
+        runCatching { installBluetoothRouteObserver() }
         syncSettings()
         old.init()
         runCatching {
@@ -274,7 +286,45 @@ object MusicPlayer {
     }
     fun playQueue(songs: List<Song>, startIndex: Int = 0) = old.playQueue(songs, startIndex)
     fun toggle() = old.toggle()
-    fun onBluetoothAudioConnected() = Unit
+    private fun isBluetoothRoute(session: AVAudioSession): Boolean {
+        for (raw in session.currentRoute.outputs) {
+            val port = (raw as? AVAudioSessionPortDescription)?.portType ?: continue
+            if (port == "BluetoothA2DP" || port == "BluetoothHFP" || port == "BluetoothLE" || port == "BluetoothA2DPOutput") {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun installBluetoothRouteObserver() {
+        if (bluetoothObserver != null) return
+        val session = AVAudioSession.sharedInstance()
+        lastRouteBluetooth = isBluetoothRoute(session)
+        bluetoothObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = "AVAudioSessionRouteChangeNotification",
+            `object` = session,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            runCatching {
+                val nowBluetooth = isBluetoothRoute(session)
+                val connected = nowBluetooth && !lastRouteBluetooth
+                lastRouteBluetooth = nowBluetooth
+                if (connected) onBluetoothAudioConnected()
+            }
+        }
+    }
+
+    fun onBluetoothAudioConnected() {
+        val state = _state.value
+        val wanted = shouldResumeOnBluetooth(
+            enabled = MusicSettings.resumeOnBluetooth.value,
+            lastPlayingAtMs = lastPlayingAtMs,
+            nowMs = musicCurrentTimeMillis(),
+            currentlyPlaying = old.isPlayingNow,
+            hasQueue = state.queue.isNotEmpty(),
+        )
+        if (wanted) toggle()
+    }
     fun pause() = old.pause()
     fun next(auto: Boolean = false) = old.next(auto)
     fun previous() = old.previous()
