@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -10,6 +12,7 @@ import kotlinx.coroutines.flow.update
 /**
  * One import that is matching songs right now. [total] is 0 while the source is still being read.
  */
+@HideFromSwift
 data class RunningImport(
     val id: String,
     val name: String,
@@ -29,6 +32,7 @@ data class RunningImport(
  * cancel them. An import registers itself with [begin], hands over the coroutine job that does the
  * work with [attach], reports with [progress], and always calls [end] when it stops.
  */
+@HideFromSwift
 object MusicImportTracker {
     private val _running = MutableStateFlow<List<RunningImport>>(emptyList())
     val running: StateFlow<List<RunningImport>> = _running.asStateFlow()

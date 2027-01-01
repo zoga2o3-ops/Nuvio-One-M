@@ -1,6 +1,8 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -20,6 +22,7 @@ internal const val MusicCrossmixSampleRate = 22_050
  * What crossmix learns about one song from its audio: the tempo, the beat grid, the bar lines,
  * the loudness of each second and the key. The planner only blends songs that have all of this.
  */
+@HideFromSwift
 data class MusicCrossmixTrackAnalysis(
     val analyzedMs: Long,
     /** true when the whole song was read, not just part of it */

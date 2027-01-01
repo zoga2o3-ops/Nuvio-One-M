@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
 import kotlinx.coroutines.flow.StateFlow
@@ -8,6 +10,7 @@ typealias PartyPendingRequest = com.nuvio.app.music.PartyPendingRequest
 typealias MusicPartyState = com.nuvio.app.music.MusicPartyState
 
 /** iOS Party Mode facade over the native LAN guest server implementation. */
+@HideFromSwift
 object MusicPartyManager {
     private val delegate get() = com.nuvio.app.music.MusicPartyManager
     val state: StateFlow<MusicPartyState> get() = delegate.state

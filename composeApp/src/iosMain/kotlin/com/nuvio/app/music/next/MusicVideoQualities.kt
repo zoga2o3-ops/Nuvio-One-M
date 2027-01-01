@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import com.nuvio.app.core.youtube.YtPlayerClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +26,7 @@ internal fun videoHeightsOf(formats: List<VideoFormatShape>): List<Int> =
         .toList()
 
 /** The heights [videoId] comes in on YouTube, tallest first, read from the shared iOS player client. */
+@HideFromSwift
 suspend fun availableVideoHeights(videoId: String): List<Int> = withContext(Dispatchers.IO) {
     if (videoId.isBlank() || videoId.contains(':')) return@withContext emptyList()
     runCatching {

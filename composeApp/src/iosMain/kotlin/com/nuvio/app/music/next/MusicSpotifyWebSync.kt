@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.music.engine.data.model.Song
@@ -26,6 +28,7 @@ import nuvio.composeapp.generated.resources.*
 import org.json.JSONObject
 import kotlinx.coroutines.IO
 
+@HideFromSwift
 data class SpotifyWebSyncState(
     val busy: Boolean = false,
     val progress: MusicText? = null,
@@ -40,6 +43,7 @@ data class SpotifyWebSyncState(
  * using the desktop-style `sp_dc` web-player client. Matching is the same YouTube Music search
  * the public playlist import uses; re-syncing reuses the local playlists made last time.
  */
+@HideFromSwift
 object MusicSpotifyWebSync {
     private const val PREFS = "nuvio_music_spotify_web_sync"
     private const val KEY_PLAYLIST_MAP = "playlist_map"

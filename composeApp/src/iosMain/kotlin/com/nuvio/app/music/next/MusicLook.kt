@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +107,7 @@ internal const val ThemeModulesOn = false
  * The parts of Music that draw read [playerStyle], [playerSpacing], [blurLevel] and [speedFactor] from here, and
  * [MusicPalette], [musicCorner] and the Music font follow [MusicLookCompose].
  */
+@HideFromSwift
 object MusicLook {
     private const val FONT_DIR = "music-look-fonts"
 

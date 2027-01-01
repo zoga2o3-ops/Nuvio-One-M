@@ -2,14 +2,19 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 /** One song row on this device, in its current order. */
+@HideFromSwift
 data class MusicSharedLocalRow(val rowId: Int, val entryId: String?, val remotePos: String?)
 
+@HideFromSwift
 sealed interface MusicSharedPlacement {
     data object Start : MusicSharedPlacement
     data class After(val entryId: String) : MusicSharedPlacement
 }
 
+@HideFromSwift
 data class MusicSharedOp(val kind: Kind, val entryId: String, val rowId: Int?, val placement: MusicSharedPlacement?) {
     enum class Kind(val wire: String) { Add("add"), Remove("remove"), Move("move") }
 }
@@ -18,6 +23,7 @@ data class MusicSharedOp(val kind: Kind, val entryId: String, val rowId: Int?, v
  * Removes first, then one pass in this device's order, so every add or move lands right after the song before it.
  * [snapshot] is what the server held at the last sync.
  */
+@HideFromSwift
 fun musicSharedDiffOps(
     rows: List<MusicSharedLocalRow>,
     snapshot: MusicSharedSnapshot,

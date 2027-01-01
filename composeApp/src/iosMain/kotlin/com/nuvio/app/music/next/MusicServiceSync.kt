@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import com.nuvio.app.music.engine.data.YtMusicRepository
@@ -35,11 +37,13 @@ import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlinx.coroutines.IO
 
 /** A song of the service that no YouTube Music track was found for. */
+@HideFromSwift
 data class UnmatchedSong(val title: String, val artist: String, val playlist: String?, val playlistId: String? = null,
     /** Whose library it was missed from, see [MusicAccountData]. */
     internal val slot: String = MusicAccountData.slot.value,
 )
 
+@HideFromSwift
 data class ServiceSyncState(
     val busy: Boolean = false,
     /** True while the library is still being read, before the number of songs is known. */

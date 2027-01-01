@@ -1,5 +1,7 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.net.Uri
 import android.os.Process
@@ -27,6 +29,7 @@ import kotlinx.coroutines.IO
  * so the blend keeps working, and each is read again once in the background the next time its song
  * is asked for, which saves it with a key.
  */
+@HideFromSwift
 class MusicCrossmixStore(private val directory: File) {
     private val memory = LinkedHashMap<String, MusicCrossmixTrackAnalysis>()
 

@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.contentOrNull
  * Everything that can go wrong while adding, updating or reading a module, each shown to the listener as one
  * plain sentence. Kept in one place so the manifest parser, the zip checks, the store and the installer agree.
  */
+@HideFromSwift
 enum class MusicModuleProblem {
     NOT_A_LINK,
     NOT_HTTPS,
@@ -39,6 +42,7 @@ enum class MusicModuleProblem {
 }
 
 /** The module kinds Nuvio knows by name, and how the words module makers write map onto them. */
+@HideFromSwift
 object MusicModuleKinds {
     const val LOOK = "look"
     const val THEME = "theme"
@@ -103,6 +107,7 @@ object MusicModuleKinds {
 }
 
 /** The shelves modules sit on, with Mochy's words for them. */
+@HideFromSwift
 object MusicModuleCategories {
     const val LOOKS = "looks"
     const val SOURCES = "sources"
@@ -179,6 +184,7 @@ internal data class MusicModuleManifestRaw(
 )
 
 /** A module's manifest after it has been read and checked. */
+@HideFromSwift
 data class MusicModuleManifest(
     /** The cleaned id the module is stored under. */
     val id: String,
@@ -203,6 +209,7 @@ data class MusicModuleManifest(
     val unknownFields: List<String>,
 )
 
+@HideFromSwift
 sealed interface MusicModuleManifestResult {
     data class Ok(val manifest: MusicModuleManifest) : MusicModuleManifestResult
     data class Invalid(val problem: MusicModuleProblem) : MusicModuleManifestResult
@@ -320,6 +327,7 @@ internal fun JsonElement?.names(limit: Int = MusicModuleManifestParser.MAX_LIST,
  * Version numbers as module makers write them: `1.2`, `v1.2.0`, `2024.10.1`, `1.0-beta.2`. Numbers are compared
  * part by part, a missing part counts as 0, and a pre-release (anything after `-`) sorts before the release.
  */
+@HideFromSwift
 object MusicModuleVersions {
     fun compare(a: String, b: String): Int {
         val (mainA, preA) = split(a)

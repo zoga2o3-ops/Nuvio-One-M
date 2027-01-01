@@ -1,5 +1,7 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -14,6 +16,7 @@ import nuvio.composeapp.generated.resources.music_crossmix_style_short
 import org.jetbrains.compose.resources.StringResource
 
 /** How long a crossmix blend runs. Auto picks from the two songs' energy. */
+@HideFromSwift
 enum class MusicCrossmixStyle(
     val labelRes: StringResource,
     /** the blend length in beats, or null when the planner chooses it */
@@ -30,6 +33,7 @@ enum class MusicCrossmixStyle(
  * also one. When [beatMatched], the incoming song plays at [incomingSpeed] so both count beats at
  * the same rate for the whole blend.
  */
+@HideFromSwift
 data class MusicCrossmixPlan(
     val outStartMs: Long,
     val lengthBeats: Int,
@@ -53,6 +57,7 @@ data class MusicCrossmixPlan(
  * whose keys are known and do not go together, gets no plan, so the plain fade is used for it.
  * [targetLengthMs], when set, picks the blend length (to the nearest whole bar) instead of the style.
  */
+@HideFromSwift
 data class MusicCrossmixOptions(
     val matchBeat: Boolean = true,
     val closeOnly: Boolean = false,
@@ -72,6 +77,7 @@ internal fun crossmixBeatLengths(targetMs: Long, beatMs: Double): List<Int> {
 }
 
 /** Chooses where and how long a blend between two analysed songs runs. Pure: no player is touched. */
+@HideFromSwift
 object MusicCrossmixPlanner {
     /** with "only when songs are close" on, tempos further apart than this (in BPM) are not blended, nor are keys that clash */
     const val MaxCloseBpmGap = 6.0

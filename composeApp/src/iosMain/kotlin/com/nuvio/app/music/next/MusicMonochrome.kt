@@ -2,6 +2,8 @@
 
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import android.content.SharedPreferences
@@ -36,12 +38,15 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.IO
 
 /** A server Monochrome plays lossless audio from, as the settings list shows it. */
+@HideFromSwift
 data class MonochromeServer(val url: String, val name: String, val builtIn: Boolean)
 
 /** Why a link wasn't added as a Monochrome server. */
+@HideFromSwift
 enum class MonochromeServerProblem { NotALink, Unreachable, NotAServer, AlreadyAdded }
 
 /** What the connection check found. */
+@HideFromSwift
 enum class MonochromeConnection { Reachable, Busy, Unreachable }
 
 /**
@@ -49,6 +54,7 @@ enum class MonochromeConnection { Reachable, Busy, Unreachable }
  * in a web view it shows the listener and returns the value of [tokenField]; null means nobody
  * passed it. Without one, Monochrome sessions can't start and gated lookups fail soft.
  */
+@HideFromSwift
 fun interface MonochromeChallenge {
     suspend fun token(pageUrl: String, tokenField: String): String?
 }
@@ -87,6 +93,7 @@ internal class MonochromeResponse(
  * Three kinds of server are understood: Monochrome's conductor v2 API, its older track streamer,
  * and the audio relay some forks run. Links people add are tried before the built-in server.
  */
+@HideFromSwift
 object MusicMonochrome {
     private const val TAG = "MusicMonochrome"
     private const val PREFS_NAME = "music_monochrome"

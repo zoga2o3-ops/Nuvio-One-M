@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,10 +11,12 @@ import java.io.File
 import java.io.InputStream
 
 @Serializable
+@HideFromSwift
 enum class MusicModuleSourceType { LINK, GITHUB, FILE, CATALOG }
 
 /** Where a module came from, so an update can be fetched from the same place. */
 @Serializable
+@HideFromSwift
 data class MusicModuleSource(
     val type: MusicModuleSourceType,
     /** The https zip link, the GitHub project link, or the catalog entry's link. */
@@ -41,6 +45,7 @@ data class MusicModuleSource(
 
 /** One installed module, as other stages see it through [MusicModuleHost]. */
 @Serializable
+@HideFromSwift
 data class InstalledModule(
     val id: String,
     val name: String,
@@ -83,6 +88,7 @@ internal data class MusicModuleStoreState(
     val modules: List<InstalledModule> = emptyList(),
 )
 
+@HideFromSwift
 sealed interface MusicModuleInstallResult {
     data class Installed(val module: InstalledModule, val replaced: Boolean) : MusicModuleInstallResult
     data class Failed(val problem: MusicModuleProblem) : MusicModuleInstallResult

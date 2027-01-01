@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.util.Xml
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +20,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.IO
 
 /** One folder or audio file on a WebDAV server. */
+@HideFromSwift
 data class WebDavEntry(
     val name: String,
     val url: String,
@@ -25,6 +28,7 @@ data class WebDavEntry(
     val size: Long = 0L
 )
 
+@HideFromSwift
 data class WebDavConfig(
     val url: String = "",
     val username: String = "",
@@ -39,6 +43,7 @@ data class WebDavConfig(
  * It only needs to list a collection and stream audio files; the files themselves are handed
  * to ExoPlayer as ordinary HTTP URLs, with the server's Basic auth header attached.
  */
+@HideFromSwift
 object MusicWebDav {
     private const val PREFS = "nuvio_music_webdav"
     private const val KEY_URL = "url"

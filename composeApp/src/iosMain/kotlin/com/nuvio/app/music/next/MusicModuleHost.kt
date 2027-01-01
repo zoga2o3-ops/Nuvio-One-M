@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import com.nuvio.app.core.build.AppVersionConfig
@@ -28,6 +30,7 @@ import java.io.File
  * Adding and updating modules goes through [MusicModuleInstaller]; the store's sources through [MusicModuleCatalogs].
  * No module ever runs code: zips carrying programs are refused at install.
  */
+@HideFromSwift
 object MusicModuleHost {
     /** This app's version, compared with a module's `minAppVersion`. */
     val appVersion: String = runCatching { AppVersionConfig.VERSION_NAME }.getOrDefault("").ifBlank { "0" }

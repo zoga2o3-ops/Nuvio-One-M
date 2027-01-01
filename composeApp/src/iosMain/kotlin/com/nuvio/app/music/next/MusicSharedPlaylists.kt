@@ -2,7 +2,10 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 /** Outcome of one transport call. Keeps network failures out of the sync logic. */
+@HideFromSwift
 sealed interface MusicSharedReply<out T> {
     data class Ok<T>(val value: T) : MusicSharedReply<T>
 
@@ -14,6 +17,7 @@ sealed interface MusicSharedReply<out T> {
 }
 
 /** One outgoing edit: the diff op plus the song to add, when the op adds one. */
+@HideFromSwift
 data class MusicSharedPushOp(
     val kind: MusicSharedOp.Kind,
     val entryId: String,
@@ -28,6 +32,7 @@ data class MusicSharedPushOp(
  * Implementations own authentication and transport. They must not expose their
  * credentials or signing secrets to the callers of this interface.
  */
+@HideFromSwift
 interface MusicSharedPlaylistTransport {
     suspend fun createPlaylist(name: String, visibility: String, tracks: List<MusicSharedEntry>): MusicSharedReply<MusicSharedPlaylist>
 

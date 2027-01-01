@@ -1,11 +1,14 @@
 package com.nuvio.app.music.next.audio
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** iOS has no Android USB Audio direct path; the state stays inactive and USB output is reported unavailable. */
+@HideFromSwift
 object MusicBitPerfectUsb {
     data class State(
         val enabled: Boolean = false,

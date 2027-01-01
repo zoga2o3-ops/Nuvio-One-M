@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.music.engine.data.lyrics.LyricLine
@@ -53,6 +55,7 @@ internal object LyricsTapMath {
  * Lyrics the listener tapped out for a song, kept on the phone. When a song has some, they are its lyrics, ahead of
  * every provider: the listener made them for this very recording.
  */
+@HideFromSwift
 object MusicLyricsTapStore {
     private const val PrefsName = "music_lyrics_taps"
 

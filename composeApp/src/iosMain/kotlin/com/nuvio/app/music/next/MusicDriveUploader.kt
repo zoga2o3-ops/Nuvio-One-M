@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 import kotlinx.coroutines.flow.StateFlow
 
@@ -14,6 +16,7 @@ typealias MusicDriveState = com.nuvio.app.music.MusicDriveState
  * and uploads the tracks of [LocalMusicRepository]. The new Music screens only need the
  * context-taking API of the Android uploader, which this object adapts.
  */
+@HideFromSwift
 object MusicDriveUploader {
     val state: StateFlow<MusicDriveState> get() = com.nuvio.app.music.MusicDriveUploader.state
 

@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import com.nuvio.app.music.engine.data.Http
 import kotlinx.coroutines.CancellationException
@@ -31,10 +33,12 @@ import kotlinx.coroutines.IO
 
 /** What a store source's file is: a module catalog (`{"modules":[...]}`) or a signed essentials list. */
 @Serializable
+@HideFromSwift
 enum class MusicModuleCatalogFormat { CATALOG, ESSENTIALS }
 
 /** One place the store reads modules from. Built-in sources can be switched off but never edited or removed. */
 @Serializable
+@HideFromSwift
 data class MusicModuleCatalogSource(
     val id: String,
     val name: String,
@@ -45,9 +49,11 @@ data class MusicModuleCatalogSource(
 )
 
 /** Whether a store entry can be used in this version of Nuvio. */
+@HideFromSwift
 enum class MusicModuleCompatibility { WORKS_NOW, NEEDS_NEWER_APP }
 
 /** One module a catalog lists, in Mochy's catalog shape plus a few optional fields. */
+@HideFromSwift
 data class MusicModuleCatalogEntry(
     val sourceId: String,
     val name: String,
@@ -72,6 +78,7 @@ data class MusicModuleCatalogEntry(
 )
 
 /** One essential pack from a signed essentials list. Always a GitHub release, optionally pinned by sha-256. */
+@HideFromSwift
 data class MusicModuleEssential(
     val sourceId: String,
     val id: String,
@@ -87,6 +94,7 @@ data class MusicModuleEssential(
 )
 
 /** What one source currently offers, from the network or from the last good copy on disk. */
+@HideFromSwift
 data class MusicModuleCatalogSnapshot(
     val source: MusicModuleCatalogSource,
     val entries: List<MusicModuleCatalogEntry> = emptyList(),
@@ -270,6 +278,7 @@ internal object MusicModuleCatalogParser {
  * The store's sources and what each offers. Opens from the disk copy, so the store works offline; [refresh]
  * fetches off the main thread. Call [init] once (any thread) before using the rest.
  */
+@HideFromSwift
 object MusicModuleCatalogs {
     /** The built-in store source: a public community list on GitHub that gathers module repositories and their release zips. */
     const val COMMUNITY_CATALOG_ID = "community"

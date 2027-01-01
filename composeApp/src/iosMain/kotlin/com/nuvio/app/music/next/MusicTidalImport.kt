@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -114,6 +116,7 @@ private fun codePointString(codePoint: Int): String? =
  * account, key or token is involved. Each song is matched to a YouTube Music track and written
  * into a normal local playlist, as the Spotify link import does.
  */
+@HideFromSwift
 object MusicTidalImport {
     private const val SOURCE_LABEL = "Tidal"
 

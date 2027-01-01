@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import kotlinx.coroutines.IO
  * so the details must show this view for the module to work.
  */
 @Composable
+@HideFromSwift
 fun MusicModuleSourceStatusView(module: InstalledModule, modifier: Modifier = Modifier) {
     if (!MusicModuleSources.isSourceModule(module)) return
     val healthTick by MusicModuleSources.health.changes.collectAsState()
@@ -103,6 +106,7 @@ fun MusicModuleSourceStatusView(module: InstalledModule, modifier: Modifier = Mo
  * Put it on a song's details or Now Playing "about" page.
  */
 @Composable
+@HideFromSwift
 fun MusicModuleSongInfoSection(song: Song, modifier: Modifier = Modifier) {
     val hostTick by MusicModuleHost.revision.collectAsState()
     var info by remember(song.videoId, hostTick) { mutableStateOf<MusicSongInfo?>(null) }

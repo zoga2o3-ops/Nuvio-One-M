@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import com.nuvio.app.music.engine.data.innertube.InnertubeParser
 import com.nuvio.app.music.engine.data.model.HomeShelf
 import com.nuvio.app.music.engine.data.model.ShelfItem
@@ -270,6 +272,7 @@ internal fun historySongs(
 // ---------------------------------------------------------------------------------------------
 
 /** "More like <artist>": songs near the artist of a Daily Mix, without that artist's own songs. */
+@HideFromSwift
 data class MusicHomeMoreLike(
     val artist: String,
     val avatarUrl: String?,

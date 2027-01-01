@@ -2,10 +2,13 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlinx.serialization.Serializable
 
 /** One song as it travels between devices: enough to find it again on any source. */
 @Serializable
+@HideFromSwift
 data class MusicSharedTrack(
     val yt: String? = null,
     val title: String,
@@ -17,6 +20,7 @@ data class MusicSharedTrack(
 )
 
 @Serializable
+@HideFromSwift
 data class MusicSharedMember(
     val id: String,
     val handle: String,
@@ -26,6 +30,7 @@ data class MusicSharedMember(
 )
 
 @Serializable
+@HideFromSwift
 data class MusicSharedEntry(
     val entryId: String,
     val pos: String,
@@ -35,6 +40,7 @@ data class MusicSharedEntry(
 )
 
 @Serializable
+@HideFromSwift
 data class MusicSharedPlaylist(
     val id: String,
     val name: String,
@@ -51,6 +57,7 @@ data class MusicSharedPlaylist(
 
 /** One step of the edit log: add, remove, move, a fresh set of positions, or new details. */
 @Serializable
+@HideFromSwift
 data class MusicSharedChange(
     val version: Int = 0,
     val op: String,
@@ -67,6 +74,7 @@ data class MusicSharedChange(
 
 /** What changed since a version; a device too far behind gets [reset] and the whole [playlist] instead. */
 @Serializable
+@HideFromSwift
 data class MusicSharedChangesReply(
     val version: Int,
     val changes: List<MusicSharedChange> = emptyList(),
@@ -75,6 +83,7 @@ data class MusicSharedChangesReply(
 )
 
 @Serializable
+@HideFromSwift
 data class MusicSharedInviteReply(
     val code: String,
     val expiresAt: Long,
@@ -82,6 +91,7 @@ data class MusicSharedInviteReply(
 )
 
 @Serializable
+@HideFromSwift
 data class MusicSharedPlaylistSummary(
     val id: String,
     val name: String,
@@ -92,17 +102,20 @@ data class MusicSharedPlaylistSummary(
 )
 
 /** Role strings the sync server uses for a playlist on this device. */
+@HideFromSwift
 object MusicSharedPlaylistRole {
     const val Owner = "owner"
     const val Editor = "editor"
     const val Follower = "follower"
 }
 
+@HideFromSwift
 object MusicSharedPlaylistVisibility {
     const val Unlisted = "unlisted"
 }
 
 /** Edit-log operation names as they appear on the wire. */
+@HideFromSwift
 object MusicSharedChangeOp {
     const val Add = "add"
     const val Remove = "remove"
@@ -112,6 +125,7 @@ object MusicSharedChangeOp {
 }
 
 /** Result of a sync-related call, without any network types leaking into the rest of the app. */
+@HideFromSwift
 sealed interface MusicSharedChangesCheck {
     data class Changed(val reply: MusicSharedChangesReply, val etag: String?) : MusicSharedChangesCheck
     data class NotModified(val etag: String?) : MusicSharedChangesCheck

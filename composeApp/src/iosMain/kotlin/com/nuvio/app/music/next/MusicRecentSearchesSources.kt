@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import com.nuvio.app.music.engine.data.model.SearchFilter
 import com.nuvio.app.music.engine.data.model.SearchResult
@@ -16,6 +18,7 @@ import java.util.Locale
  * the library needs a liked song or a playlist, This phone needs storage access or a download,
  * Navidrome and WebDAV need a connected server and Addons needs one that is switched on.
  */
+@HideFromSwift
 enum class MusicSearchSource {
     EVERYWHERE,
     ONLINE,

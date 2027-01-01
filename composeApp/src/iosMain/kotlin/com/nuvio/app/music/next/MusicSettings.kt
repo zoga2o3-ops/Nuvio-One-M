@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import android.content.SharedPreferences
@@ -44,6 +46,7 @@ import nuvio.composeapp.generated.resources.music_trans_mode_off_detail
 import org.jetbrains.compose.resources.StringResource
 
 /** Bitrate ceiling applied to the audio track selected from the stream. */
+@HideFromSwift
 enum class MusicAudioQuality(
     val label: String,
     val labelRes: StringResource,
@@ -57,6 +60,7 @@ enum class MusicAudioQuality(
 }
 
 /** The equalizer curves the music player can apply. */
+@HideFromSwift
 enum class MusicEqualizerPreset(
     val label: String,
     val labelRes: StringResource,
@@ -69,6 +73,7 @@ enum class MusicEqualizerPreset(
 }
 
 /** Which ReplayGain tag, if any, sets the loudness of a track. */
+@HideFromSwift
 enum class MusicReplayGainMode(
     val label: String,
     val labelRes: StringResource,
@@ -79,6 +84,7 @@ enum class MusicReplayGainMode(
 }
 
 /** How the phone player draws the top of the screen: the cover across it, or the cover on a spinning record. */
+@HideFromSwift
 enum class MusicPlayerStyle(
     val labelRes: StringResource,
     val detailRes: StringResource,
@@ -91,6 +97,7 @@ enum class MusicPlayerStyle(
  * How much air the player keeps between its parts. [scale] multiplies every vertical gap and the height of
  * the artwork area; Comfortable is the design's own values.
  */
+@HideFromSwift
 enum class MusicPlayerSpacing(
     val labelRes: StringResource,
     val detailRes: StringResource,
@@ -104,6 +111,7 @@ enum class MusicPlayerSpacing(
  * How one song hands over to the next. Each mode is a preset over the settings the player already
  * reads: the crossfade length, the crossmix switch and the preload switch.
  */
+@HideFromSwift
 enum class MusicTransitionMode(
     val labelRes: StringResource,
     val detailRes: StringResource,
@@ -234,6 +242,7 @@ internal object MusicDataSaver {
  * The Music section's playback preferences. These are deliberately separate from Nuvio's
  * video-player settings: the music player has its own queue, speed and audio effects.
  */
+@HideFromSwift
 object MusicSettings {
     /** Longest crossfade offered, in seconds. 0 turns crossfade off. */
     const val CROSSFADE_MAX_SECONDS = 12

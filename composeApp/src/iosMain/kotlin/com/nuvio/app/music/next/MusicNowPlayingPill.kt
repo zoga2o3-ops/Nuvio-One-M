@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -58,6 +60,7 @@ import org.jetbrains.compose.resources.stringResource
  * screens and opens Now Playing when tapped.
  */
 @Composable
+@HideFromSwift
 fun MusicNowPlayingPill(
     modifier: Modifier = Modifier,
     onOpen: () -> Unit

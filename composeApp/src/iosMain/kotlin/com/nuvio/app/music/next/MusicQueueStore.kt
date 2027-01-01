@@ -1,10 +1,13 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** The queue as it was when the app last went away. */
+@HideFromSwift
 data class RestoredMusicQueue(
     val songs: List<Song>,
     val index: Int,

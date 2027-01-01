@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.music.engine.data.model.Song
@@ -13,6 +15,7 @@ import java.util.UUID
 
 /** One track as it is kept in the local Music library. */
 @Serializable
+@HideFromSwift
 data class StoredSong(
     val videoId: String,
     val title: String,
@@ -47,6 +50,7 @@ data class StoredSong(
 }
 
 @Serializable
+@HideFromSwift
 data class StoredPlaylist(
     val id: String,
     val name: String,
@@ -161,6 +165,7 @@ internal fun withPlaylistRenamed(playlist: StoredPlaylist, name: String): Stored
  * Kept on the device rather than on a YouTube Music account for this wave, so it works signed
  * out and does not touch the YouTube account. Account sync can be added over this later.
  */
+@HideFromSwift
 object MusicLibrary {
     private const val PREFS_NAME = "nuvio_music_library"
     private const val KEY_LIKED = "liked_songs"

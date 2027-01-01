@@ -1,10 +1,13 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 /**
  * Audio effects a listener can put on the outgoing song or the incoming song of a Mix It transition.
  * The engine turns these into per-block DSP parameters; the screen labels them through string resources.
  */
+@HideFromSwift
 enum class MusicMixItEffect(
     /** Beats the outgoing effect keeps ringing after the window ends (echo and reverb tails). */
     val tailBeats: Int = 0,
@@ -38,6 +41,7 @@ enum class MusicMixItEffect(
 }
 
 /** How tempos line up across a Mix It transition. */
+@HideFromSwift
 enum class MusicMixItBeatMatchMode {
     AUTO,
     MATCH_OUT,
@@ -51,6 +55,7 @@ enum class MusicMixItBeatMatchMode {
 }
 
 /** What pairs without a saved Mix It transition do during playback. */
+@HideFromSwift
 enum class MusicMixItFallbackMode {
     APP_DEFAULT,
     AUTO_CROSSFADE,
@@ -63,6 +68,7 @@ enum class MusicMixItFallbackMode {
 }
 
 /** One-tap starting points. The listener can tweak every value afterwards. */
+@HideFromSwift
 enum class MusicMixItPreset(
     /** Stored in [MusicMixItTransition.presetName]; kept as the English title so saved rows keep matching. */
     val title: String,
@@ -227,6 +233,7 @@ enum class MusicMixItPreset(
  * A user-made transition between two songs in a queue, keyed by the song ids so it stays attached
  * to its pair when the queue is reordered. Positions and durations are in milliseconds.
  */
+@HideFromSwift
 data class MusicMixItTransition(
     val fromSongId: String,
     val toSongId: String,
@@ -268,6 +275,7 @@ data class MusicMixItTransition(
 )
 
 /** Immutable DSP specification the engine evaluates for one transition. */
+@HideFromSwift
 data class MusicMixItSpec(
     val outEffect: MusicMixItEffect,
     val inEffect: MusicMixItEffect,
@@ -318,6 +326,7 @@ data class MusicMixItSpec(
     }
 }
 
+@HideFromSwift
 object MusicMixItLimits {
     const val MinDurationMs = 500L
     const val MaxDurationMs = 28_000L

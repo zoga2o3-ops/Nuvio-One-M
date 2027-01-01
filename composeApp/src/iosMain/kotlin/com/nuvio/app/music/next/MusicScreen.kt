@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -141,6 +143,7 @@ private fun Song.hasMusicVideo(): Boolean =
  * Ported from BitChord (GPL-3.0); see the Credits section of the README.
  */
 @Composable
+@HideFromSwift
 fun MusicScreen() {
     ProvideMusicMotion { MusicScreenContent() }
 }

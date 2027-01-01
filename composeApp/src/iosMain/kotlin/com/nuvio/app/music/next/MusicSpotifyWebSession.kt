@@ -1,10 +1,13 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+@HideFromSwift
 data class SpotifyWebSessionState(
     val connected: Boolean = false,
     val accountName: String? = null
@@ -14,6 +17,7 @@ data class SpotifyWebSessionState(
  * The desktop-style Spotify session: the `sp_dc` cookie captured from a real Spotify sign-in.
  * It is stored in the same Keystore-backed store as the other Music secrets and is never logged.
  */
+@HideFromSwift
 object MusicSpotifyWebSession {
     private const val PREFS_ENCRYPTED = "music_spotify_web_secure"
     private const val PREFS_PLAIN = "music_spotify_web"

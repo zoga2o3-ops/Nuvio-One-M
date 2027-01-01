@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Stored in SharedPreferences, one int per song and kind. Call [init] once before use; until then
  * reads give no offset and writes are dropped.
  */
+@HideFromSwift
 object MusicLyricsOffsetStore {
 
     /** Offsets this store keeps, in ms: the same range as the offset control. */

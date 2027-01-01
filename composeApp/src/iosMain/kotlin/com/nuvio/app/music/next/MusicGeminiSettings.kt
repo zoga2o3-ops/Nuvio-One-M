@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -6,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Per-profile Gemini suggestion preferences. The API key itself lives in [GeminiKeyStore]. */
+@HideFromSwift
 data class GeminiSettings(
     val enabled: Boolean = true,
     val model: String = DEFAULT_MODEL,

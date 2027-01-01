@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.music.engine.data.model.HomeShelf
@@ -62,6 +64,7 @@ internal data class MusicAccountsState(
  * catalogue through the iOS TV InnerTube repository. Account writes use the signed-in TV InnerTube
  * session ([YouTubeAccountManager.tvPostAuthorized]).
  */
+@HideFromSwift
 object MusicAccountRepository {
     private const val SECURE_PREFS = "nuvio_music_accounts_secure"
     private const val PLAIN_PREFS = "nuvio_music_accounts"

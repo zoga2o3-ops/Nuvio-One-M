@@ -1,6 +1,8 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import com.nuvio.app.music.engine.data.model.Song
 import java.util.Locale
 import kotlin.math.PI
@@ -13,12 +15,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Which side of a transition a DSP evaluation is for. */
+@HideFromSwift
 enum class MusicMixItRole { Outgoing, Incoming }
 
 /**
  * Per-block DSP parameters produced by [MusicMixItScriptEvaluator]. A player-side renderer reads these
  * to shape audio; this file only computes them. Field meanings match the Mochy crossmix processor.
  */
+@HideFromSwift
 class MusicMixItFxParams {
     /** Level of the track itself; echo and reverb returns have their own. */
     var gain = 1f
@@ -137,6 +141,7 @@ private fun MusicMixItFxParams.mixItRecede(distance: Float, side: Float, room: F
  * [MusicMixItFxParams]: every song is untouched before beat 0, silent before its entry, quiet after
  * its window plus tail beats, and dry again once settled.
  */
+@HideFromSwift
 object MusicMixItScriptEvaluator {
     fun evaluate(
         spec: MusicMixItSpec,
@@ -433,6 +438,7 @@ object MusicMixItScriptEvaluator {
 }
 
 /** Beat grid for a stretch of steady beats: beat n falls at firstBeatMs + n * periodMs. */
+@HideFromSwift
 data class MusicMixItBeatGrid(val firstBeatMs: Double, val periodMs: Double) {
     /** The beat time nearest [ms] on this grid. */
     fun snap(ms: Long): Long {
@@ -445,6 +451,7 @@ data class MusicMixItBeatGrid(val firstBeatMs: Double, val periodMs: Double) {
  * What the planner needs to know about one song's tempo. A host supplies this from its own beat
  * analysis; nothing here runs analysis itself. Null from the host means "no tempo data".
  */
+@HideFromSwift
 interface MusicMixItTrackTiming {
     /** Tempo in beats per minute, or null when unknown. */
     val bpm: Double?
@@ -460,6 +467,7 @@ interface MusicMixItTrackTiming {
 }
 
 /** Beat-locked plan the player-side renderer follows for one transition. */
+@HideFromSwift
 data class MusicMixItPlan(
     val lengthBeats: Int,
     val swapBeat: Int,
@@ -558,12 +566,14 @@ data class MusicMixItPlan(
 }
 
 /** Whether a saved Mix It transition can play right now, and if not, which setting is in the way. */
+@HideFromSwift
 enum class MusicMixItAvailability { AVAILABLE, USB_DIRECT, TRANSITIONS_OFF, NEEDS_PRELOAD }
 
 /**
  * A saved mix needs a second player holding the next song, so it follows the same rules as every other
  * blend: not with USB direct output, not with transitions Off, and only with Preload next song on.
  */
+@HideFromSwift
 fun mixItAvailability(
     mode: MusicTransitionMode,
     preloadNext: Boolean,
@@ -579,6 +589,7 @@ fun mixItAvailability(
  * The song that plays after the one at [index], the way the player moves on: the next in the queue, the
  * first one when the queue repeats, nothing at the end or when one song repeats.
  */
+@HideFromSwift
 fun <T> mixItNextSong(queue: List<T>, index: Int, repeat: RepeatMode): T? = when {
     index !in queue.indices || repeat == RepeatMode.ONE -> null
     index < queue.lastIndex -> queue[index + 1]
@@ -592,6 +603,7 @@ fun <T> mixItNextSong(queue: List<T>, index: Int, repeat: RepeatMode): T? = when
  * song too short to hold one, a mix saved against a longer version of song A). Pure: the player passes
  * in what it knows and does the rest.
  */
+@HideFromSwift
 fun chooseMixItPlan(
     transition: MusicMixItTransition?,
     outDurationMs: Long,
@@ -608,6 +620,7 @@ fun chooseMixItPlan(
 }
 
 /** How the two tempos relate, for the editor's tempo line. */
+@HideFromSwift
 enum class MusicMixItTempoDirection {
     NONE,
     NATURAL_LOCK,
@@ -616,6 +629,7 @@ enum class MusicMixItTempoDirection {
     GAP,
 }
 
+@HideFromSwift
 data class MusicMixItTempoSummary(
     val direction: MusicMixItTempoDirection,
     val isLocked: Boolean,
@@ -628,6 +642,7 @@ data class MusicMixItTempoSummary(
 )
 
 /** How a transition is named in lists: a preset, a single effect, a bass swap or a plain fade. */
+@HideFromSwift
 sealed interface MusicMixItName {
     data class Preset(val preset: MusicMixItPreset) : MusicMixItName
     data class Effect(val effect: MusicMixItEffect) : MusicMixItName
@@ -637,6 +652,7 @@ sealed interface MusicMixItName {
 }
 
 /** Pure planning for Mix It transitions: beat alignment, tempo resolution and descriptions. */
+@HideFromSwift
 object MusicMixItPlanner {
     private const val DefaultBeatMs = 500.0 // 120 BPM fallback when no steady beat is known.
     private val MusicalBeatCounts = listOf(1, 2, 4, 6, 8, 12, 16, 24, 32)
@@ -946,6 +962,7 @@ object MusicMixItPlanner {
  * Everything the Mix It editor needs from the player. Implement this on the Music player side
  * (see the report for the wiring) so the engine never depends on player internals.
  */
+@HideFromSwift
 interface MusicMixItHost {
     /** The song the player is on, or null when nothing is loaded. */
     fun currentSong(): Song?

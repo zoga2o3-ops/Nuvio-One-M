@@ -2,6 +2,8 @@
 
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
 import platform.AVFAudio.AVAudioSession
@@ -25,6 +27,7 @@ import kotlinx.coroutines.launch
 typealias RepeatMode = com.nuvio.app.music.RepeatMode
 typealias QueueAddResult = com.nuvio.app.music.QueueAddResult
 
+@HideFromSwift
 enum class MusicTransitionPreview {
     STARTED,
     NOTHING_PLAYING,
@@ -40,6 +43,7 @@ enum class MusicTransitionPreview {
  * pipeline stay in the existing AVPlayer engine; this facade maps its state to the new UI model and
  * forwards the new controls (transitions, equalizer and ReplayGain settings) into the shared settings.
  */
+@HideFromSwift
 object MusicPlayer {
     data class State(
         val song: Song? = null,

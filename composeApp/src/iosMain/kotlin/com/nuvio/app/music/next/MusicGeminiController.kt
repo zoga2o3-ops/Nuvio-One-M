@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.music.engine.data.model.Song
@@ -17,6 +19,7 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import kotlinx.coroutines.IO
 
+@HideFromSwift
 data class MusicGeminiUiState(
     val profileId: Int = -1,
     val configured: Boolean = false,

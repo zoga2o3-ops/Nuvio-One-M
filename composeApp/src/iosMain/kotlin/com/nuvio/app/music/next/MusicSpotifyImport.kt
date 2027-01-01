@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import com.nuvio.app.music.engine.data.YtMusicRepository
@@ -26,6 +28,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.IO
 
+@HideFromSwift
 data class SpotifyImportResult(
     val playlistName: String,
     val imported: Int,
@@ -34,6 +37,7 @@ data class SpotifyImportResult(
 )
 
 /** What the Integrations screen shows about the public-link import. */
+@HideFromSwift
 data class SpotifyImportState(
     val busy: Boolean = false,
     val progress: MusicText? = null,
@@ -52,6 +56,7 @@ data class SpotifyImportState(
  * is listed in [MusicImportTracker] while it runs, and [cancel] stops it. Nothing is saved until
  * matching is finished, so a cancelled or failed import leaves no playlist behind.
  */
+@HideFromSwift
 object MusicSpotifyImport {
     private const val SOURCE_LABEL = "Spotify"
     private const val DEFAULT_NAME = "Spotify playlist"

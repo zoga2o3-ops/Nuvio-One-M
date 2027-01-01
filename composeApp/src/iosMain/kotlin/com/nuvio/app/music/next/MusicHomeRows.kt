@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -11,6 +13,7 @@ import org.json.JSONArray
 import org.jetbrains.compose.resources.StringResource
 
 /** The personal rows the mobile Music Home can show above the service feed. */
+@HideFromSwift
 enum class MusicHomeRow(val labelRes: StringResource, val id: String) {
     RECENTS(Res.string.music_home_row_recents, "recents"),
     PLAYLISTS(Res.string.music_home_your_playlists, "playlists"),
@@ -67,6 +70,7 @@ enum class MusicHomeRow(val labelRes: StringResource, val id: String) {
 }
 
 /** The kinds of slide the banner at the top of Home can rotate through. */
+@HideFromSwift
 enum class MusicHomeHeroKind(val id: String) {
     BECAUSE("because"),
     ON_REPEAT("on_repeat"),
@@ -147,12 +151,14 @@ internal fun placeNewReleasesAndRecommendedUnderRecents(order: List<String>): Li
 }
 
 /** A service-provided Home shelf, shown by its localized title in Home-row settings. */
+@HideFromSwift
 data class MusicServiceHomeRow(
     val id: String,
     val title: String,
     val containsUserPlaylists: Boolean = false,
 )
 
+@HideFromSwift
 sealed interface MusicHomeSettingsRow {
     val id: String
 
@@ -191,6 +197,7 @@ internal fun moveMusicHomeRowId(
     return result
 }
 
+@HideFromSwift
 data class MusicHomeRowConfig(
     val order: List<MusicHomeRow> = MusicHomeRow.defaultOrder,
     val hidden: Set<MusicHomeRow> = emptySet(),

@@ -9,11 +9,13 @@ import org.jetbrains.compose.resources.stringResource
  * A status or error message from Music code that runs outside composition. It carries a string
  * resource and its arguments, and the screen resolves them into the current language.
  */
+@HideFromSwift
 sealed class MusicText {
     data class Localized(val res: StringResource, val args: List<Any> = emptyList()) : MusicText()
     data class Raw(val text: String) : MusicText()
 }
 
+@HideFromSwift
 class MusicTextException(val text: MusicText) : IOException()
 
 internal fun Throwable.musicText(fallback: StringResource): MusicText =

@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import com.nuvio.app.music.engine.data.YtMusicRepository
 import com.nuvio.app.music.engine.data.model.BrowseType
@@ -33,6 +35,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.coroutines.IO
 
 /** A titled, playable set of tracks (a Daily Mix or Discover Weekly). */
+@HideFromSwift
 data class MusicCuratedMix(
     val id: String,
     val name: String,
@@ -42,6 +45,7 @@ data class MusicCuratedMix(
 )
 
 /** A "Because you listened to…" row. [coverUrl] is the cover of the song it grew out of. */
+@HideFromSwift
 data class MusicCuratedFeed(
     val title: String,
     val tracks: List<Song>,
@@ -52,6 +56,7 @@ data class MusicCuratedFeed(
  * A genre row: the songs of one YouTube Music genre tile. [isNew] marks the genre the listener does not
  * play yet, which the Home shows as "New to you" rather than "Because you listen to".
  */
+@HideFromSwift
 data class MusicCuratedGenre(
     val name: String,
     val isNew: Boolean,
@@ -59,6 +64,7 @@ data class MusicCuratedGenre(
 )
 
 /** An album or single from an artist page. The UI opens [browseId]. */
+@HideFromSwift
 data class MusicRelease(
     val title: String,
     val artist: String,
@@ -69,6 +75,7 @@ data class MusicRelease(
 )
 
 /** A related artist from an artist page, opened as an artist circle. */
+@HideFromSwift
 data class MusicRelatedArtist(
     val name: String,
     val browseId: String,
@@ -83,6 +90,7 @@ data class MusicRelatedArtist(
  *    fans also like).
  *  - Explore stays non-personal.
  */
+@HideFromSwift
 data class MusicCuration(
     val quickPicks: List<Song> = emptyList(),
     val dailyMixes: List<MusicCuratedMix> = emptyList(),

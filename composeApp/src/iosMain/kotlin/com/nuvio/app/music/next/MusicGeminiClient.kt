@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.util.Log
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
@@ -10,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
+@HideFromSwift
 data class GeminiSuggestion(
     val type: String,
     val title: String,
@@ -18,6 +21,7 @@ data class GeminiSuggestion(
     val reason: String,
 )
 
+@HideFromSwift
 data class GeminiAvailableModel(
     val id: String,
     val displayName: String,

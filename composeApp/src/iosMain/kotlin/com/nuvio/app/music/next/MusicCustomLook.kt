@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -14,9 +16,11 @@ import java.io.File
 import kotlinx.coroutines.IO
 
 /** The typeface the listener picks for Music. [DEFAULT] is Music's own, [IMPORTED] is a font file they added. */
+@HideFromSwift
 enum class MusicCustomFont { DEFAULT, SYSTEM, SERIF, MONO, IMPORTED }
 
 /** A saved set of look values: a built-in one or one the listener made from the current look. */
+@HideFromSwift
 data class MusicLookPreset(
     val id: String,
     /** A name for a saved preset; blank for a built-in one, which is named by a string resource. */
@@ -35,6 +39,7 @@ data class MusicLookPreset(
  * system reads ([MusicLook]); a look module that is switched on still wins per field, and switching it off gives
  * these back. Values are saved on this phone and every one is held to a safe range on the way in.
  */
+@HideFromSwift
 object MusicCustomLook {
     private const val PREFS_NAME = "nuvio_music_custom_look"
     private const val KEY_ACCENT = "accent"

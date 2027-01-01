@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import com.nuvio.app.music.engine.data.YtMusicRepository
 import com.nuvio.app.music.engine.data.model.BrowseType
 import com.nuvio.app.music.engine.data.model.SearchFilter
@@ -11,6 +13,7 @@ import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import kotlinx.coroutines.IO
 
+@HideFromSwift
 data class GeminiAlbum(
     val id: String,
     val name: String,
@@ -19,6 +22,7 @@ data class GeminiAlbum(
     val tracks: List<Song>,
 )
 
+@HideFromSwift
 data class GeminiMusicPicks(
     val tracks: List<Song> = emptyList(),
     val albums: List<GeminiAlbum> = emptyList(),

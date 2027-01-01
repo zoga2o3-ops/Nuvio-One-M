@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -34,6 +36,7 @@ import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.IO
 
 /** The top tabs of the Music section. Library and Settings join these in a later wave. */
+@HideFromSwift
 enum class MusicTab(val title: String) {
     HOME("Home"),
     EXPLORE("Explore"),
@@ -42,6 +45,7 @@ enum class MusicTab(val title: String) {
     SEARCH("Search")
 }
 
+@HideFromSwift
 data class MusicHomeState(
     val loading: Boolean = true,
     val shelves: List<HomeShelf> = emptyList(),
@@ -54,6 +58,7 @@ data class MusicHomeState(
     val curationLoading: Boolean = false
 )
 
+@HideFromSwift
 data class MusicSearchState(
     val query: String = "",
     val filter: SearchFilter = SearchFilter.ALL,
@@ -87,6 +92,7 @@ data class MusicSearchState(
         }
 }
 
+@HideFromSwift
 data class MusicDetailState(
     val open: Boolean = false,
     val loading: Boolean = false,
@@ -103,6 +109,7 @@ data class MusicDetailState(
     val error: String? = null
 )
 
+@HideFromSwift
 data class MusicExploreState(
     val loading: Boolean = true,
     val sections: List<MoodGenreSection> = emptyList(),
@@ -113,6 +120,7 @@ data class MusicExploreState(
     val selectedError: String? = null
 )
 
+@HideFromSwift
 data class MusicAccountLibraryState(
     val signedIn: Boolean = false,
     val loading: Boolean = false,
@@ -121,6 +129,7 @@ data class MusicAccountLibraryState(
     val error: String? = null
 )
 
+@HideFromSwift
 data class MusicUiState(
     val tab: MusicTab = MusicTab.HOME,
     val home: MusicHomeState = MusicHomeState(),
@@ -130,6 +139,7 @@ data class MusicUiState(
     val accountLibrary: MusicAccountLibraryState = MusicAccountLibraryState()
 )
 
+@HideFromSwift
 class MusicViewModel(
     private val context: Context
 ) : ViewModel() {

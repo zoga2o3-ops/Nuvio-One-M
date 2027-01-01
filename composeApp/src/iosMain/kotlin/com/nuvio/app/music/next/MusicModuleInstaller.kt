@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -124,6 +126,7 @@ internal object MusicModuleGitHub {
  * Adds and updates modules from a link, a GitHub project, a file on the phone, a catalog entry or an essentials
  * pack. All work runs off the main thread; zip downloads wait while Data saver is saving.
  */
+@HideFromSwift
 object MusicModuleInstaller {
     private val mutex = Mutex()
     private var counter = 0

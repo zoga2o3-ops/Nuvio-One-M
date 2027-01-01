@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import android.content.SharedPreferences
@@ -34,6 +36,7 @@ import kotlinx.coroutines.IO
  * build (see [MusicBuildConfig.LASTFM_API_KEY]), so the only thing stored here is the username and the
  * session key Last.fm returned at login.
  */
+@HideFromSwift
 data class LastFmConfig(
     val username: String = "",
     val sessionKey: String = "",
@@ -547,6 +550,7 @@ internal class ScrobbleService(
  * The player is watched here, and every event goes through [onTrackEvent] so Last.fm and Libre.fm
  * (see [MusicLibreFm]) share the same fan-out.
  */
+@HideFromSwift
 object MusicScrobbler {
     private const val TAG = "MusicScrobbler"
     /** Pre-encryption file; read once by [MusicSecurePreferences] and then removed. */

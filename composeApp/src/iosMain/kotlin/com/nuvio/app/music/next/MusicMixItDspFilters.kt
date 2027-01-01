@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -13,6 +15,7 @@ import kotlin.math.tan
  * One second-order filter section, direct form II transposed with double precision state so low cut-offs
  * stay clean. Coefficients follow the usual audio-EQ cookbook shapes.
  */
+@HideFromSwift
 class MixItBiquad {
     var b0 = 1.0
     var b1 = 0.0
@@ -91,6 +94,7 @@ class MixItBiquad {
 }
 
 /** First-order allpass, the stage a phaser stacks up. */
+@HideFromSwift
 class MixItAllpass {
     private var a = 0.0
     private var z = 0.0
@@ -115,6 +119,7 @@ class MixItAllpass {
 }
 
 /** A value that glides to its target in a fixed number of frames, without allocating. */
+@HideFromSwift
 class MixItRamp(initial: Float = 0f) {
     var value = initial
         private set

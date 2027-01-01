@@ -1,8 +1,11 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlin.math.floor
 import kotlin.math.pow
 
 /** Playback-rate curves of the two turntable moves, over 0..1 through the move. */
+@HideFromSwift
 object MixItDeckCurves {
     /** Rate 1 is normal, negative runs backwards. Pulled back hard in the first tenth, then slowing to a halt. */
     fun spinBackRate(t: Float): Float {
@@ -24,6 +27,7 @@ object MixItDeckCurves {
  * A capture ring of the last few seconds with two ways to read it back: [spin] reads at a changing rate
  * (backwards and tape-stop moves), [loopStep] repeats the last stretch (loop roll). Always stereo inside.
  */
+@HideFromSwift
 class MixItDeck(capacityFrames: Int) {
     private val cap = capacityFrames.coerceAtLeast(4_096)
     private val ring = FloatArray(cap * 2)

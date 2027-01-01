@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import com.nuvio.app.music.engine.data.lyrics.BetterLyrics
 import com.nuvio.app.music.engine.data.lyrics.BiniLyrics
 import com.nuvio.app.music.engine.data.lyrics.LrcLib
@@ -23,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
  * catalogues don't have. All providers are asked concurrently, but answers are taken in that
  * priority order.
  */
+@HideFromSwift
 object MusicLyricsRepository {
     data class Lyrics(
         val source: String,

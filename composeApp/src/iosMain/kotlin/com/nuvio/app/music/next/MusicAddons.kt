@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import android.content.SharedPreferences
@@ -28,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.IO
 
 /** One addon the listener pointed the Music section at. */
+@HideFromSwift
 data class MusicAddonConfig(
     val id: String,
     val name: String,
@@ -47,8 +50,10 @@ data class MusicAddonConfig(
     val displayName: String get() = name.ifBlank { id }
 }
 
+@HideFromSwift
 data class MusicAddonOption(val value: String, val label: String)
 
+@HideFromSwift
 data class MusicAddonSetting(
     val key: String,
     val defaultValue: String?,
@@ -56,6 +61,7 @@ data class MusicAddonSetting(
 )
 
 /** The description an addon serves at `/manifest.json`. */
+@HideFromSwift
 data class MusicAddonManifest(
     val id: String,
     val name: String,
@@ -72,6 +78,7 @@ data class MusicAddonManifest(
         get() = resources.isEmpty() || resources.any { it.equals("search", ignoreCase = true) }
 }
 
+@HideFromSwift
 data class MusicAddonTrack(
     val id: String,
     val title: String,
@@ -87,6 +94,7 @@ data class MusicAddonTrack(
 /** The addon lists the track but has no stream for it. Asking again does not help. */
 internal class MusicAddonTrackMissing : IOException("That addon doesn't hold this track.")
 
+@HideFromSwift
 data class MusicAddonStream(
     val url: String,
     val format: String?,
@@ -97,6 +105,7 @@ data class MusicAddonStream(
     val sourceName: String? = null
 )
 
+@HideFromSwift
 data class MusicAddonSearchHit(
     val config: MusicAddonConfig,
     val track: MusicAddonTrack
@@ -403,6 +412,7 @@ internal class MusicAddonClient(
  * Keys are `addon:<config id>:<base64 track id>` so a [Song] can travel through the existing
  * queue, history and scrobbler code without any of them knowing where it came from.
  */
+@HideFromSwift
 object MusicAddonRegistry {
     const val TRACK_PREFIX = "addon:"
 

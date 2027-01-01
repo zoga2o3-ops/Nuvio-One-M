@@ -1,8 +1,11 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 /**
  * The quality word on the Now Playing badge. [LOSSLESS] is lossless at CD quality or below, [HI_RES] is lossless
  * above 16 bit or above 44.1 kHz, and [HIGH] and [STANDARD] split lossy streams at about 128 kbps.
  */
+@HideFromSwift
 enum class MusicQualityBadge { LOSSLESS, HI_RES, HIGH, STANDARD }
 
 /** Lossy streams at or above this bitrate read as HIGH; a stream a little under 128 kbps still counts. */

@@ -1,9 +1,12 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sqrt
 
 /** Circular delay line with a fractional (linearly interpolated) read. */
+@HideFromSwift
 class MixItDelayLine(capacity: Int) {
     private val size = capacity.coerceAtLeast(8)
     private val buf = FloatArray(size)
@@ -42,6 +45,7 @@ class MixItDelayLine(capacity: Int) {
  * Tempo-synced feedback echo with a tone filter in the loop and an optional ping-pong between the two
  * channels. [process] takes the already scaled send and leaves the repeats in [outL] and [outR].
  */
+@HideFromSwift
 class MixItEcho(private val sampleRate: Int, maxDelayFrames: Int) {
     private val left = MixItDelayLine(maxDelayFrames + 4)
     private val right = MixItDelayLine(maxDelayFrames + 4)
@@ -115,6 +119,7 @@ class MixItEcho(private val sampleRate: Int, maxDelayFrames: Int) {
  * A small Schroeder/Freeverb room: eight damped combs and four allpasses per side, tuned for 44.1 kHz and
  * scaled to the sample rate. Mono in, stereo out; [outL] and [outR] hold the wet signal after [process].
  */
+@HideFromSwift
 class MixItReverb(private val sampleRate: Int) {
     private val combs = 8
     private val allpasses = 4

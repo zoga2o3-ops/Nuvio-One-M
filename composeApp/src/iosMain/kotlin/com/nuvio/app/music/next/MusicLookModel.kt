@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -15,12 +17,15 @@ import kotlin.math.pow
  */
 
 /** Player style as a look module can name it. The names match [MusicPlayerStyle]. */
+@HideFromSwift
 enum class LookPlayerStyle { COVER, TURNTABLE }
 
 /** Player spacing as a look module can name it. The names match [MusicPlayerSpacing]. */
+@HideFromSwift
 enum class LookSpacing { COMFORTABLE, COMPACT }
 
 /** Blur level as a look module can name it. The names match [MotionBlur]. */
+@HideFromSwift
 enum class LookBlur { OFF, LOW, FULL }
 
 /**
@@ -28,6 +33,7 @@ enum class LookBlur { OFF, LOW, FULL }
  * keys are the whole allowlist a look is held to: nothing else is reachable, and the hard deny list (accounts,
  * tokens, backup, the Modules screen) still wins over any key.
  */
+@HideFromSwift
 enum class MusicLookField(val settingKey: String) {
     ACCENT("look/accent"),
     CORNERS("look/corners"),
@@ -38,6 +44,7 @@ enum class MusicLookField(val settingKey: String) {
     FONT("look/font"),
 }
 
+@HideFromSwift
 object MusicLookKeys {
     /** Who registered these keys with [MusicModulePermissions]. */
     const val OWNER = "looks"
@@ -47,6 +54,7 @@ object MusicLookKeys {
 }
 
 /** The safe ranges every number from a manifest is held to. */
+@HideFromSwift
 object MusicLookLimits {
     const val CORNER_MIN = 0f
     const val CORNER_MAX = 2f
@@ -68,6 +76,7 @@ object MusicLookLimits {
  * What one look module asks for. A null field is not asked for. Values here are already checked when they come from
  * [MusicLookParser]; [MusicLookResolver] checks them again, so a value built any other way is held to the same ranges.
  */
+@HideFromSwift
 data class MusicLookValues(
     /** Opaque colour as 0xFFRRGGBB. */
     val accent: Int? = null,
@@ -105,15 +114,18 @@ data class MusicLookValues(
 }
 
 /** One enabled look module's values, with the module they came from. */
+@HideFromSwift
 data class MusicLookLayer(val moduleId: String, val values: MusicLookValues)
 
 /** The font the looks ask for and the module whose folder holds it. */
+@HideFromSwift
 data class MusicLookFontRef(val moduleId: String, val path: String)
 
 /**
  * What all enabled looks ask for together, after stacking. Nothing in here is the listener's own value: it is only
  * the overlay, and it is empty when no look is on.
  */
+@HideFromSwift
 data class MusicLookOverlay(
     val values: MusicLookValues = MusicLookValues(),
     val font: MusicLookFontRef? = null,
@@ -126,6 +138,7 @@ data class MusicLookOverlay(
 }
 
 /** The listener's own saved values for the things a look can change. A look never writes these. */
+@HideFromSwift
 data class MusicLookUserValues(
     val playerStyle: LookPlayerStyle = LookPlayerStyle.COVER,
     val playerSpacing: LookSpacing = LookSpacing.COMFORTABLE,
@@ -138,6 +151,7 @@ data class MusicLookUserValues(
 )
 
 /** What the app draws with: the listener's value, or a look's where one is on. A null accent is Nuvio's own. */
+@HideFromSwift
 data class MusicLookEffectiveValues(
     val playerStyle: LookPlayerStyle,
     val playerSpacing: LookSpacing,
@@ -148,6 +162,7 @@ data class MusicLookEffectiveValues(
     val font: MusicLookFontRef?,
 )
 
+@HideFromSwift
 object MusicLookResolver {
     /**
      * Stacks [layers] (earliest to latest module order) into one overlay. Per field the latest layer that sets it wins.
@@ -195,6 +210,7 @@ object MusicLookResolver {
 }
 
 /** Reads the look parts of a module's manifest.json. Unknown fields, and anything out of range or odd, are ignored. */
+@HideFromSwift
 object MusicLookParser {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val HexColor = Regex("([0-9a-fA-F]{6}|[0-9a-fA-F]{8})")

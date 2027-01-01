@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import android.provider.Settings
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
 /** How fast the Music section's own animations run. Off makes every one of them a straight cut. */
+@HideFromSwift
 enum class MotionSpeed(val factor: Float) {
     OFF(0f),
     HALF(0.5f),
@@ -57,6 +60,7 @@ enum class MotionSpeed(val factor: Float) {
  * How strong the soft focus on arriving pages is. [pageRadius] is the blur a page starts with while it
  * slides in; [glassDp] is the matching strength for frosted surfaces such as the dock and sheets.
  */
+@HideFromSwift
 enum class MotionBlur(val pageRadius: Float, val glassDp: Int) {
     OFF(0f, 0),
     LOW(6f, 10),
@@ -77,6 +81,7 @@ internal fun blurLevelFromStored(level: String?, legacyOn: Boolean?): MotionBlur
  * lyrics, a soft-focus level for pages as they arrive, and whether Android's own animation scale
  * also applies. Kept apart from [MusicSettings] because they are about looks, not playback.
  */
+@HideFromSwift
 object MusicMotion {
     private const val PREFS_NAME = "nuvio_music_motion"
     private const val KEY_SPEED = "speed"

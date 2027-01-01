@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import com.nuvio.app.music.engine.data.model.Song
 import com.nuvio.app.music.engine.data.model.durationMillis
@@ -19,6 +21,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlinx.coroutines.IO
 
+@HideFromSwift
 data class NavidromeConfig(
     val url: String = "",
     val username: String = "",
@@ -29,6 +32,7 @@ data class NavidromeConfig(
         get() = url.isNotBlank() && username.isNotBlank() && token.isNotBlank() && salt.isNotBlank()
 }
 
+@HideFromSwift
 data class NavidromeAlbum(
     val id: String,
     val name: String,
@@ -38,6 +42,7 @@ data class NavidromeAlbum(
     val year: Int = 0
 )
 
+@HideFromSwift
 data class NavidromePlaylist(
     val id: String,
     val name: String,
@@ -46,11 +51,13 @@ data class NavidromePlaylist(
     val coverArt: String?
 )
 
+@HideFromSwift
 data class NavidromeAlbumDetail(
     val album: NavidromeAlbum,
     val songs: List<Song>
 )
 
+@HideFromSwift
 data class NavidromePlaylistDetail(
     val playlist: NavidromePlaylist,
     val songs: List<Song>
@@ -63,6 +70,7 @@ data class NavidromePlaylistDetail(
  * MD5(password + salt), and only the token + salt are stored. That keeps the password out of
  * preferences and out of the stream URLs.
  */
+@HideFromSwift
 object MusicNavidrome {
     private const val PREFS = "nuvio_music_navidrome"
     private const val KEY_URL = "url"
@@ -373,6 +381,7 @@ object MusicNavidrome {
 }
 
 /** Sends Subsonic now-playing and scrobble calls for tracks streamed from Navidrome. */
+@HideFromSwift
 object MusicNavidromeSync {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false

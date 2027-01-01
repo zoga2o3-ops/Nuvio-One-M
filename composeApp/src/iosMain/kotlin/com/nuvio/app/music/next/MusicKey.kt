@@ -1,10 +1,13 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlin.math.sqrt
 
 /**
  * The musical key of a song: the tonic as a pitch class (0 is C, 1 is C sharp, up to 11 for B), major
  * or minor, and how well the song's pitches fit that key (a correlation, 0..1).
  */
+@HideFromSwift
 data class MusicKey(
     val tonic: Int,
     val minor: Boolean,
@@ -38,10 +41,12 @@ data class MusicKey(
  * Whether two songs' keys allow a blend. When either key is unknown there is nothing to hold
  * against the pair, so it counts as compatible and the tempo alone decides.
  */
+@HideFromSwift
 fun musicKeysCompatible(first: MusicKey?, second: MusicKey?): Boolean =
     first == null || second == null || first.isCompatibleWith(second)
 
 /** Estimates a key from a 12-bin pitch class profile with the Krumhansl-Schmuckler key profiles. */
+@HideFromSwift
 object MusicKeyEstimator {
     /** the probe-tone ratings for a major key, index 0 being the tonic */
     private val MajorProfile = floatArrayOf(

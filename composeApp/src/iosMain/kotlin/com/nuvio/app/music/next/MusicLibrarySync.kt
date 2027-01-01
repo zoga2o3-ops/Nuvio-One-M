@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import java.io.File
 import java.util.UUID
@@ -36,6 +38,7 @@ import kotlinx.coroutines.IO
  * have when the lists are gone. A removal made in one is not taken over: its list does not say whether a song was removed
  * or never there.
  */
+@HideFromSwift
 object MusicLibrarySync {
     const val KEY_DATA = "music_data"
     const val KEY_LIKED = "music_liked"

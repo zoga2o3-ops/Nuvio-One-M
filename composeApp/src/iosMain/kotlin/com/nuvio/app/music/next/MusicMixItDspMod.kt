@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -9,6 +11,7 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /** Sine low-frequency oscillator driven one sample at a time. */
+@HideFromSwift
 class MixItLfo(private val sampleRate: Int) {
     private var phase = 0.0
     private var increment = 0.0
@@ -37,6 +40,7 @@ class MixItLfo(private val sampleRate: Int) {
 }
 
 /** The shape of the tempo-synced gate: steps per beat, open for [duty] of each step. */
+@HideFromSwift
 object MixItGateShape {
     fun isOpen(beat: Double, division: Float, duty: Float): Boolean {
         val steps = beat * division.coerceIn(0.5f, 16f)
@@ -46,6 +50,7 @@ object MixItGateShape {
 }
 
 /** Gain follower for the gate: a short attack and release so the chops never click. */
+@HideFromSwift
 class MixItGate(sampleRate: Int) {
     private val attack = 1f - exp(-1f / (0.0015f * sampleRate))
     private val release = 1f - exp(-1f / (0.004f * sampleRate))
@@ -67,6 +72,7 @@ class MixItGate(sampleRate: Int) {
  * Bit-crusher with sample-rate reduction, one state per channel. [amount] 0 is clean; 1 is 6 bits and the
  * rate cut to an eighth.
  */
+@HideFromSwift
 class MixItCrusher {
     private var levels = 32_768f
     private var hold = 1f
@@ -98,6 +104,7 @@ class MixItCrusher {
 }
 
 /** Four-stage phaser: a slow sweep of allpass stages with a little feedback, right channel a quarter turn behind. */
+@HideFromSwift
 class MixItPhaser(private val sampleRate: Int) {
     private val stages = 4
     private val apL = Array(stages) { MixItAllpass() }
@@ -157,6 +164,7 @@ class MixItPhaser(private val sampleRate: Int) {
 }
 
 /** Noise through a swept band-pass: the body of a riser. */
+@HideFromSwift
 class MixItRiserNoise(private val sampleRate: Int) {
     private var seed = 0x2545F491
     private var ic1 = 0.0
@@ -206,6 +214,7 @@ class MixItRiserNoise(private val sampleRate: Int) {
 }
 
 /** Where a source orbiting the listener sits: a pan, and how far behind them it has swung. */
+@HideFromSwift
 class MixItOrbitPosition {
     var pan = 0f
         private set
@@ -223,12 +232,14 @@ class MixItOrbitPosition {
 }
 
 /** Equal-power-style balance: the far channel is pulled down, the near one is left alone. */
+@HideFromSwift
 object MixItBalance {
     fun left(pan: Float): Float = if (pan > 0f) cos(pan.coerceAtMost(1f) * (PI / 2.0).toFloat()) else 1f
     fun right(pan: Float): Float = if (pan < 0f) cos((-pan).coerceAtMost(1f) * (PI / 2.0).toFloat()) else 1f
 }
 
 /** A small tool the rack uses to decide whether a filter's cut-off is far enough from open to matter. */
+@HideFromSwift
 object MixItFilterMath {
     /** 1 below [lo], 0 above [hi], linear in between. */
     fun closedWeight(hz: Float, lo: Float, hi: Float): Float =

@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.core.youtube.YtPlayerClient
@@ -21,6 +23,7 @@ import kotlin.concurrent.Volatile
 
 internal class MusicUnplayable(message: String, val lasting: Boolean) : IllegalStateException(message)
 
+@HideFromSwift
 data class ResolvedMusicStream(
     val videoId: String,
     val url: String,
@@ -42,6 +45,7 @@ data class ResolvedMusicStream(
  * player client ([YtPlayerClient]) and the ported Monochrome / add-on sources so picking a source
  * in the new UI produces the same stream the player asks for.
  */
+@HideFromSwift
 object MusicStreamResolver {
     private const val TAG = "MusicStream"
     private const val ADDON_STREAM_TTL_MS = 4 * 60 * 1000L

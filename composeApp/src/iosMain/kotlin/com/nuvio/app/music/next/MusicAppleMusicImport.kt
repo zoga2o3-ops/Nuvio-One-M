@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import kotlin.concurrent.Volatile
 import android.content.Context
 import com.nuvio.app.music.engine.data.YtMusicRepository
@@ -59,6 +61,7 @@ private data class LinkImportResult(
 )
 
 /** What the Integrations screen shows about a public-link import. Same shape as the Spotify one. */
+@HideFromSwift
 data class LinkImportState(
     val busy: Boolean = false,
     val progress: MusicText? = null,
@@ -387,6 +390,7 @@ internal object AppleMusicPlaylistParser {
  * No Apple account, key or token is involved. Each song is matched to a YouTube Music track and
  * written into a normal local playlist, as the Spotify link import does.
  */
+@HideFromSwift
 object MusicAppleMusicImport {
     private const val SOURCE_LABEL = "Apple Music"
 

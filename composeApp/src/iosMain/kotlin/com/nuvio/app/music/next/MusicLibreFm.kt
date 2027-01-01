@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.CancellationException
@@ -19,6 +21,7 @@ import kotlinx.coroutines.IO
  * The signed-in Libre.fm account. Only the account name and the session key Libre.fm returned at
  * login are kept; the password is never stored.
  */
+@HideFromSwift
 data class LibreFmConfig(
     val username: String = "",
     val sessionKey: String = "",
@@ -62,6 +65,7 @@ internal fun parseLibreFmSession(body: String, fallbackName: String): Pair<Strin
  * in encrypted preferences. Listens that cannot be sent wait in an offline queue in the same
  * encrypted store and are retried with growing waits.
  */
+@HideFromSwift
 object MusicLibreFm {
     private const val SECURE_PREFS = "nuvio_music_librefm_secure"
     private const val PLAIN_PREFS = "nuvio_music_librefm_plain"

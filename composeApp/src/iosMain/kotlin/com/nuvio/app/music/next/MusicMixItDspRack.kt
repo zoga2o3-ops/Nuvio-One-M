@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.tanh
@@ -8,6 +10,7 @@ import kotlin.math.tanh
  * transition [beat] and returns the level (0..1) of the echo and reverb returns, which the rack uses to
  * let the tails ring out and then die.
  */
+@HideFromSwift
 fun interface MixItParamSource {
     fun paramsAt(beat: Float, out: MusicMixItFxParams): Float
 }
@@ -20,6 +23,7 @@ fun interface MixItParamSource {
  * gain; echo, reverb and the riser noise are added after the dry gain so their tails outlive it.
  * Every parameter glides across the 64-frame block it changes in. Nothing here allocates once built.
  */
+@HideFromSwift
 class MixItFxRack(private val sampleRate: Int, channels: Int) {
     private val stereo = channels >= 2
     private val p = MusicMixItFxParams()

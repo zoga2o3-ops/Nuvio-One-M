@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import com.nuvio.app.music.engine.data.model.BrowseItem
 import com.nuvio.app.music.engine.data.model.BrowseType
 import com.nuvio.app.music.engine.data.model.Song
@@ -7,6 +9,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 /** One artist on a Navidrome server. */
+@HideFromSwift
 data class NavidromeArtist(
     val id: String,
     val name: String,
@@ -15,6 +18,7 @@ data class NavidromeArtist(
 )
 
 /** An artist page: their albums, plus the server's top songs for them when it has any. */
+@HideFromSwift
 data class NavidromeArtistDetail(
     val artist: NavidromeArtist,
     val albums: List<NavidromeAlbum>,

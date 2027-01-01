@@ -1,4 +1,6 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +17,7 @@ import java.security.MessageDigest
  *
  * An add-on's address can hold a personal key. It travels the way playlist logins do.
  */
+@HideFromSwift
 object MusicAddonsSync {
     const val KEY = "music_addons"
 

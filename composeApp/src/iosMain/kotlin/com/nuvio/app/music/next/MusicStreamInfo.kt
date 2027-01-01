@@ -1,5 +1,7 @@
 package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import android.content.Context
 import com.nuvio.app.music.next.audio.MusicBitPerfectUsb
 
@@ -9,21 +11,26 @@ import com.nuvio.app.music.next.audio.MusicBitPerfectUsb
  */
 
 /** The container or transport the player received the stream in. */
+@HideFromSwift
 enum class MusicStreamContainer { MP4, WEBM, FLAC, WAV, MP3, OGG, DASH, HLS }
 
 /** The kind of output the song is sent to. */
+@HideFromSwift
 enum class MusicOutputType { HDMI, USB, WIRED, DOCK, BLUETOOTH, BUILT_IN, OTHER }
 
 /** What the equalizer does to this song right now. */
+@HideFromSwift
 enum class MusicEqualizerState { OFF, ON, UNAVAILABLE, BYPASSED_USB }
 
 /** Peak level per channel, linear 0f..1f. A player hook supplies these; see the screen. */
+@HideFromSwift
 data class MusicPeakLevels(val left: Float, val right: Float)
 
 /**
  * Everything the Stream Info screen shows for the song playing now. Null means the value is not
  * known, which the screen shows as "Not reported".
  */
+@HideFromSwift
 data class MusicStreamInfo(
     /** True when a song is loaded in the player. */
     val playing: Boolean,
@@ -70,6 +77,7 @@ data class MusicStreamInfo(
  * that link has expired, and the container, host and provider then fall back to the player's
  * own values. [bitDepth] overrides the depth the player reported ([MusicPlayer.State.audioBitDepth]).
  */
+@HideFromSwift
 fun buildMusicStreamInfo(
     context: Context,
     playback: MusicPlayer.State,
@@ -145,6 +153,7 @@ fun buildMusicStreamInfo(
 // ---- sources the current song can be played from ----
 
 /** One source the current song can be played from, as Stream Info lists it under "Try another source". */
+@HideFromSwift
 data class MusicStreamProvider(val id: String, val label: String)
 
 /** The ids [MusicStreamProvider] uses. An addon's id carries its configuration id after the prefix. */
@@ -252,6 +261,7 @@ internal fun pickState(
  * A picked source that had nothing for [videoId]; [lossless] is true when that source is one for lossless files.
  * [fallbackLabel] names the source the song played from instead, when another lossless source had it.
  */
+@HideFromSwift
 data class SourceMiss(
     val videoId: String,
     val providerId: String,

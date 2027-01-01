@@ -1,10 +1,13 @@
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import android.content.Context
 import android.net.wifi.WifiManager
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
+@HideFromSwift
 object DeviceIpAddress {
     fun get(context: Context): String? {
         val wifiManager = context.applicationContext
@@ -25,7 +28,9 @@ object DeviceIpAddress {
 }
 
 /** Nuvio's side menu does not exist on the phone shell; the Music menu action is a no-op. */
+@HideFromSwift
 val LocalOpenSidebar = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** The phone shell always has its own navigation visible, so this stays false. */
+@HideFromSwift
 val LocalSidebarExpanded = staticCompositionLocalOf { false }

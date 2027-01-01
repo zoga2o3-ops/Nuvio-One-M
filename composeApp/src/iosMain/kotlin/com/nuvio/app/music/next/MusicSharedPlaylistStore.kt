@@ -3,11 +3,14 @@
 // Adapted from Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
 
 package com.nuvio.app.music.next
+
+import com.nuvio.app.music.next.compat.HideFromSwift
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
 @Serializable
+@HideFromSwift
 data class MusicSharedSnapshot(
     /** every entry the server had at the last sync */
     val entries: Set<String> = emptySet(),
@@ -19,6 +22,7 @@ data class MusicSharedSnapshot(
  * Stores one snapshot file per shared playlist under [folder].
  * The caller picks the folder, for example a `shared_playlists` directory inside the app's files dir.
  */
+@HideFromSwift
 class MusicSharedPlaylistStore(private val folder: File) {
     private val json = Json { ignoreUnknownKeys = true }
 
