@@ -1,5 +1,7 @@
 ﻿package com.nuvio.app.music.next
 
+import com.nuvio.app.music.next.compat.HideFromSwift
+
 import androidx.compose.runtime.Composable
 import java.io.IOException
 import org.jetbrains.compose.resources.StringResource
