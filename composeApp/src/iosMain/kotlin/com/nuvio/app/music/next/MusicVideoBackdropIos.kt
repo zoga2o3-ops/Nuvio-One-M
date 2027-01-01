@@ -90,7 +90,8 @@ internal fun MusicVideoBackdrop(
     val ready = urls
     if (ready == null || failed) return
 
-    val controller = remember(ready.videoUrl, ready.audioUrl, ready.clientName) {
+    val sourceKey = ready.videoUrl + "\u0000" + ready.audioUrl.orEmpty() + "\u0000" + ready.clientName.orEmpty()
+    val controller = remember(sourceKey) {
         OneTubePlayerController().apply { feedPreview = true }
     }
     var playerState by remember(controller) { mutableStateOf(OneTubePlayerState(isLoading = true)) }
