@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.app.features.settings.DownloadLocationPicker
 import com.nuvio.app.livetv.ui.PickDialog
 import com.nuvio.app.music.engine.data.model.Song
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Locale
 import nuvio.composeapp.generated.resources.*
@@ -90,8 +91,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The viewer's downloaded music: how much storage it uses, what is still arriving (each with a
- * progress ring) and what failed. Everything here plays from the Media3 cache, so the list also
- * works with the network unplugged.
+ * progress ring) and what failed. Everything here is on the phone, so the list also works with the
+ * network unplugged.
  */
 @Composable
 internal fun MusicDownloadsScreen(
@@ -109,12 +110,12 @@ internal fun MusicDownloadsScreen(
     val closeFocus = remember { FocusRequester() }
     val firstRowFocus = remember { FocusRequester() }
     var exporting by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val exportedTracks by MusicSettings.exportedTracks.collectAsState()
+    val files by MusicSongFiles.state.collectAsState()
     var exportProgress by remember { mutableStateOf(0f) }
     var exportPhase by remember { mutableStateOf<String?>(null) }
     var exportIndeterminate by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
-    // A download that is waiting for its folder to be picked.
+    // What is waiting for a folder to be picked (only before Android 10).
     var pendingFolderStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     val scope = rememberCoroutineScope()
     val leaving by MusicDownloads.leaving.collectAsState()
@@ -152,6 +153,8 @@ internal fun MusicDownloadsScreen(
 
     LaunchedEffect(Unit) {
         MusicDownloads.init(context)
+        // Files may have been deleted or moved with another app.
+        launch(Dispatchers.IO) { MusicSongFiles.check() }
         withFrameNanos { }
         // Only a remote or keyboard needs focus placed for it; on a touch screen it would draw a ring.
         if (!embedded && !view.isInTouchMode) runCatching { closeFocus.requestFocus() }
@@ -286,6 +289,26 @@ internal fun MusicDownloadsScreen(
                 }
             }
 
+            val appOnly = completed.filter { it.savedAs.isEmpty() && (it.videoId !in files.waiting || it.videoId in files.failed) }
+            if (appOnly.isNotEmpty()) {
+                item(key = "downloads-save-all") {
+                    PgStateCard(
+                        title = pickSongCount(appOnly.size),
+                        body = stringResource(Res.string.music_files_save_all_note),
+                        icon = Icons.Default.SaveAlt,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)
+                    ) {
+                        PgPill(
+                            label = stringResource(Res.string.music_files_save_all),
+                            onClick = {
+                                val start = { MusicSongFiles.want(appOnly.map { it.videoId }) }
+                                if (MusicSongFiles.hasPlace()) start() else pendingFolderStart = start
+                            }
+                        )
+                    }
+                }
+            }
+
             if (downloads.waitingForWifi) {
                 item(key = "downloads-wifi") {
                     PgStateCard(
@@ -409,7 +432,7 @@ internal fun MusicDownloadsScreen(
                         onDelete = { deleteSongs(listOf(item)) },
                         swiped = swiped == item.videoId,
                         onSwiped = { shown -> if (shown) swiped = item.videoId else if (swiped == item.videoId) swiped = null },
-                        onExport = if (item.videoId in exporting) {
+                        onExport = if (item.videoId in exporting || files.saving == item.videoId) {
                             null
                         } else {
                             { format ->
@@ -428,45 +451,48 @@ internal fun MusicDownloadsScreen(
                                             exportIndeterminate = update.fraction == null
                                             update.fraction?.let { exportProgress = it }
                                         },
-                                    ) { result ->
+                                    ) { outcome ->
                                         exporting = exporting - item.videoId
                                         scope.launch {
-                                            exportMessage = when (result) {
+                                            exportMessage = when (outcome.result) {
                                                 MusicExportResult.Exported -> getString(
                                                     Res.string.music_pg_dl_exported_to,
                                                     item.song.title,
-                                                    "${MusicExporter.ExportAttempt.lastSavedLocation}"
+                                                    outcome.file?.place.orEmpty()
                                                 )
                                                 MusicExportResult.NotExportable -> getString(
                                                     Res.string.music_pg_dl_not_exportable,
                                                     item.song.title,
-                                                    MusicExporter.ExportAttempt.lastReason
+                                                    outcome.reason
                                                         ?: getString(Res.string.music_pg_dl_not_exportable_reason)
                                                 )
                                                 MusicExportResult.Failed -> getString(
                                                     Res.string.music_pg_dl_export_failed,
                                                     item.song.title,
-                                                    MusicExporter.ExportAttempt.lastReason.orEmpty()
+                                                    outcome.reason.orEmpty()
                                                 )
                                             }
                                         }
                                     }
                                 }
-                                // No download starts until a folder is picked: the picker opens first, then the download starts.
-                                if (MusicSettings.exportTreeUri.value == null) {
-                                    pendingFolderStart = start
-                                } else {
-                                    start()
-                                }
+                                if (MusicSongFiles.hasPlace()) start() else pendingFolderStart = start
                             }
                         },
-                        exporting = item.videoId in exporting,
-                        exportProgress = exportProgress,
-                        exportPhase = exportPhase,
-                        exportIndeterminate = exportIndeterminate,
-                        savedAs = exportedTracks
-                            .filter { it.startsWith("${item.videoId}|") }
-                            .map { it.substringAfter('|') },
+                        exporting = item.videoId in exporting || files.saving == item.videoId,
+                        exportProgress = if (item.videoId in exporting) exportProgress else files.fraction ?: 0f,
+                        exportPhase = if (item.videoId in exporting) exportPhase else stringResource(Res.string.music_files_saving),
+                        exportIndeterminate = if (item.videoId in exporting) exportIndeterminate else files.fraction == null,
+                        fileNote = when {
+                            item.savedAs.isNotEmpty() -> stringResource(
+                                Res.string.music_files_place,
+                                item.place.orEmpty(),
+                                item.savedAs.joinToString(" · ") { it.uppercase(Locale.ROOT) },
+                            )
+                            item.videoId == files.saving -> null
+                            item.videoId in files.failed -> stringResource(Res.string.music_files_failed)
+                            item.videoId in files.waiting -> stringResource(Res.string.music_files_waiting)
+                            else -> null
+                        },
                     )
                 }
             }
@@ -559,16 +585,9 @@ private fun DownloadRow(
     exportProgress: Float = 0f,
     exportPhase: String? = null,
     exportIndeterminate: Boolean = false,
-    savedAs: List<String> = emptyList(),
+    /** Where the song's file is, or why there is none. */
+    fileNote: String? = null,
 ) {
-    val savedLabel = if (savedAs.isEmpty()) {
-        null
-    } else {
-        stringResource(
-            Res.string.music_ui_saved_as,
-            savedAs.joinToString(" · ") { it.uppercase(Locale.ROOT) },
-        )
-    }
     var formatMenuOpen by remember { mutableStateOf(false) }
     val title = item.song.title
     val percent = "${(item.progress * 100).toInt()}%"
@@ -613,9 +632,9 @@ private fun DownloadRow(
         onClick = onPrimary,
         modifier = focusModifier.then(place),
         extra = {
-            if (savedLabel != null) {
+            if (fileNote != null) {
                 Text(
-                    text = savedLabel,
+                    text = fileNote,
                     color = MusicPalette.textSecondary,
                     fontSize = 12.sp,
                     maxLines = 1,

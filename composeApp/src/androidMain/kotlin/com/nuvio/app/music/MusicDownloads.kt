@@ -10,6 +10,7 @@ import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -47,6 +48,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -70,7 +73,10 @@ data class MusicDownloadItem(
     val progress: Float,
     val bytes: Long,
     val totalBytes: Long,
-    val failureReason: Int = 0
+    val failureReason: Int = 0,
+    /** The formats it is a file in, and where. Empty while only this app can read it. */
+    val savedAs: List<String> = emptyList(),
+    val place: String? = null,
 ) {
     val videoId: String get() = song.videoId
 }
@@ -175,6 +181,8 @@ object MusicDownloads {
         manager = downloadManager
         initialized = true
         updateRequirements()
+        MusicSongFiles.init(app)
+        scope.launch { MusicSongFiles.state.map { it.files }.distinctUntilChanged().collect { refresh() } }
         scope.launch {
             val saved = MusicDownloadQueue.read(queuePrefs(app).getString(QUEUE_KEY, null))
             // Songs asked for while this was read stay in.
@@ -246,6 +254,10 @@ object MusicDownloads {
     private fun start(songs: List<Song>) {
         val index = manager?.downloadIndex
         val fresh = songs.filter { song ->
+            if (MusicSongFiles.fileOf(song.videoId) != null) {
+                changeQueue { it.drop(listOf(song.videoId)) }
+                return@filter false
+            }
             val known = runCatching { index?.getDownload(song.videoId) }.getOrNull()
             // One that failed before is started over.
             if (known?.state == Download.STATE_FAILED) manager?.let { m -> onMain { m.removeDownload(song.videoId) } }
@@ -306,6 +318,13 @@ object MusicDownloads {
                             .setMaxAudioBitrate(
                                 MusicSettings.downloadQuality.value.maxKbps * 1000
                             )
+                            .apply {
+                                // Other music apps read AAC and FLAC as they are; anything else would have to be converted.
+                                // YouTube's AAC is 128 kbps, so below that a lower quality is better off without this.
+                                if (MusicSettings.downloadQuality.value.maxKbps >= 130) {
+                                    setPreferredAudioMimeTypes(MimeTypes.AUDIO_FLAC, MimeTypes.AUDIO_AAC)
+                                }
+                            }
                             .build()
                         val helper = DownloadHelper.forMediaItem(
                             item,
@@ -362,7 +381,23 @@ object MusicDownloads {
         refresh()
     }
 
-    fun remove(videoId: String) = cancel(videoId)
+    /** Deletes a download: what this app stored and the files made of it. */
+    fun remove(videoId: String) {
+        cancel(videoId)
+        MusicSongFiles.delete(videoId)
+    }
+
+    /** A finished download that is still in this app's own store. */
+    internal fun storedSong(videoId: String): Song? =
+        completedRequest(videoId)?.let { songFromDownloadData(it.data) ?: Song(videoId, videoId, "", null) }
+
+    internal fun inPlayer(videoId: String): Boolean =
+        MusicPlayer.state.value.let { now -> now.song?.videoId == videoId || now.queue.any { it.videoId == videoId } }
+
+    /** The stored copy goes once the song is a file, but not under the player: then at the next start of the app. */
+    internal fun dropStored(videoId: String) {
+        if (completedRequest(videoId) != null) onMain { if (!inPlayer(videoId)) manager?.removeDownload(videoId) }
+    }
 
     /** Deletes these songs in a few seconds, unless [undoRemove] is called first. */
     fun removeSoon(ids: Collection<String>) {
@@ -415,6 +450,20 @@ object MusicDownloads {
      * offline cache even after the process restarts.
      */
     fun downloadedMediaItem(song: Song): MediaItem? {
+        MusicSongFiles.fileOf(song.videoId)?.let { file ->
+            return MediaItem.Builder()
+                .setUri(file.uri)
+                .setMediaId(song.videoId)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song.title)
+                        .setArtist(song.artist)
+                        .setAlbumTitle(song.albumName)
+                        .setArtworkUri(song.thumbnailUrl?.let(Uri::parse))
+                        .build()
+                )
+                .build()
+        }
         val download = manager?.downloadIndex?.getDownload(song.videoId) ?: return null
         if (download.state != Download.STATE_COMPLETED) return null
         return download.request.toMediaItem(
@@ -432,7 +481,8 @@ object MusicDownloads {
     }
 
     fun isDownloaded(videoId: String): Boolean =
-        manager?.downloadIndex?.getDownload(videoId)?.state == Download.STATE_COMPLETED
+        MusicSongFiles.fileOf(videoId) != null ||
+            manager?.downloadIndex?.getDownload(videoId)?.state == Download.STATE_COMPLETED
 
     /**
      * A data source that answers from the download cache first and only reaches the network for
@@ -467,11 +517,24 @@ object MusicDownloads {
         scope.launch {
             val m = manager ?: return@launch
             val stored = downloads().filter { it.state != Download.STATE_REMOVING }
-            val known = stored.mapTo(HashSet()) { it.request.id }
+            val files = MusicSongFiles.state.value.files.groupBy { it.videoId }
+            val known = stored.mapTo(HashSet()) { it.request.id } + files.keys
             val notFound = synchronized(queueLock) { queue.failed.values.toList() }
                 .filter { it.videoId !in known && !preparingJobs.containsKey(it.videoId) }
                 .map { MusicDownloadItem(it, MusicDownloadStatus.FAILED, 0f, 0L, 0L) }
-            val items = stored
+            val saved = files.values.map { copies ->
+                val first = copies.first()
+                MusicDownloadItem(
+                    song = first.song,
+                    status = MusicDownloadStatus.COMPLETE,
+                    progress = 1f,
+                    bytes = copies.sumOf { it.bytes },
+                    totalBytes = copies.sumOf { it.bytes },
+                    savedAs = copies.map { it.extension },
+                    place = first.place,
+                )
+            }
+            val items = stored.filter { it.request.id !in files }
                 .mapNotNull { download ->
                     val song = songFromDownloadData(download.request.data)
                         ?: Song(
@@ -489,6 +552,7 @@ object MusicDownloads {
                         failureReason = download.failureReason
                     )
                 }
+                .plus(saved)
                 .plus(notFound)
                 .sortedWith(
                     compareBy<MusicDownloadItem> {
@@ -633,6 +697,9 @@ object MusicDownloads {
             download: Download,
             finalException: Exception?
         ) {
+            if (download.state == Download.STATE_COMPLETED && MusicSongFiles.hasPlace()) {
+                MusicSongFiles.want(listOf(download.request.id))
+            }
             refresh()
         }
 

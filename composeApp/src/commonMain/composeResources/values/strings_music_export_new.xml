@@ -1,11 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="music_export_sheet_title">Save a copy</string>
-    <string name="music_export_m4a_detail">Original quality, no re-encoding. Smaller files, and the quickest to save.</string>
+    <string name="music_export_m4a_detail">Best quality, in smaller files. Plays in Samsung Music, Spotify and most other apps.</string>
     <string name="music_export_mp3_detail">Plays on any device or car stereo. Re-encoded, so the files are a little larger.</string>
     <string name="music_export_default_tag">Usual</string>
     <string name="music_export_remember">Use this next time</string>
     <string name="music_export_remember_detail">Change it any time in Downloads settings.</string>
-    <string name="music_export_setting_head">Save copies as</string>
-    <string name="music_export_setting_note">The format used when you save a downloaded song to your folder. You can pick another for a single song.</string>
+    <string name="music_export_setting_head">Save songs as</string>
+    <string name="music_export_setting_note">Downloads are normal audio files, so your other music apps can play them too. You can also save a single song in the other format.</string>
+    <string name="music_files_folder">Download folder</string>
+    <string name="music_files_default">Use Music/Nuvio One</string>
+    <string name="music_files_default_detail">The phone’s own Music folder, where other music apps look</string>
+    <string name="music_files_save_all">Save all as files</string>
+    <string name="music_files_save_all_note">Songs you downloaded before can only be played in this app. Save them as files to play them in other music apps too.</string>
+    <string name="music_files_saving">Saving to your phone</string>
+    <string name="music_files_waiting">Waiting to be saved as a file</string>
+    <string name="music_files_failed">Couldn’t save it as a file. It still plays here.</string>
+    <string name="music_files_place">%1$s, %2$s</string>
 </resources>

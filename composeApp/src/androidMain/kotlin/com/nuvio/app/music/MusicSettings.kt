@@ -284,7 +284,6 @@ object MusicSettings {
     private const val KEY_REMEMBER_SHUFFLE_REPEAT = "remember_shuffle_repeat"
     private const val KEY_SAVED_REPEAT_MODE = "saved_repeat_mode"
     private const val KEY_SAVED_SHUFFLE = "saved_shuffle"
-    private const val KEY_EXPORTED = "exported_tracks"
     private const val KEY_CROSSFADE_SECONDS = "crossfade_seconds"
     private const val KEY_REPLAY_GAIN = "replay_gain_mode"
     private const val KEY_REPLAY_GAIN_PREAMP = "replay_gain_preamp_db"
@@ -379,10 +378,6 @@ object MusicSettings {
      */
     private val _exportTreeUri = MutableStateFlow<String?>(null)
     val exportTreeUri: StateFlow<String?> = _exportTreeUri.asStateFlow()
-
-    /** One "videoId|extension" entry per track that was exported as a file, e.g. "abc|m4a". */
-    private val _exportedTracks = MutableStateFlow<Set<String>>(emptySet())
-    val exportedTracks: StateFlow<Set<String>> = _exportedTracks.asStateFlow()
 
     /**
      * Keep explicitly-labelled songs out of queues and shuffle. On for a house with children:
@@ -614,7 +609,6 @@ object MusicSettings {
             RepeatMode.valueOf(store.getString(KEY_SAVED_REPEAT_MODE, null).orEmpty())
         }.getOrDefault(RepeatMode.OFF)
         _savedShuffle.value = store.getBoolean(KEY_SAVED_SHUFFLE, false)
-        _exportedTracks.value = store.getStringSet(KEY_EXPORTED, emptySet()).orEmpty().toSet()
         _crossfadeSeconds.value = store.getInt(KEY_CROSSFADE_SECONDS, 0).coerceIn(0, CROSSFADE_MAX_SECONDS)
         _replayGainMode.value = runCatching {
             MusicReplayGainMode.valueOf(store.getString(KEY_REPLAY_GAIN, null).orEmpty())
@@ -806,14 +800,6 @@ object MusicSettings {
     fun setCrossmixStyle(value: MusicCrossmixStyle) {
         _crossmixStyle.value = value
         edit { putString(KEY_CROSSMIX_STYLE, value.name) }
-    }
-
-    /** Remembers that [videoId] was exported as [extension], so its row can say so. */
-    fun markExported(videoId: String, extension: String) {
-        val entry = "$videoId|$extension"
-        if (entry in _exportedTracks.value) return
-        _exportedTracks.value = _exportedTracks.value + entry
-        edit { putStringSet(KEY_EXPORTED, _exportedTracks.value) }
     }
 
     /**

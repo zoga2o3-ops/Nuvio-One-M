@@ -1,6 +1,7 @@
 package com.nuvio.app.music
 
 import androidx.compose.material.icons.filled.MusicVideo
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -727,18 +728,31 @@ private fun DownloadsSettingsPage() {
         SettingsNote(stringResource(Res.string.music_export_setting_note))
 
         Head(stringResource(Res.string.music_setp_head_where))
-        // Any folder the user picks (the system folder picker). Nothing is preset: downloads wait for a folder.
+        // Music/Nuvio One, or any folder the user picks (the system folder picker).
         val folderLabel = exportTreeUri?.let { formatUriForDisplay(it) }
         SettingsCard {
             LinkRow(
                 icon = Icons.Default.Folder,
-                title = stringResource(Res.string.music_settings_export_folder),
+                title = stringResource(Res.string.music_files_folder),
                 summary = folderLabel?.let {
                     stringResource(Res.string.music_settings_export_folder_detail, it)
-                } ?: stringResource(Res.string.music_settings_export_folder_none),
+                } ?: if (MusicSongFiles.hasPlace()) {
+                    stringResource(Res.string.music_settings_export_folder_detail, MusicExporter.MUSIC_PLACE)
+                } else {
+                    stringResource(Res.string.music_settings_export_folder_none)
+                },
                 onClick = { showFolderPicker = true },
                 flat = true
             )
+            if (exportTreeUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                LinkRow(
+                    icon = Icons.Default.MusicNote,
+                    title = stringResource(Res.string.music_files_default),
+                    summary = stringResource(Res.string.music_files_default_detail),
+                    onClick = { MusicSettings.setExportTreeUri(null) },
+                    flat = true
+                )
+            }
         }
 
         Head(stringResource(Res.string.music_setp_head_network))

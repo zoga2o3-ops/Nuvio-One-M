@@ -95,7 +95,7 @@ internal object MusicStorageMath {
     /** Temporary export files younger than this may still be in use, so they are left alone. */
     const val STALE_TEMP_AGE_MS = 60L * 60L * 1000L
 
-    private val tempPrefixes = listOf("nuvio-export-", "nuvio-remux-", "nuvio-mp3-", "nuvio-audio-", "music-upload-")
+    private val tempPrefixes = listOf("nuvio-export-", "nuvio-remux-", "nuvio-mp3-", "nuvio-audio-", "nuvio-save-", "music-upload-")
 
     /**
      * Streamed audio shares one folder with the downloads. What is in the folder beyond the bytes the
@@ -111,11 +111,13 @@ internal object MusicStorageMath {
     fun entries(
         downloadedBytes: Long,
         folderBytes: Long,
-        others: Map<MusicStorageKind, Long>
+        others: Map<MusicStorageKind, Long>,
+        /** The part of [downloadedBytes] that is in the folder; the rest are files in the phone's Music folder. */
+        storedBytes: Long = downloadedBytes,
     ): List<MusicStorageEntry> = MusicStorageKind.entries.map { kind ->
         val bytes = when (kind) {
             MusicStorageKind.DOWNLOADS -> downloadedBytes.coerceAtLeast(0L)
-            MusicStorageKind.STREAM -> streamCacheBytes(folderBytes, downloadedBytes)
+            MusicStorageKind.STREAM -> streamCacheBytes(folderBytes, storedBytes)
             else -> (others[kind] ?: 0L).coerceAtLeast(0L)
         }
         MusicStorageEntry(kind, bytes)
@@ -384,6 +386,7 @@ internal fun MusicStoragePage(onBack: () -> Unit, modifier: Modifier = Modifier)
     val downloadedBytes = downloads.items.sumOf {
         if (it.status == MusicDownloadStatus.COMPLETE) it.totalBytes.coerceAtLeast(it.bytes) else it.bytes
     }
+    val storedBytes = downloads.items.filter { it.savedAs.isEmpty() }.sumOf { it.totalBytes.coerceAtLeast(it.bytes) }
     val downloadCount = downloads.items.size + downloads.starting.size
 
     LaunchedEffect(Unit) { MusicDownloads.init(context) }
@@ -396,11 +399,12 @@ internal fun MusicStoragePage(onBack: () -> Unit, modifier: Modifier = Modifier)
     BackHandler(onBack = onBack)
 
     val current = snapshot
-    val entries = remember(current, downloadedBytes) {
+    val entries = remember(current, downloadedBytes, storedBytes) {
         MusicStorageMath.entries(
             downloadedBytes = downloadedBytes,
             folderBytes = current?.downloadsFolderBytes ?: 0L,
             others = current?.others.orEmpty(),
+            storedBytes = storedBytes,
         )
     }
     val total = MusicStorageMath.total(entries)

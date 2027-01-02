@@ -125,7 +125,7 @@ internal fun LyricsTools(
                     autoOutcome = null
                     scope.launch {
                         val request = MusicDownloads.completedRequest(song.videoId)
-                        val local = song.localUri?.let { Uri.parse(it) }
+                        val local = (song.localUri ?: MusicSongFiles.fileOf(song.videoId)?.uri)?.let { Uri.parse(it) }
                         val outcome = try {
                             autoSync.estimate(
                                 songId = song.videoId,

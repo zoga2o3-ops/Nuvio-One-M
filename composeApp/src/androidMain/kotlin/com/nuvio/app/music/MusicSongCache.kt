@@ -173,7 +173,8 @@ internal object MusicSongCache {
         override fun open(dataSpec: DataSpec): Long {
             val scheme = dataSpec.uri.scheme.orEmpty().lowercase()
             val web = scheme == "http" || scheme == "https"
-            if ((!web && dataSpec.key == null) || dataSpec.uri.host == "127.0.0.1") {
+            val onPhone = scheme == "content" || scheme == "file"
+            if (onPhone || (!web && dataSpec.key == null) || dataSpec.uri.host == "127.0.0.1") {
                 active = direct
                 return direct.open(dataSpec)
             }

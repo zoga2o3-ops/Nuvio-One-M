@@ -1,8 +1,11 @@
 package com.nuvio.app.music
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
 import androidx.media3.exoplayer.offline.DownloadRequest
 import com.nuvio.app.music.engine.data.model.Song
@@ -10,6 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
@@ -34,6 +39,9 @@ enum class MusicExportFormat(val label: String, val extension: String) {
 /** What an export is doing now. [fraction] is null while the work cannot be measured yet. */
 internal data class MusicExportUpdate(val phase: String, val fraction: Float?)
 
+/** How an export ended: with a [file], or with the [reason] there is none. */
+internal data class MusicExportOutcome(val result: MusicExportResult, val file: MusicSongFile?, val reason: String?)
+
 /**
  * Writes a finished download out to shared storage as a normal audio file.
  *
@@ -52,25 +60,25 @@ internal object MusicExporter {
     /** Survives leaving the screen: an export takes a while and must finish once started. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** One at a time: the notes and the result belong to the export that is running. */
+    private val turn = Mutex()
+
     /** Starts an export that keeps running if the screen goes away. */
     fun exportInBackground(
         context: Context,
         song: Song,
         format: MusicExportFormat,
         onUpdate: (MusicExportUpdate) -> Unit = {},
-        onFinished: (MusicExportResult) -> Unit,
+        onFinished: (MusicExportOutcome) -> Unit,
     ) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         scope.launch {
-            val result = export(context, song, format) { update ->
+            val outcome = export(context, song, format) { update ->
                 // Updates arrive on the main thread from the remuxer and on this IO thread from
                 // the encoder, so always hop back before touching UI state.
                 main.post { onUpdate(update) }
             }
-            if (result == MusicExportResult.Exported) {
-                MusicSettings.markExported(song.videoId, format.extension)
-            }
-            withContext(Dispatchers.Main.immediate) { onFinished(result) }
+            withContext(Dispatchers.Main.immediate) { onFinished(outcome) }
         }
     }
 
@@ -79,6 +87,18 @@ internal object MusicExporter {
         song: Song,
         format: MusicExportFormat = MusicExportFormat.M4a,
         onUpdate: (MusicExportUpdate) -> Unit = {},
+    ): MusicExportOutcome = turn.withLock {
+        val result = makeFile(context, song, format, onUpdate)
+        val file = ExportAttempt.saved?.takeIf { result == MusicExportResult.Exported }
+        if (file != null) MusicSongFiles.add(file)
+        MusicExportOutcome(result, file, ExportAttempt.lastReason)
+    }
+
+    private suspend fun makeFile(
+        context: Context,
+        song: Song,
+        format: MusicExportFormat,
+        onUpdate: (MusicExportUpdate) -> Unit,
     ): MusicExportResult = withContext(Dispatchers.IO) {
         ExportAttempt.run(context, format, song.videoId) {
             onUpdate(MusicExportUpdate("Reading the download", null))
@@ -89,6 +109,13 @@ internal object MusicExporter {
             if (download != null && !download.isMediaFile()) {
                 ExportAttempt.note("remuxing cached download ${download.mimeType}")
                 remuxFromCache(context, song, format, download, onUpdate)
+                return@run
+            }
+            // The stored copy is gone once a song is a file: another format is made from that file.
+            val own = if (download == null) MusicSongFiles.fileOf(song.videoId) else null
+            if (own != null) {
+                ExportAttempt.note("from the ${own.extension} file")
+                fromOwnFile(context, song, format, own, onUpdate)
                 return@run
             }
             val stream = if (download != null) {
@@ -105,11 +132,45 @@ internal object MusicExporter {
                 ExportAttempt.note("resolving a fetchable file stream")
                 MusicStreamResolver.resolveFileStream(song.videoId)
             } ?: throw NoStream
-            ExportAttempt.note("stream=${stream.mimeType} url=${stream.url.take(120)}")
+            ExportAttempt.note("stream=${stream.mimeType}")
             when (format) {
                 MusicExportFormat.M4a -> download(context, song, stream)
                 MusicExportFormat.Mp3 -> exportMp3(context, song, stream, onUpdate)
             }
+        }
+    }
+
+    private suspend fun fromOwnFile(
+        context: Context,
+        song: Song,
+        format: MusicExportFormat,
+        own: MusicSongFile,
+        onUpdate: (MusicExportUpdate) -> Unit,
+    ) {
+        val source = File.createTempFile("nuvio-export-", ".${own.extension}", context.cacheDir)
+        val made = File.createTempFile("nuvio-export-", ".${format.extension}", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(Uri.parse(own.uri)) ?: error("The song's file can't be read")
+            input.use { from -> source.outputStream().use { from.copyTo(it) } }
+            when {
+                own.extension == format.extension -> save(context, song, source)
+                format == MusicExportFormat.Mp3 -> {
+                    Mp3Encoder.encode(
+                        input = source,
+                        output = made,
+                        bitrateKbps = MP3_BITRATE_KBPS,
+                        onProgress = { onUpdate(MusicExportUpdate("Converting to MP3", it)) },
+                    )
+                    save(context, song, made)
+                }
+                else -> {
+                    CacheRemuxer.fileToM4a(context, source, made) { onUpdate(MusicExportUpdate("Converting to M4A", it)) }
+                    save(context, song, made)
+                }
+            }
+        } finally {
+            source.delete()
+            made.delete()
         }
     }
 
@@ -197,9 +258,9 @@ internal object MusicExporter {
         var lastReason: String? = null
             private set
 
-        /** Where the last successful export landed, for the confirmation message. */
+        /** The file this export made. */
         @Volatile
-        var lastSavedLocation: String? = null
+        var saved: MusicSongFile? = null
             internal set
 
         private val lines = mutableListOf<String>()
@@ -214,12 +275,14 @@ internal object MusicExporter {
         suspend fun run(context: Context, format: MusicExportFormat, videoId: String, block: suspend () -> Unit): MusicExportResult {
             lines.clear()
             lines += "=== export ${format.extension} $videoId ${System.currentTimeMillis()} ==="
-            lastSavedLocation = null
+            saved = null
             return try {
                 block()
-                lines += "OK saved=${ExportAttempt.lastSavedLocation}"
+                lines += "OK saved=${saved?.place} ${saved?.extension} ${saved?.bytes} bytes"
                 lastReason = null
                 MusicExportResult.Exported
+            } catch (stopped: kotlinx.coroutines.CancellationException) {
+                throw stopped
             } catch (error: Throwable) {
                 lastReason = "${format.extension}: ${error::class.simpleName}: ${error.message}"
                 lines += "FAIL $lastReason"
@@ -415,7 +478,7 @@ internal object MusicExporter {
                 SongContainer.MP3 -> ready = temp(".mp3").also { SongFileTags.writeMp3(ready, it, tags) }
                 else -> Unit
             }
-            ready.inputStream().use { store(context, fileName(song, kind.extension), kind.mimeType, it) }
+            ExportAttempt.saved = store(context, song, kind, ready)
         } finally {
             temporary.forEach { it.delete() }
         }
@@ -436,40 +499,72 @@ internal object MusicExporter {
         }.getOrNull().also { extractor.release() }
     }
 
-    private fun store(context: Context, fileName: String, mimeType: String, source: InputStream) {
-        // The folder the user picked in Music settings. Downloads only start once one is picked (see MusicDownloadsScreen).
-        val treeUri = MusicSettings.exportTreeUri.value ?: error("Choose a download folder first")
-        ExportAttempt.lastSavedLocation = storeInChosenFolder(context, treeUri, fileName, mimeType, source)
-            ?: error("The chosen download folder can't be written to. Choose it again.")
+    /** In the folder picked in Music settings, or in Music/Nuvio One when none is picked or it can't be written to any more. */
+    private fun store(context: Context, song: Song, kind: SongContainer, source: File): MusicSongFile {
+        val name = fileName(song, kind.extension)
+        val (uri, place) = MusicSettings.exportTreeUri.value?.let { storeInChosenFolder(context, it, name, kind.mimeType, source) }
+            ?: storeInMusic(context, name, kind.mimeType, source)
+        // The stored copy is deleted after this, so be sure the whole song is there.
+        val written = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
+        if (written < source.length()) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            error("The file wasn't written completely")
+        }
+        return MusicSongFile(song, uri.toString(), kind.extension, written, place)
     }
 
     /**
      * Writes into the folder the user picked, through the access the app was given when they picked it. Returns null
-     * (having read nothing) when that folder can't be written to any more.
+     * (having written nothing) when that folder can't be written to any more.
      */
     private fun storeInChosenFolder(
         context: Context,
         treeUri: String,
         fileName: String,
         mimeType: String,
-        source: InputStream,
-    ): String? {
+        source: File,
+    ): Pair<Uri, String>? {
         val uri = Uri.parse(treeUri)
         val folder = runCatching {
             val granted = context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
             if (granted) DocumentFile.fromTreeUri(context, uri)?.takeIf { it.isDirectory && it.canWrite() } else null
         }.getOrNull() ?: return null
-        val target = folder.createFile(mimeType, fileName) ?: return null
+        val target = runCatching { folder.createFile(mimeType, fileName) }.getOrNull() ?: return null
         try {
             val output = context.contentResolver.openOutputStream(target.uri, "w")
                 ?: error("Could not open the exported file")
-            output.use { source.copyTo(it) }
+            output.use { to -> source.inputStream().use { it.copyTo(to) } }
         } catch (error: Exception) {
             runCatching { target.delete() }
             throw error
         }
         listForOtherApps(context, target.uri)
-        return "${folder.name ?: "Chosen folder"}/${target.name ?: fileName}"
+        return target.uri to (folder.name ?: "Chosen folder")
+    }
+
+    /** The phone's own Music folder, which needs no permission from Android 10 on and is where other players look. */
+    private fun storeInMusic(context: Context, fileName: String, mimeType: String, source: File): Pair<Uri, String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) error("Choose a download folder in Music settings first")
+        val resolver = context.contentResolver
+        val uri = resolver.insert(
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, MUSIC_PLACE)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            },
+        ) ?: error("The Music folder can't be written to")
+        try {
+            val output = resolver.openOutputStream(uri, "w") ?: error("The Music folder can't be written to")
+            output.use { to -> source.inputStream().use { it.copyTo(to) } }
+            // No longer pending: now the phone reads its details and shows it to other apps.
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (error: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw error
+        }
+        return uri to MUSIC_PLACE
     }
 
     /** Has the phone read the finished file, so Samsung Music, Spotify and Files list it right away. */
@@ -492,9 +587,12 @@ internal object MusicExporter {
         val artist = song.artist.trim()
         val title = song.title.trim().ifBlank { song.videoId }
         val base = if (artist.isBlank()) title else "$artist - $title"
-        return "${base.replace(unsafeNameCharacters, "_").trim()}.$extension"
+        return "${base.replace(unsafeNameCharacters, "_").trim().take(MAX_NAME).trim()}.$extension"
     }
 
+    /** Where songs go when no other folder is picked. */
+    internal const val MUSIC_PLACE = "Music/Nuvio One"
+    private const val MAX_NAME = 120
     private const val MP3_BITRATE_KBPS = 256
     private const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
